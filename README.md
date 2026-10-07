@@ -26,8 +26,9 @@ sh build.cmd.sh          # 关掉占用 exe 的进程后增量构建，只输出
     `<exe>/data/<模块>/` —— 与用户自己写的东西同在 data 树里，靠目录名分开：出厂预设放
     `presets/system`（只读，删除被拦）、「另存为…」的放 `presets/user`（目录名一律用英文）。
     同步只新增/覆盖同名素材，不碰 `config/`、`cache/`、`output/`，也不删 data 里已有的文件。
-  · **构建期输入**（`resources/icons` 的 SVG 编进 exe、`resources/strings` 的 `.ts` 编成 `.qm`）
-    只服务于构建，不会被拷进可执行目录 —— 名单在 CMakeLists 的 `IMTOOL_RESOURCE_BUILD_ONLY`。
+  · **构建期输入**（`resources/icons` 的 SVG 与 `resources/theme/style.qss` 编进 exe、
+    `resources/strings` 的 `.ts` 编成 `.qm`）只服务于构建，不会被拷进可执行目录 ——
+    名单在 CMakeLists 的 `IMTOOL_RESOURCE_BUILD_ONLY`。
 
 ## 架构分层
 
@@ -131,6 +132,18 @@ translator 时 `tr()` 原样返回）。算法/核心层没有 QObject 类，用
   tip 就是名字，必须给。
 
 ## 更新日志
+
+### 2026-10-07（QSS 出走：样式表真源换成 resources/theme/style.qss）
+
+- **全局样式表不再内嵌在 Theme.cpp 里**：约 460 行的 `kStyleTemplate` 原始字符串
+  整体搬到 **`resources/theme/style.qss`**，与图标同链路经 qrc 编进 exe
+  （CMakeLists 新增 `apptheme` 资源块，`theme` 加入 `IMTOOL_RESOURCE_BUILD_ONLY`），
+  `Theme::buildStyleSheet()` 启动时从 `:/theme/style.qss` 读取，再替换 `{{token}}`
+  —— 换色 / 调规则从此只改 `.qss` 文件，C++ 里没有任何 CSS 文本。
+- `.qss` 文件头注释写清了全部占位符（调色板 token 与 `{{arrowDown}}/{{arrowUp}}`
+  两个现画箭头 token）与「新增颜色语义 = Theme.h 加常量 + token 表加一行」的口径。
+- 验收：0 warning；`coretest` rc=0；UIA 截图确认样式从资源加载完整生效
+  （强调按钮 / chip / Tab / 目录树 / 空态拖放框）。
 
 ### 2026-10-07（样式收敛：界面颜色只住在 Theme）
 

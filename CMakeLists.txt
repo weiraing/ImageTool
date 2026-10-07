@@ -111,7 +111,8 @@ qt_add_executable(ImageTool WIN32 ${IMTOOL_APP_SOURCES})
 #    presets/system 与 presets/user 下，目录名一律用英文），同步才可能是一条无脑的 copy_directory。
 set(IMTOOL_ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons")
 set(IMTOOL_STRINGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/strings")
-set(IMTOOL_RESOURCE_BUILD_ONLY icons strings)
+set(IMTOOL_THEME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/theme")
+set(IMTOOL_RESOURCE_BUILD_ONLY icons strings theme)
 
 # 图标资源（Phosphor Icons v2.1.1，MIT，圆角饱满的 fill 风格 + 窗口按钮 regular）：
 # Theme::icon 经 QSvgRenderer 着色渲染进 QIcon，调用方 API 不变。
@@ -123,6 +124,13 @@ qt_add_resources(ImageTool "appicons"
     PREFIX "/icons"
     BASE "${IMTOOL_ICON_DIR}"
     FILES ${ICON_FILES})
+
+# 全局样式表（Theme 的 QSS，{{token}} 占位）：与图标同链路编进 exe，
+# 运行时经 ":/theme/style.qss" 读取 —— C++ 里不内嵌样式文本。
+qt_add_resources(ImageTool "apptheme"
+    PREFIX "/theme"
+    BASE "${IMTOOL_THEME_DIR}"
+    FILES "${IMTOOL_THEME_DIR}/style.qss")
 
 target_include_directories(ImageTool PRIVATE src)
 imagetool_strict_warnings(ImageTool)
