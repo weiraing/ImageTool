@@ -88,9 +88,11 @@ private:
     void bindParams();
 
     void applyCurrentToCanvas();
-    void updateSpecUi();
-    // 「输出」卡底部的实时示例：「保存成品」对话框会预填的文件名，提前写在卡片上
-    void updateOutputHint();          // 规格信息、裁剪比例、辅助线、纸张行列上限
+    // 「输出」卡：输出方式 / 建议名实时示例（口径同批量压缩页）
+    int outMode() const;
+    QString productStem() const;   // 成品文件主干：原名_规格名 + 后缀
+    void updateOutputHint();       // 实时示例行（随方式 / 规格 / 后缀 / 格式变）
+    void updateSpecUi();          // 规格信息、裁剪比例、辅助线、纸张行列上限
     void updateGuides();          // 头顶线/眼线叠加（跟随裁剪框）
     void ensureDefaultCrop();     // 没有裁剪框时给一个居中默认框
     void syncRowColLimits();
@@ -154,7 +156,11 @@ private:
     QSlider *gap_ = nullptr;
     QCheckBox *cutLines_ = nullptr;
     QLineEdit *caption_ = nullptr;
+    QComboBox *outMode_ = nullptr;       // 输出方式：0 每次询问（对话框）/ 1 直接写入
     QComboBox *outFormat_ = nullptr;
+    QLineEdit *outSuffix_ = nullptr;      // 文件名后缀（追加在规格名之后）
+    QPushButton *outDirBtn_ = nullptr;    // 输出目录（保存对话框的默认位置 / 直接写入的落点）
+    QString outDir_;                      // 空 = 源图旁的「证件照」子目录
     QLabel *outputHint_ = nullptr;   // 实时示例说明（随规格 / 格式变）
     QSlider *quality_ = nullptr;
 

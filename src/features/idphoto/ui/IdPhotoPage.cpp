@@ -351,18 +351,71 @@ void IdPhotoPage::buildColorOutputPage()
     connect(caption_, &QLineEdit::textChanged, this, &IdPhotoPage::onParamChanged);
     cardSheet->addRow(IdPhotoPage::tr("号码"), caption_);
 
-    // ---- 输出 ----
+    // ---- 输出（排版与批量压缩的「输出」卡同构：方式 → 后缀 → 格式|质量两列 → 目录按钮 → 示例行）----
     auto *cardOut = params()->addCard(IdPhotoPage::tr("输出"), 300);
-    outFormat_ = cardOut->addComboRow(IdPhotoPage::tr("格式"),
-                                      {QStringLiteral("JPG"), QStringLiteral("PNG")});
+
+    // 证件照是逐张保存的交互流程，「输出方式」的分野是要不要弹对话框
+    outMode_ = cardOut->addComboRow(IdPhotoPage::tr("输出方式"),
+                                    {IdPhotoPage::tr("每次询问（对话框）"),
+                                     IdPhotoPage::tr("直接写入")});
+    // 出厂默认「每次询问」= 历史行为
+    outMode_->setToolTip(IdPhotoPage::tr(
+        "结果怎么落盘：\n"
+        "· 每次询问 —— 点「保存成品」弹保存对话框，建议名按规格预填；\n"
+        "· 直接写入 —— 不弹对话框，直接写进输出目录，同名自动加 _2、_3。"));
+    connect(outMode_, &QComboBox::currentIndexChanged, this, [this] {
+        updateOutputHint();
+        onParamChanged();
+    });
+
+    outSuffix_ = new QLineEdit;
+    outSuffix_->setPlaceholderText(IdPhotoPage::tr("（空）"));
+    outSuffix_->setAccessibleName(IdPhotoPage::tr("文件名后缀"));
+    outSuffix_->setToolTip(IdPhotoPage::tr("追加在规格名之后：a.jpg → 证件照/a_标准一寸%1.jpg；"
+                                           "输出写入规格 dpi 元数据"));
+    cardOut->addRow(IdPhotoPage::tr("后缀"), outSuffix_);
+    connect(outSuffix_, &QLineEdit::textChanged, this, [this] {
+        updateOutputHint();
+        onParamChanged();
+    });
+
+    // 格式 | 质量：一行两列（左右各占 50%）
+    outFormat_ = new QComboBox;
+    outFormat_->addItems({QStringLiteral("JPG"), QStringLiteral("PNG")});
+    ParamCard::hugContents(outFormat_);
+    outFormat_->setAccessibleName(IdPhotoPage::tr("输出格式"));
     connect(outFormat_, &QComboBox::currentIndexChanged, this, [this] {
         updateOutputHint();
         onParamChanged();
     });
-    quality_ = cardOut->addSlider(IdPhotoPage::tr("质量"), 60, 100, 92,
-                                  [this](int) { onParamChanged(); }).slider;
+    quality_ = nullptr;
+    {
+        const auto halves = cardOut->addHalfRow(8);
+        halves.first->addWidget(new QLabel(IdPhotoPage::tr("格式")));
+        halves.first->addWidget(outFormat_);
+        halves.first->addStretch(1);
+        halves.second->addWidget(new QLabel(IdPhotoPage::tr("质量")));
+        quality_ = cardOut->appendSlider(halves.second, 60, 100, 92,
+                                         [this](int) { onParamChanged(); }).slider;
+    }
 
-    // 实时示例说明行（口径同批量压缩页）：「保存成品」对话框预填的建议名，提前写在卡片上
+    outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
+                                    IdPhotoPage::tr("输出目录：证件照"));
+    outDirBtn_->setAccessibleName(IdPhotoPage::tr("输出目录"));
+    outDirBtn_->setToolTip(IdPhotoPage::tr("「保存成品」的默认目录（默认在源图旁的「证件照」），点击可另选"));
+    cardOut->addWidget(outDirBtn_);
+    connect(outDirBtn_, &QPushButton::clicked, this, [this] {
+        const QString dir = ui::pickDirectory(this, IdPhotoPage::tr("选择输出目录"), outputDir());
+        if (!dir.isEmpty()) {
+            outDir_ = dir;
+            ui::syncDirButton(outDirBtn_, dir, IdPhotoPage::tr("输出目录"),
+                              IdPhotoPage::tr("输出目录：证件照"));
+            updateOutputHint();
+            binder_.save();
+        }
+    });
+
+    // 实时示例说明行（口径同批量压缩页）：「保存成品」的落点与建议名，提前写在卡片上
     outputHint_ = new QLabel;
     outputHint_->setObjectName(QStringLiteral("Hint"));
     outputHint_->setWordWrap(true);
@@ -411,6 +464,9 @@ void IdPhotoPage::bindParams()
     binder_.bind("gap", gap_);
     binder_.bind("cutLines", cutLines_);
     binder_.bind("caption", caption_);
+    binder_.bind("outMode", outMode_);
+    binder_.bind("outSuffix", outSuffix_);
+    binder_.bindPath("outDir", &outDir_);
     binder_.bind("outFormat", outFormat_);
     binder_.bind("quality", quality_);
     // 规格 id 没有独立控件：用一对回调接进绑定表（进出 defaults_、可被重置）
@@ -471,6 +527,8 @@ void IdPhotoPage::loadSettings()
     cols_->setEnabled(!autoFill_->isChecked());
     rows_->setEnabled(!autoFill_->isChecked());
     syncBgButtons();
+    ui::syncDirButton(outDirBtn_, outDir_, IdPhotoPage::tr("输出目录"),
+                      IdPhotoPage::tr("输出目录：证件照"));
     updateOutputHint();
 }
 
@@ -511,8 +569,20 @@ const IdPhotoPage::Item &IdPhotoPage::item(const QString &path) const
 
 QString IdPhotoPage::outputDir() const
 {
-    // 成品落在源图旁的「证件照」子目录（无源图时回退到软件运行目录）
-    return ui::defaultOutputDir(QString(), curPath_, IdPhotoPage::tr("证件照"));
+    // 成品落在源图旁的「证件照」子目录（选过目录则用所选目录；无源图时回退到软件运行目录）
+    return ui::defaultOutputDir(outDir_, curPath_, IdPhotoPage::tr("证件照"));
+}
+
+int IdPhotoPage::outMode() const
+{
+    return outMode_ ? outMode_->currentIndex() : 0;
+}
+
+// 成品文件主干：原名_规格名 + 后缀（后缀可空）。规格名留在文件名里，冲印/归档一眼可辨。
+QString IdPhotoPage::productStem() const
+{
+    return QFileInfo(curPath_).completeBaseName() + QLatin1Char('_')
+           + QString::fromUtf8(currentSpec(specId_).name) + outSuffix_->text();
 }
 
 QImage IdPhotoPage::croppedSource() const
@@ -808,8 +878,15 @@ void IdPhotoPage::updateOutputHint()
     if (!outputHint_)
         return;
     const QString ext = outFormat_ ? outFormat_->currentText().toLower() : QStringLiteral("jpg");
-    outputHint_->setText(IdPhotoPage::tr("「保存成品」建议名：a.jpg → 证件照/a_%1.%2")
-                             .arg(QString::fromUtf8(currentSpec(specId_).name), ext));
+    const QString place = outDir_.isEmpty()
+                              ? IdPhotoPage::tr("证件照")
+                              : QFileInfo(outDir_).fileName();
+    const QString name = QStringLiteral("a_%1%2.%3")
+                             .arg(QString::fromUtf8(currentSpec(specId_).name),
+                                  outSuffix_ ? outSuffix_->text() : QString(), ext);
+    outputHint_->setText(outMode() == 1
+        ? IdPhotoPage::tr("直接写入：a.jpg → %1/%2（同名自动加 _2、_3）").arg(place, name)
+        : IdPhotoPage::tr("「保存成品」建议名：a.jpg → %1/%2").arg(place, name));
 }
 
 void IdPhotoPage::onParamChanged()
@@ -916,16 +993,27 @@ void IdPhotoPage::onSave()
 
     const QString ext = outFormat_->currentText().toLower();
     QDir().mkpath(outputDir());
-    const QString base = QFileInfo(curPath_).completeBaseName();
-    QString suggested = QStringLiteral("%1/%2_%3.%4")
-                            .arg(outputDir(), base, QString::fromUtf8(spec.name), ext);
+    const QString stem = productStem();
+    const int quality = ext == QStringLiteral("jpg") ? quality_->value() : -1;
+
+    if (outMode() == 1) {
+        // 直接写入：不弹对话框，同名自动加 _2、_3（口径同马赛克的「新建文件」档）
+        QString path = QStringLiteral("%1/%2.%3").arg(outputDir(), stem, ext);
+        for (int n = 2; n < 1000 && QFileInfo::exists(path); ++n)
+            path = QStringLiteral("%1/%2_%3.%4").arg(outputDir(), stem).arg(n).arg(ext);
+        if (!algo::saveImage(photo, path, quality))
+            QMessageBox::warning(this, IdPhotoPage::tr("保存失败"), path);
+        files_->setStatusColor(curPath_, QColor(Theme::kSuccess));
+        return;
+    }
+
+    QString suggested = QStringLiteral("%1/%2.%3").arg(outputDir(), stem, ext);
     suggested = QDir::toNativeSeparators(suggested);
     const QString path = QFileDialog::getSaveFileName(
         this, IdPhotoPage::tr("保存成品"), suggested,
         IdPhotoPage::tr("图片文件 (%1)").arg(algo::supportedReadFilters().join(u' ')));
     if (path.isEmpty())
         return;
-    const int quality = ext == QStringLiteral("jpg") ? quality_->value() : -1;
     if (!algo::saveImage(photo, path, quality))
         QMessageBox::warning(this, IdPhotoPage::tr("保存失败"), path);
     files_->setStatusColor(curPath_, QColor(Theme::kSuccess));
