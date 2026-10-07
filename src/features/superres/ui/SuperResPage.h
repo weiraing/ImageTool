@@ -65,6 +65,10 @@ private:
     // ——引擎未就绪原因 / 待处理张数——搬进结果框内。有结果行时自动隐藏。
     void updateEmptyHint();
     void refreshEnv();
+    // 「输出方式」三件套（口径同批量压缩页）：按钮跟随 / 实时说明行
+    int outMode() const;
+    void refreshOutDirButton();
+    void updateOutputHint();
     // 「推理设备」下拉的可用性：先探测，不可用就置灰且不可选（见 .cpp 里的 DeviceItemDelegate）
     struct DeviceProbe {
         bool dml = false;      // 真建一个 DML 会话成功（不是「dll 存在」这种猜测）
@@ -102,6 +106,8 @@ private:
     QWidget *edgeRow_ = nullptr;
     // 卡片 2：输出
     QLineEdit *suffix_ = nullptr;
+    QComboBox *outMode_ = nullptr;      // 输出方式：0 源目录重命名 / 1 指定路径
+    QLabel *outputHint_ = nullptr;      // 「写到哪里」的实时示例（照批量压缩页模板）
     QPushButton *outDirBtn_ = nullptr;
     // 卡片 3：引擎与性能
     QLineEdit *engineRoot_ = nullptr;     // 模型目录（<仓库>/models）

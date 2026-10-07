@@ -43,7 +43,8 @@ struct Params {
     int tile = 256;                                // 切片尺寸
     int padding = 32;                              // 切片重叠：32 时切片结果与整图推理 p99=0
     QString suffix;                                // 输出文件名后缀；空 = defaultSuffix(mode)
-    QString outputDir;                             // 空 = 与输入同目录
+    int outputMode = 0;                            // 0 = 源目录重命名（outputDir 忽略）1 = 指定路径
+    QString outputDir;                             // 仅 outputMode == 1 时生效；空 = 与输入同目录
 };
 
 QString defaultSuffix(Mode mode);

@@ -56,7 +56,8 @@ QString outputPathFor(const Params &p, const QString &input)
 {
     QFileInfo fi(input);
     const QString suffix = p.suffix.isEmpty() ? effectiveSuffix(p) : p.suffix;
-    const QString dir = p.outputDir.isEmpty() ? fi.absolutePath() : p.outputDir;
+    const QString dir = (p.outputMode == 0 || p.outputDir.isEmpty())
+                            ? fi.absolutePath() : p.outputDir;
     return dir + QLatin1Char('/') + fi.completeBaseName() + suffix + QStringLiteral(".png");
 }
 

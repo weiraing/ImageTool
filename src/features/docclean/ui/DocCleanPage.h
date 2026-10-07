@@ -103,6 +103,12 @@ private:
 
     void setStatus(const QString &path, int status);
     void setBusy(bool running);
+    // 「输出方式」三档（0 子目录 / 1 原路径重命名 / 2 指定路径）的界面联动与落盘守卫，
+    // 结构照搬批量压缩页的 outputMode_ / refreshOutDirButton / updateOutputHint 三件套
+    int outMode() const;
+    void refreshOutDirButton();
+    void updateOutputHint();
+    bool ensureRenameSuffix();   // 「原路径重命名」必须有后缀，否则会覆盖源文件
     // 换图后把四角自动检测成橡皮筋（显示图上跑，检测内部自带缩图，代价小）
     void autoDetectQuad();
     // 单张落盘：校正 → 漂白 → 编码写盘整条链后台跑（原来在主线程同步执行，大图冻住数秒）
@@ -176,7 +182,9 @@ private:
     QLineEdit *prefix_ = nullptr;
     QLineEdit *suffix_ = nullptr;
     QCheckBox *autoSave_ = nullptr;
+    QComboBox *outMode_ = nullptr;      // 输出方式（下标 = outMode() 的三档）
     QPushButton *outDirBtn_ = nullptr;
+    QLabel *outputHint_ = nullptr;      // 「写到哪里」的实时示例（随方式 / 后缀 / 目录变）
     QString outDir_;
 
     // 操作区：范围（当前图片 / 当前目录全部）+ 开始处理 + 保存 + 打印 + 参数重置

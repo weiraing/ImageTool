@@ -3,6 +3,7 @@
 #include "features/superres/Onnx.h"
 
 #include "core/io/FileScan.h"
+#include "core/config/AppConfig.h"
 #include "ui/Theme.h"
 #include "ui/widgets/FolderTreePanel.h"
 #include "ui/widgets/CanvasInfoBar.h"
@@ -24,6 +25,7 @@
 #include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QSettings>
 #include <QFutureWatcher>
 #include <QHBoxLayout>
 #include <QHelpEvent>
@@ -163,6 +165,7 @@ SuperResPage::SuperResPage(QWidget *parent)
     binder_.bind("edgeMode", edgeMode_);
     binder_.bind("colorModel", colorModel_);
     binder_.bind("suffix", suffix_);
+    binder_.bind("outMode", outMode_);
     binder_.bind("device", device_);
     binder_.bind("tile", tile_);
     binder_.bind("padding", padding_);
@@ -171,6 +174,15 @@ SuperResPage::SuperResPage(QWidget *parent)
 
     binder_.captureDefaults();
     binder_.apply(binder_.load());
+    // 旧配置迁移：outMode 键出现之前，outDir_ 非空就等于「指定路径」语义 ——
+    // 别让升级把老用户的输出悄悄改回源目录（按 ini 里有没有该键判，apply 的 state 总是全键）。
+    {
+        QSettings s = AppConfig::settings(binder_.module());
+        if (!s.contains(QStringLiteral("outMode")) && !outDir_.isEmpty())
+            outMode_->setCurrentIndex(1);
+    }
+    refreshOutDirButton();
+    updateOutputHint();
     // 模型目录：配置缺失或配置处没有模型时，选第一个真实存在的候选
     // （开发/发布两种布局；引擎随版本升级搬家时旧配置也能自动跟上）
     const auto modelsOk = [](const QString &dir) {
@@ -236,6 +248,16 @@ void SuperResPage::buildParamPages()
     {
         auto *card = params()->addCard(SuperResPage::tr("输出"));
 
+        // 「输出方式」三件套（方式下拉 / 目录按钮跟随 / 实时示例说明）照批量压缩页的模板。
+        outMode_ = card->addComboRow(SuperResPage::tr("输出方式"),
+                                     {SuperResPage::tr("源目录重命名"),
+                                      SuperResPage::tr("指定路径")});
+        // 出厂默认「源目录重命名」= 历史行为：结果落在源图旁边，不要求先选目录。
+        outMode_->setToolTip(SuperResPage::tr(
+            "结果写到哪里：\n"
+            "· 源目录重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀（已带该后缀的会被跳过）；\n"
+            "· 指定路径 —— 写到下面选的目录，未选时写到源图旁。"));
+
         suffix_ = new QLineEdit(defaultSuffix(Mode::Upscale));
         suffix_->setAccessibleName(SuperResPage::tr("文件名后缀"));
         suffix_->setToolTip(SuperResPage::tr("追加在输出文件名后：a.png → a_x4.png；输出一律 PNG"));
@@ -244,12 +266,18 @@ void SuperResPage::buildParamPages()
         outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
                                         SuperResPage::tr("源目录"));
         outDirBtn_->setAccessibleName(SuperResPage::tr("输出目录"));
-        outDirBtn_->setToolTip(SuperResPage::tr("点击可选择其它目录；默认输出到源目录"));
+        outDirBtn_->setToolTip(SuperResPage::tr("仅「指定路径」可用；未指定时输出到源目录"));
         card->addRow(SuperResPage::tr("输出目录"), outDirBtn_);
 
         skipExisting_ = new QCheckBox(SuperResPage::tr("跳过已存在的产物"));
         skipExisting_->setToolTip(SuperResPage::tr("中断续跑：产物已存在的图片直接跳过"));
         card->addRow(QString(), skipExisting_);
+
+        // 实时说明行：两种方式各写一句、用具体文件名（口径同批量压缩页）
+        outputHint_ = new QLabel;
+        outputHint_->setObjectName(QStringLiteral("Hint"));
+        outputHint_->setWordWrap(true);
+        card->addWidget(outputHint_);
     }
 
     // ==== 卡片 3：引擎与性能 ====
@@ -433,7 +461,15 @@ void SuperResPage::wireSignals()
     connect(x16_, &QCheckBox::toggled, this, [this] { binder_.save(); });
     connect(skipExisting_, &QCheckBox::toggled, this, [this] { binder_.save(); });
     connect(edgeMode_, &QComboBox::currentIndexChanged, this, [this] { binder_.save(); });
-    connect(suffix_, &QLineEdit::textEdited, this, [this] { binder_.save(); });
+    connect(suffix_, &QLineEdit::textEdited, this, [this] {
+        binder_.save();
+        updateOutputHint();
+    });
+    connect(outMode_, &QComboBox::currentIndexChanged, this, [this] {
+        binder_.save();
+        refreshOutDirButton();
+        updateOutputHint();
+    });
     connect(engineRoot_, &QLineEdit::textEdited, this, [this] { binder_.save(); });
 
     connect(outDirBtn_, &QPushButton::clicked, this, [this] {
@@ -444,7 +480,8 @@ void SuperResPage::wireSignals()
         outDir_ = dir;
         binder_.setPath("outDir", outDir_);
         binder_.save();
-        outDirBtn_->setText(dir);
+        refreshOutDirButton();
+        updateOutputHint();
     });
     connect(engineBtn_, &QPushButton::clicked, this, [this] {
         const QString dir = QFileDialog::getExistingDirectory(
@@ -598,6 +635,35 @@ void SuperResPage::updateModeUi()
         suffix_->setText(def);
         binder_.save();
     }
+    updateOutputHint();
+}
+
+int SuperResPage::outMode() const
+{
+    return outMode_ ? outMode_->currentIndex() : 0;
+}
+
+// 目录按钮的文字 / 可用性随输出方式变：只有「指定路径」需要选目录（口径同批量压缩页）。
+void SuperResPage::refreshOutDirButton()
+{
+    const bool pick = outMode() == 1;
+    outDirBtn_->setEnabled(pick);
+    outDirBtn_->setText(pick && !outDir_.isEmpty() ? outDir_ : SuperResPage::tr("源目录"));
+}
+
+// 卡片底部一行说明：用**具体文件名**写清两种方式的差别（口径同批量压缩页）。
+void SuperResPage::updateOutputHint()
+{
+    if (!outputHint_)
+        return;
+    if (outMode() == 1) {
+        outputHint_->setText(outDir_.isEmpty()
+                                 ? SuperResPage::tr("先用下面的按钮选择输出目录（未选时写到源图旁）")
+                                 : SuperResPage::tr("写到上面选的目录，原图不动"));
+        return;
+    }
+    outputHint_->setText(SuperResPage::tr("写在源图旁：a.png → a%1.png")
+                             .arg(effectiveSuffix(currentParams())));
 }
 
 void SuperResPage::onImagesChanged()
@@ -852,6 +918,7 @@ Params SuperResPage::currentParams() const
     p.tile = tile_->value();
     p.padding = padding_->value();
     p.suffix = suffix_->text();
+    p.outputMode = outMode();
     p.outputDir = outDir_;
     return p;
 }
@@ -913,7 +980,8 @@ void SuperResPage::onResetParams()
                       SuperResPage::tr("模式 / 模型 / 输出 / 引擎与性能"),
                       SuperResPage::tr("输出目录 / 引擎目录"))) {
         engineRoot_->setText(engineDir_);
-        outDirBtn_->setText(outDir_.isEmpty() ? SuperResPage::tr("源目录") : outDir_);
+        refreshOutDirButton();
+        updateOutputHint();
         updateModeUi();
         refreshEnv();
     }

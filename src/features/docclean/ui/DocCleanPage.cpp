@@ -2,6 +2,8 @@
 
 #include "ui/Theme.h"
 #include "core/image/Filters.h"
+#include "core/config/AppConfig.h"
+#include "core/io/FileScan.h"
 #include "core/io/ImageIO.h"
 #include "features/docclean/DocDetect.h"
 #include "ui/ImageCanvas.h"
@@ -25,6 +27,7 @@
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSettings>
 #include <QShortcut>
 #include <QSizePolicy>
 #include <QSlider>
@@ -653,16 +656,40 @@ void DocCleanPage::buildOutputCard()
 void DocCleanPage::buildFileCard()
 {
     auto *card = params()->addCard(DocCleanPage::tr("文件输出"), 176);
-    // 行1：前缀 + 后缀；行2：自动保存；行3：输出目录；行4：说明
+    // 行1：输出方式；行2：前缀 + 后缀；行3：自动保存；行4：输出目录；行5：实时说明
+    // 「输出方式」三件套（方式下拉 / 目录按钮跟随 / 实时示例说明）照批量压缩页的模板：
+    // 结果写到哪里在卡片上**用具体文件名写出来**，而不是让用户背「前缀 + 原名 + 后缀」的公式。
+    outMode_ = card->addComboRow(DocCleanPage::tr("输出方式"),
+                                 {DocCleanPage::tr("子目录"),
+                                  DocCleanPage::tr("原路径重命名"),
+                                  DocCleanPage::tr("指定路径")});
+    // 出厂默认「子目录」：结果落在源图旁的「漂白输出」里，原图与源目录都不动。
+    outMode_->setToolTip(DocCleanPage::tr(
+        "结果写到哪里：\n"
+        "· 子目录 —— 写到源图所在目录下的「漂白输出」，原图不动；\n"
+        "· 原路径重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀（已带该后缀的会被跳过）；\n"
+        "· 指定路径 —— 写到下面选的目录，未选时按「子目录」处理。"));
+
     prefix_ = new QLineEdit;
     prefix_->setPlaceholderText(DocCleanPage::tr("（空）"));
     prefix_->setAccessibleName(DocCleanPage::tr("文件名前缀"));
     suffix_ = new QLineEdit(DocCleanPage::tr("_漂白"));
     suffix_->setAccessibleName(DocCleanPage::tr("文件名后缀"));
     card->addPairRow(DocCleanPage::tr("前缀"), prefix_, DocCleanPage::tr("后缀"), suffix_);
-    // 命名只影响保存，不参与预览 → 走防抖，既刷新也落盘
-    connect(prefix_, &QLineEdit::textChanged, this, [this] { onParamChanged(); });
-    connect(suffix_, &QLineEdit::textChanged, this, [this] { onParamChanged(); });
+    // 命名只影响保存，不参与预览 → 走防抖，既刷新也落盘；说明行要立即跟着变
+    connect(prefix_, &QLineEdit::textChanged, this, [this] {
+        updateOutputHint();
+        onParamChanged();
+    });
+    connect(suffix_, &QLineEdit::textChanged, this, [this] {
+        updateOutputHint();
+        onParamChanged();
+    });
+    connect(outMode_, &QComboBox::currentIndexChanged, this, [this] {
+        refreshOutDirButton();
+        updateOutputHint();
+        onParamChanged();
+    });
 
     // 名字跟着操作区按钮走：按钮已由「一键处理」改名为「开始处理」
     // 这个开关与「保存」按钮效果相同（都是落盘），只是触发时机不同 → 提示里写明
@@ -674,11 +701,14 @@ void DocCleanPage::buildFileCard()
     outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
                                     DocCleanPage::tr("输出目录：漂白输出"));
     outDirBtn_->setAccessibleName(DocCleanPage::tr("输出目录"));
-    outDirBtn_->setToolTip(DocCleanPage::tr("默认输出到与原图同级的「漂白输出」文件夹，点击可另选"));
+    outDirBtn_->setToolTip(DocCleanPage::tr("仅「指定路径」可用；未指定时输出到源图旁的「漂白输出」"));
     card->addWidget(outDirBtn_);
 
-    card->addHint(DocCleanPage::tr("输出名＝前缀 + 原文件名 + 后缀，不覆盖原文件。\n"
-                                 "「处理后自动保存」与点「保存」等效。"));
+    // 实时说明行（objectName=Hint）：三种方式各写一句、≤16 汉字不折行，口径同批量压缩页
+    outputHint_ = new QLabel;
+    outputHint_->setObjectName(QStringLiteral("Hint"));
+    outputHint_->setWordWrap(true);
+    card->addWidget(outputHint_);
 
     connect(outDirBtn_, &QPushButton::clicked, this, &DocCleanPage::onPickOutDir);
 }
@@ -770,9 +800,16 @@ void DocCleanPage::loadSettings()
     // 输出目录绑在 outDir_ 成员上：load() 直接回填，所以「applyState 改控件触发预览
     // 防抖 → 回调里 saveSettings() 把还没赋值的 outDir_ 写回 ini」这个坑从根上没有了。
     const QHash<QString, QVariant> state = binder_.load();
-    ui::syncDirButton(outDirBtn_, outDir_, DocCleanPage::tr("输出目录"),
-                      DocCleanPage::tr("输出目录：漂白输出"));
+    // 旧配置迁移：outMode 键出现之前，outDir_ 非空就等于「指定路径」语义 ——
+    // 别让升级把老用户的输出悄悄改到「漂白输出」子目录（按 ini 里有没有该键判，state 总是全键）。
+    {
+        QSettings s = AppConfig::settings(binder_.module());
+        if (!s.contains(QStringLiteral("outMode")) && !outDir_.isEmpty())
+            outMode_->setCurrentIndex(2);
+    }
     applyState(state);
+    refreshOutDirButton();
+    updateOutputHint();
 }
 
 void DocCleanPage::saveSettings()
@@ -1082,15 +1119,80 @@ void DocCleanPage::onPickOutDir()
     const QString dir = ui::pickDirectory(this, DocCleanPage::tr("选择输出目录"), outputDir());
     if (!dir.isEmpty()) {
         outDir_ = dir;
-        ui::syncDirButton(outDirBtn_, dir, DocCleanPage::tr("输出目录"),
-                          DocCleanPage::tr("输出目录：漂白输出"));
+        refreshOutDirButton();
+        updateOutputHint();
         saveSettings();
     }
 }
 
+int DocCleanPage::outMode() const
+{
+    return outMode_ ? outMode_->currentIndex() : 0;
+}
+
+// 目录按钮的文字 / 可用性随输出方式变：只有「指定路径」需要选目录（口径同批量压缩页），
+// 免得一个灰掉的按钮上写着「输出目录：漂白输出」让人以为结果真会落到那儿。
+void DocCleanPage::refreshOutDirButton()
+{
+    const bool pick = outMode() == 2;
+    outDirBtn_->setEnabled(pick);
+    if (pick)
+        ui::syncDirButton(outDirBtn_, outDir_, DocCleanPage::tr("输出目录"),
+                          DocCleanPage::tr("输出目录：漂白输出"));
+    else
+        ui::syncDirButton(outDirBtn_, QString(), DocCleanPage::tr("输出目录"),
+                          DocCleanPage::tr("源目录"));
+}
+
+// 卡片底部一行说明：三种方式用**具体文件名**写清差别（≤16 汉字不折行，口径同批量压缩页）。
+// 「原路径重命名」后缀为空 = 输出路径就是源文件本身 —— 必须把危险写在脸上。
+void DocCleanPage::updateOutputHint()
+{
+    if (!outputHint_)
+        return;
+    const QString sfx = suffix_ ? suffix_->text() : DocCleanPage::tr("_漂白");
+    switch (outMode()) {
+    case 1:
+        outputHint_->setText(sfx.isEmpty()
+                                 ? DocCleanPage::tr("后缀为空 → 会覆盖源文件")
+                                 : DocCleanPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx));
+        break;
+    case 2:
+        outputHint_->setText(outDir_.isEmpty()
+                                 ? DocCleanPage::tr("先用下面的按钮选择输出目录（未选时写到「漂白输出」）")
+                                 : DocCleanPage::tr("写到上面选的目录，原图不动"));
+        break;
+    default:
+        outputHint_->setText(DocCleanPage::tr("写在源图旁子目录：a.jpg → 漂白输出/a%1.jpg").arg(sfx));
+    }
+}
+
+// 「原路径重命名」的落盘守卫：后缀为空时输出路径 = 源文件本身。单张保存与批量都先过这道闸。
+bool DocCleanPage::ensureRenameSuffix()
+{
+    if (outMode() != 1 || !(suffix_ && suffix_->text().isEmpty()))
+        return true;
+    QMessageBox::warning(this, DocCleanPage::tr("后缀为空"),
+                         DocCleanPage::tr("「原路径重命名」需要文件名后缀（如 _漂白），"
+                                          "否则输出会直接覆盖源文件。\n"
+                                          "请在「文件输出」卡里填写后缀，或改用其它输出方式。"));
+    return false;
+}
+
 QString DocCleanPage::outputDir() const
 {
-    return ui::defaultOutputDir(outDir_, curPath_, DocCleanPage::tr("漂白输出"));
+    switch (outMode()) {
+    case 1: {   // 原路径重命名：源图所在目录（批量处理的是同一个目录的图）
+        const QString base = curPath_.isEmpty() ? files_->currentFolder() : curPath_;
+        return base.isEmpty() ? QDir::currentPath() : QFileInfo(base).absolutePath();
+    }
+    case 2:     // 指定路径：没选过目录时回退到「子目录」档（口径同批量压缩页）
+        if (!outDir_.isEmpty())
+            return outDir_;
+        return ui::defaultOutputDir(QString(), curPath_, DocCleanPage::tr("漂白输出"));
+    default:    // 子目录（出厂）：源图目录 / 运行目录下的「漂白输出」，不再受所选目录影响
+        return ui::defaultOutputDir(QString(), curPath_, DocCleanPage::tr("漂白输出"));
+    }
 }
 
 QString DocCleanPage::outputPath(const Item &it) const
@@ -1118,6 +1220,8 @@ void DocCleanPage::setStatus(const QString &path, int status)
 void DocCleanPage::saveCurrentAsync()
 {
     if (savingBusy_ || batchRunning_ || curPath_.isEmpty())
+        return;
+    if (!ensureRenameSuffix())
         return;
     const Item &it = item(curPath_);
     if (it.base.isNull())
@@ -1238,7 +1342,13 @@ void DocCleanPage::setBusy(bool running)
 
 void DocCleanPage::onBatchRun()
 {
-    const QStringList targets = files_->currentImages();
+    if (!ensureRenameSuffix())
+        return;
+    QStringList targets = files_->currentImages();
+    // 「原路径重命名」的产物落在源目录里、名字只多一个后缀 → 不拦的话每跑一次就多一层
+    // （a.jpg → a_漂白.jpg → a_漂白_漂白.jpg），判据与批量压缩共用 algo::filterOutSuffixedProducts
+    if (outMode() == 1)
+        targets = algo::filterOutSuffixedProducts(targets, {suffix_->text()});
     if (targets.isEmpty() || batchRunning_)
         return;
     QDir().mkpath(outputDir());
