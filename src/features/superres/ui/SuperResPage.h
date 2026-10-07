@@ -96,7 +96,6 @@ private:
     QCheckBox *bgUpscale_ = nullptr;      // 人像增强：背景同步 2x 超分
     QCheckBox *x16_ = nullptr;            // 超分：二次放大至 16x
     QCheckBox *compareCheck_ = nullptr;   // 预览：对比原图
-    QCheckBox *skipExisting_ = nullptr;   // 输出：跳过已存在的产物
     QComboBox *edgeMode_ = nullptr;       // 抠图边缘：二值化 / 软边缘
     QComboBox *colorModel_ = nullptr;     // 上色模型 large/tiny
     QWidget *modelRow_ = nullptr;         // 各参数行（按模式显隐）

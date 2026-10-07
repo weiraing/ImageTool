@@ -161,7 +161,6 @@ SuperResPage::SuperResPage(QWidget *parent)
     binder_.bind("model", model_);
     binder_.bind("bgUpscale", bgUpscale_);
     binder_.bind("x16", x16_);
-    binder_.bind("skipExisting", skipExisting_);
     binder_.bind("edgeMode", edgeMode_);
     binder_.bind("colorModel", colorModel_);
     binder_.bind("suffix", suffix_);
@@ -328,10 +327,6 @@ void SuperResPage::buildParamPages()
         outDirBtn_->setToolTip(SuperResPage::tr("仅「指定路径」可用；未指定时输出到源目录"));
         card->addRow(SuperResPage::tr("输出目录"), outDirBtn_);
 
-        skipExisting_ = new QCheckBox(SuperResPage::tr("跳过已存在的产物"));
-        skipExisting_->setToolTip(SuperResPage::tr("中断续跑：产物已存在的图片直接跳过"));
-        card->addRow(QString(), skipExisting_);
-
         // 实时说明行：两种方式各写一句、用具体文件名（口径同批量压缩页）
         outputHint_ = new QLabel;
         outputHint_->setObjectName(QStringLiteral("Hint"));
@@ -459,7 +454,6 @@ void SuperResPage::wireSignals()
     connect(padding_, &QSpinBox::valueChanged, this, [this] { binder_.save(); });
     connect(bgUpscale_, &QCheckBox::toggled, this, [this] { binder_.save(); });
     connect(x16_, &QCheckBox::toggled, this, [this] { binder_.save(); });
-    connect(skipExisting_, &QCheckBox::toggled, this, [this] { binder_.save(); });
     connect(edgeMode_, &QComboBox::currentIndexChanged, this, [this] { binder_.save(); });
     connect(suffix_, &QLineEdit::textEdited, this, [this] {
         binder_.save();
@@ -895,13 +889,6 @@ QStringList SuperResPage::collectWorkSet() const
     badSuffixes.removeAll(QString());
 
     QStringList out = algo::filterOutSuffixedProducts(files_->currentImages(), badSuffixes);
-    // 断点续跑：跳过产物已存在的图片（输出目录 + 后缀都按当前设置推算）
-    if (skipExisting_->isChecked()) {
-        const Params p = currentParams();
-        out.erase(std::remove_if(out.begin(), out.end(), [&](const QString &f) {
-                      return QFileInfo::exists(outputPathFor(p, f));
-                  }), out.end());
-    }
     return out;
 }
 

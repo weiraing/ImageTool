@@ -5320,243 +5320,243 @@ WebP 同画质最小，但有些看图软件打不开。大批量建议用 JPEG�
     <name>SuperResPage</name>
     <message>
         <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="148"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="979"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="966"/>
         <source>图像超分与增强</source>
         <translation>Super-Resolution &amp; Enhancement</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="209"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="208"/>
         <source>处理设置</source>
         <translation>Processing</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="213"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="212"/>
         <source>模式与模型</source>
         <translation>Mode &amp; model</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="216"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="215"/>
         <source>AI 超分放大</source>
         <translation>AI upscale</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="217"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="216"/>
         <source>背景移除（抠图）</source>
         <translation>Background removal</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="218"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="217"/>
         <source>人像增强</source>
         <translation>Portrait enhancement</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="219"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="218"/>
         <source>黑白照上色</source>
         <translation>B&amp;W colorization</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="220"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="219"/>
         <source>模式</source>
         <translation>Mode</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="226"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="225"/>
         <source>超分模型</source>
         <translation>Upscale model</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="232"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="231"/>
         <source>背景同步 2x 超分</source>
         <translation>Upscale background 2x</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="233"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="232"/>
         <source>修复人脸的同时用超分引擎把整张背景放大一倍</source>
         <translation>While restoring faces, upscale the whole background 2x with the SR engine</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="242"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="241"/>
         <source>large（效果优先）</source>
         <translation>large (quality first)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="243"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="242"/>
         <source>tiny（速度优先）</source>
         <translation>tiny (speed first)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="244"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="243"/>
         <source>上色模型</source>
         <translation>Colorization model</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="308"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="382"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="307"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="377"/>
         <source>输出</source>
         <translation>Output</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="321"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="320"/>
         <source>文件名后缀</source>
         <translation>Filename suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="322"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="321"/>
         <source>追加在输出文件名后：a.png → a_x4.png；输出一律 PNG</source>
         <translation>Appended to the output name: a.png → a_x4.png; output is always PNG</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="323"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="322"/>
         <source>后缀</source>
         <translation>Suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="326"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="651"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="325"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="645"/>
         <source>源目录</source>
         <translation>Source folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="327"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="329"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="326"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="328"/>
         <source>输出目录</source>
         <translation>Output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="249"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="248"/>
         <source>引擎与性能</source>
         <translation>Engine &amp; performance</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="255"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="254"/>
         <source>选择</source>
         <translation>Pick…</translation>
     </message>
     <message>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="277"/>
         <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="278"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="279"/>
         <source>推理设备</source>
         <translation>Device</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="285"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="284"/>
         <source>切片越大越快、占显存越多；显存不足时调小</source>
         <translation>Bigger tiles are faster but use more VRAM; lower it if VRAM runs out</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="299"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="298"/>
         <source>切片</source>
         <translation>Tile size</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="289"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="288"/>
         <source>切片重叠像素：32 起切片拼接肉眼无缝</source>
         <translation>Overlap in pixels: 32 makes seams invisible</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="348"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="343"/>
         <source>开始处理</source>
         <translation>Start</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="349"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="344"/>
         <source>对左侧选中的图片执行当前模式的处理</source>
         <translation>Run the current mode on the images selected on the left</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="351"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="346"/>
         <source>在资源管理器中打开输出目录</source>
         <translation>Open the output folder in Explorer</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="355"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="350"/>
         <source>把除输出目录与引擎目录外的全部参数恢复为软件初始值。</source>
         <translation>Reset all parameters except output and engine folders to factory defaults.</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="362"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="357"/>
         <source>选中目录后对其中的图片逐张处理</source>
         <translation>Pick a folder, then its images are processed one by one</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="380"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="375"/>
         <source>文件</source>
         <translation>File</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="381"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="376"/>
         <source>结果</source>
         <translation>Result</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="426"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="421"/>
         <source>尚未处理</source>
         <translation>Not run yet</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="477"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="471"/>
         <source>选择输出目录</source>
         <translation>Choose output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="551"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="565"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="545"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="559"/>
         <source>处理中…</source>
         <translation>Processing…</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="555"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="549"/>
         <source>第 %1/%2 张：%3</source>
         <translation>Item %1/%2: %3</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="579"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="605"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="573"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="599"/>
         <source>完成</source>
         <translation>Done</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="580"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="574"/>
         <source>失败：%1</source>
         <translation>Failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="604"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="598"/>
         <source>%1：成功 %2 · 失败 %3</source>
         <translation>%1: %2 succeeded · %3 failed</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="605"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="599"/>
         <source>已取消</source>
         <translation>Cancelled</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="676"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="670"/>
         <source>当前目录 %1 张图片，可开始处理</source>
         <translation>%1 images in this folder, ready to start</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="677"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="671"/>
         <source>当前目录没有图片</source>
         <translation>No images in this folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="944"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="931"/>
         <source>左侧没有选中图片</source>
         <translation>No images selected on the left</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="959"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="946"/>
         <source>排队中</source>
         <translation>Queued</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="980"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="967"/>
         <source>模式 / 模型 / 输出 / 引擎与性能</source>
         <translation>Mode / model / output / engine &amp; performance</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="981"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="968"/>
         <source>输出目录 / 引擎目录</source>
         <translation>Output folder / engine folder</translation>
     </message>
@@ -5581,261 +5581,251 @@ WebP 同画质最小，但有些看图软件打不开。大批量建议用 JPEG�
         <translation>General 4x (general, fast)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="252"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="258"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="251"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="257"/>
         <source>模型目录</source>
         <translation>Model folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="253"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="252"/>
         <source>模型目录（含 onnx/ matting/ face/ ddcolor/）</source>
         <translation>Model folder (holds onnx/ matting/ face/ ddcolor/)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="256"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="488"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="255"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="482"/>
         <source>选择模型目录</source>
         <translation>Choose model folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="228"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="227"/>
         <source>二次放大至 16x</source>
         <translation>Second pass to 16x</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="229"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="228"/>
         <source>同一 4x 模型连续推理两遍，慢约 4 倍；适合壁纸级输出</source>
         <translation>Runs the same 4x model twice, ~4x slower; for wallpaper-grade output</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="237"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="236"/>
         <source>二值边缘</source>
         <translation>Hard edge</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="238"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="237"/>
         <source>软边缘（保留发丝）</source>
         <translation>Soft edge (keeps hair detail)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="239"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="238"/>
         <source>边缘</source>
         <translation>Edge</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="370"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="365"/>
         <source>预览</source>
         <translation>Preview</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="381"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="376"/>
         <source>耗时</source>
         <translation>Time</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="529"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="523"/>
         <source>打开产物</source>
         <translation>Open result</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="532"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="526"/>
         <source>在资源管理器中定位</source>
         <translation>Locate in Explorer</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="535"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="529"/>
         <source>复制路径</source>
         <translation>Copy path</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="540"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="534"/>
         <source>复制文件名</source>
         <translation>Copy file name</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="300"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="299"/>
         <source>重叠</source>
         <translation>Overlap</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="371"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="366"/>
         <source>对比原图</source>
         <translation>Compare original</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="372"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="367"/>
         <source>点结果行预览时，在产物与输入原图之间切换</source>
         <translation>When previewing a result row, switch between output and original input</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="567"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="561"/>
         <source>第 %1/%2 张：%3（%4%）</source>
         <translation>Item %1/%2: %3 (%4%)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="853"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="847"/>
         <source>尚未就绪（悬停查看）</source>
         <translation>Not ready (hover for details)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="331"/>
-        <source>跳过已存在的产物</source>
-        <translation>Skip existing outputs</translation>
-    </message>
-    <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="332"/>
-        <source>中断续跑：产物已存在的图片直接跳过</source>
-        <translation>Resume after an interruption: skip images whose output already exists</translation>
-    </message>
-    <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="945"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="932"/>
         <source>产物均已存在，已全部跳过</source>
         <translation>All outputs already exist — skipped</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="275"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="274"/>
         <source>GPU（DirectML）</source>
         <translation>GPU (DirectML)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="763"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="757"/>
         <source>模型文件不存在，无法检测 GPU</source>
         <translation>Model file missing — cannot probe the GPU</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="785"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="779"/>
         <source>DirectML 会话创建后回退到了 CPU（显卡不支持或显存不足）</source>
         <translation>DirectML session fell back to CPU (unsupported GPU or not enough VRAM)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="827"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="821"/>
         <source>不可用：%1</source>
         <translation>Unavailable: %1</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="828"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="822"/>
         <source>未检测到 DirectML GPU</source>
         <translation>No DirectML GPU detected</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="830"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="824"/>
         <source>正在检测 GPU 可用性…</source>
         <translation>Checking whether the GPU is usable…</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="842"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="836"/>
         <source>用显卡（DirectML）推理。
 个别模型不支持 GPU 时会自动回退 CPU，不影响出图。</source>
         <translation>Inference runs on the GPU (DirectML).
 A few models fall back to CPU automatically; the output is unaffected.</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="844"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="838"/>
         <source>未检测到可用的 DirectML GPU，已改用 CPU。
 %1</source>
         <translation>No usable DirectML GPU detected — switched to CPU.
 %1</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="846"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="840"/>
         <source>正在检测…</source>
         <translation>Checking…</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="858"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="852"/>
         <source>引擎就绪 · %1</source>
         <translation>Engine ready · %1</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="859"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="853"/>
         <source>检测 GPU…</source>
         <translation>checking GPU…</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="860"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="854"/>
         <source>GPU 推理</source>
         <translation>GPU inference</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="861"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="855"/>
         <source>CPU 推理</source>
         <translation>CPU inference</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="864"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="858"/>
         <source>GPU 不可用：%1</source>
         <translation>GPU unavailable: %1</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="380"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="375"/>
         <source>尺寸</source>
         <translation>Size</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="696"/>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="935"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="690"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="922"/>
         <source>引擎未就绪：缺少 %1 项（悬停看清单）</source>
         <translation>Engine not ready: %1 item(s) missing (hover for the list)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="697"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="691"/>
         <source>引擎未就绪（悬停看详情）</source>
         <translation>Engine not ready (hover for details)</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="701"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="695"/>
         <source>当前目录 %1 张图片，点「开始处理」</source>
         <translation>%1 image(s) in this folder — click "Start"</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="702"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="696"/>
         <source>在左侧目录树里选一个含图片的目录</source>
         <translation>Pick a folder with images in the tree on the left</translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="972"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="959"/>
         <source>正在加载引擎与模型…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="311"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="310"/>
         <source>输出方式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="312"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="311"/>
         <source>源目录重命名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="313"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="312"/>
         <source>指定路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="315"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="314"/>
         <source>结果写到哪里：
 · 源目录重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀（已带该后缀的会被跳过）；
 · 指定路径 —— 写到下面选的目录，未选时写到源图旁。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="328"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="327"/>
         <source>仅「指定路径」可用；未指定时输出到源目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="661"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="655"/>
         <source>先用下面的按钮选择输出目录（未选时写到源图旁）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="662"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="656"/>
         <source>写到上面选的目录，原图不动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="665"/>
+        <location filename="../../src/features/superres/ui/SuperResPage.cpp" line="659"/>
         <source>写在源图旁：a.png → a%1.png</source>
         <translation type="unfinished"></translation>
     </message>
