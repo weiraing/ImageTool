@@ -280,7 +280,10 @@ private:
     // 最近一次落盘路径 —— saveXxx(dir) 的签名里只有目录，附加产物要靠它拼文件名
     QString lastSavedPath_;
     // 「输出位置与格式」卡底部的实时示例说明（子目录 / 文件名模式 / 后缀变了都跟着变）
+    QComboBox *outMode_ = nullptr;      // 输出方式：0 原路径重命名 / 1 指定路径
     QLabel *outputHint_ = nullptr;
+    int outMode() const;
+    void refreshOutDirButton();   // 目录按钮跟随输出方式启用 / 改名（口径同批量压缩页）
     void updateOutputHint();
 
     QSize libTileSize_;            // 素材库当前按哪个镶元尺寸载入的

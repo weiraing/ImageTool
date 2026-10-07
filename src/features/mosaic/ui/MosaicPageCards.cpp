@@ -677,6 +677,21 @@ ParamCard *MosaicPage::buildOutputCard()
 {
     auto *card = params()->addCard(MosaicPage::tr("输出位置与格式"));
 
+    // 与批量压缩的「输出」卡同构：输出方式 → 后缀 → 格式 → 目录按钮 → 一行实时示例。
+    outMode_ = card->addComboRow(MosaicPage::tr("输出方式"),
+                                 {MosaicPage::tr("原路径重命名"),
+                                  MosaicPage::tr("指定路径")});
+    // 出厂默认「原路径重命名」：结果落在源图旁边，不要求先选目录（口径同批量压缩页）。
+    outMode_->setToolTip(MosaicPage::tr(
+        "结果写到哪里：\n"
+        "· 原路径重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀；\n"
+        "· 指定路径 —— 写到下面选的目录，未选时写到源图旁的「马赛克输出」。"));
+    connect(outMode_, &QComboBox::currentIndexChanged, this, [this] {
+        binder_.save();
+        refreshOutDirButton();
+        updateOutputHint();
+    });
+
     suffix_ = new QLineEdit(MosaicPage::tr("_马赛克"));
     suffix_->setAccessibleName(MosaicPage::tr("文件名后缀"));
     suffix_->setToolTip(MosaicPage::tr("追加在输出文件名后：a.jpg → a_马赛克.jpg"));
@@ -721,6 +736,7 @@ ParamCard *MosaicPage::buildOutputCard()
     card->addWidget(outputHint_);
     connect(suffix_, &QLineEdit::textChanged, this, [this] { updateOutputHint(); });
 
+    binder_.bind("outMode", outMode_);
     binder_.bind("fileFormat", fileFormat_);
     return card;
 }

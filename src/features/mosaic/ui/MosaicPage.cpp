@@ -1502,8 +1502,31 @@ void MosaicPage::setBusy(bool busy)
 
 // ---------------------------------------------------------------- 输出
 
+int MosaicPage::outMode() const
+{
+    return outMode_ ? outMode_->currentIndex() : 0;
+}
+
+// 目录按钮的文字 / 可用性随输出方式变：只有「指定路径」需要选目录（口径同批量压缩页）。
+void MosaicPage::refreshOutDirButton()
+{
+    const bool pick = outMode() == 1;
+    outDirBtn_->setEnabled(pick);
+    if (pick)
+        ui::syncDirButton(outDirBtn_, outDir_, MosaicPage::tr("输出目录"),
+                          MosaicPage::tr("输出目录：马赛克输出"));
+    else
+        ui::syncDirButton(outDirBtn_, QString(), MosaicPage::tr("输出目录"),
+                          MosaicPage::tr("源目录"));
+}
+
 QString MosaicPage::outputDir() const
 {
+    // 「原路径重命名」：源图所在目录（口径同批量压缩页）
+    if (outMode() == 0) {
+        const QString base = curPath_.isEmpty() ? files_->currentFolder() : curPath_;
+        return base.isEmpty() ? QDir::currentPath() : QFileInfo(base).absolutePath();
+    }
     QString base = ui::defaultOutputDir(outDir_, curPath_, MosaicPage::tr("马赛克输出"));
     if (curPath_.isEmpty())
         return base;
@@ -1566,8 +1589,7 @@ void MosaicPage::syncExcludeDirsButton()
 void MosaicPage::setOutDir(const QString &dir)
 {
     outDir_ = dir;
-    ui::syncDirButton(outDirBtn_, dir, MosaicPage::tr("输出"),
-                      MosaicPage::tr("输出目录：马赛克输出"));
+    refreshOutDirButton();
     updateOutputHint();
     saveSettings();
 }
@@ -1816,9 +1838,9 @@ void MosaicPage::updateOutputHint()
     if (!outputHint_)
         return;
     const QString sfx = suffix_->text().isEmpty() ? MosaicPage::tr("_马赛克") : suffix_->text();
-    outputHint_->setText(!outDir_.isEmpty()
-                             ? MosaicPage::tr("写入所选目录：a.jpg → a%1.jpg").arg(sfx)
-                             : MosaicPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx));
+    outputHint_->setText(outMode() == 0
+                             ? MosaicPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx)
+                             : MosaicPage::tr("写到上面选的目录，原图不动"));
 }
 
 void MosaicPage::loadSettings()
@@ -1838,8 +1860,14 @@ void MosaicPage::loadSettings()
     applyState(state);
 
     // ---- 路径类的界面表现 ----
-    ui::syncDirButton(outDirBtn_, outDir_, MosaicPage::tr("输出"),
-                      MosaicPage::tr("输出目录：马赛克输出"));
+    // 旧配置迁移：outMode 键出现之前，outDir_ 非空就等于「指定路径」语义 ——
+    // 别让升级把老用户的输出悄悄改到源图旁（按 ini 里有没有该键判）。
+    {
+        QSettings st = AppConfig::settings(binder_.module());
+        if (!st.contains(QStringLiteral("outMode")) && !outDir_.isEmpty())
+            outMode_->setCurrentIndex(1);
+    }
+    refreshOutDirButton();
     // 素材目录只回填文字，**不在这里载入** —— 交给构造函数末尾的
     // applyParamsFromUi → ensureLibrary 启动，那时各控件都已经就位。
     ui::syncDirButton(tileDirBtn_, tileDir_, MosaicPage::tr("素材"),
