@@ -22,7 +22,7 @@
 param(
   [string]$Out = "C:\Users\rain\Documents\ImageTool\docs\shot.png",
   [string]$Nav = "手写模拟",
-  [string]$Tab = "字体与纸张",
+  [string]$Tab = "字体与排版",
   [string]$Combo = "预设列表",
   [string]$Item = "",
   [int]$Steps = 0,              # >0 时改为「连点 N 次下拉框右侧」不方便，留作备用；默认按名字点

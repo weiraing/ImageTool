@@ -186,7 +186,8 @@ ParamCard *MosaicPage::buildCanvasCard()
     maskBtn_->setToolTip(maskButtonTip());
     card->addRow(MosaicPage::tr("蒙板"), maskBtn_);
 
-    card->addHint(MosaicPage::tr("输出像素 = 宽高 × 分辨率；「马赛克图信息」里会实时显示。"));
+    // 这行提示的口径随模式变（蒙板模式下宽 × 分辨率不参与）—— 见 syncEnabledState()
+    canvasHint_ = card->addHint(MosaicPage::tr("输出像素 = 宽高 × 分辨率"));
 
     // 「宽 | 高」「分辨率 | 单位」两行共用同一个第一列宽度 → 两行第二列对齐
     card->alignPairColumns();
@@ -225,7 +226,7 @@ ParamCard *MosaicPage::buildTileCard()
 {
     auto *card = params()->addCard(MosaicPage::tr("镶元与细分"));
 
-    tileDirBtn_ = Theme::glyphButton(QStringLiteral("folder"), MosaicPage::tr("选择素材目录"));
+    tileDirBtn_ = Theme::glyphButton(QStringLiteral("folder"), MosaicPage::tr("选择镶元图片文件夹"));
     tileDirBtn_->setAccessibleName(MosaicPage::tr("素材目录"));
     tileDirBtn_->setToolTip(MosaicPage::tr("存放素材照片的文件夹（含子目录一起扫描）"));
     card->addWidget(tileDirBtn_);
@@ -370,11 +371,6 @@ ParamCard *MosaicPage::buildTileCard()
     // 四行的第一列拉平 → 第二列同一起点（宽度取四行里最宽的那组，即「样式」238）
     card->alignPairColumns();
 
-    // 提示压成两行（本卡是 Tab1 最高的一张，行数直接决定整页高度）：
-    // 每行 ~22 个汉字，显式换行 —— 写成一句让它自动折会折成 3 行，把整页顶高一行。
-    card->addHint(MosaicPage::tr("½ / ¼ = 被细分的格子比例（块数见信息栏）。\n"
-                                 "竖图素材请勾「旋转 90 度」。"));
-
     binder_.bind("tileUnit", tileUnit_);
     binder_.bind("pattern", pattern_);
     binder_.bind("tileAspect", tileAspect_);
@@ -419,6 +415,92 @@ ParamCard *MosaicPage::buildTileCard()
     return card;
 }
 
+// ---- Tab1 · 卡片 3：素材与预设 -----------------------------------------
+// 原「素材列表」+「参数预设」合并：都是「列表 / 预设的存与取」——
+// 镶元列表.txt 存的是素材清单，命名预设存的是整套参数。
+// 本次从 Tab3 移入 Tab1：素材（镶元图片文件夹 / 镶元列表）是镶元的取用来源，
+// 与「镶元与细分」同属一块；输出类参数则集中到 Tab3「输出与高级」。
+
+ParamCard *MosaicPage::buildPresetCard()
+{
+    auto *card = params()->addCard(MosaicPage::tr("素材与预设"));
+
+    // ---- 原「素材列表」卡并入 ----
+    // 原版 Tile Images Window 有 Include / Required / Exclude 三个目录列表；
+    // 本工具只处理静态图片，保留这三个语义。
+    tileDirMode_ = rangeCombo(3, [](int i) { return algo::tileDirModeName(algo::TileDirMode(i)); });
+    tileDirMode_->setAccessibleName(MosaicPage::tr("素材目录模式"));
+    tileDirMode_->setToolTip(MosaicPage::tr("含子目录 = 素材目录及其全部子目录；仅本目录 = 不进子目录；\n"
+                                            "排除指定 = 含子目录，但跳过「排除目录」里的路径"));
+    excludeDirBtn_ = Theme::glyphButton(QStringLiteral("remove"), MosaicPage::tr("排除目录…"));
+    excludeDirBtn_->setAccessibleName(MosaicPage::tr("排除目录"));
+    excludeDirBtn_->setToolTip(MosaicPage::tr("要跳过的子目录（可多选）。"
+                                              "只有「目录模式 = 排除指定」时才生效"));
+    // 一行两列（原各占一行）：「排除目录」是「目录模式 = 排除指定」的配套按钮，
+    // 拆开两行时看不出它俩的关系。右列名称留空 → 按钮自己的文字兼作名称。
+    card->addEvenLabeledRow({MosaicPage::tr("目录模式"), QString()},
+                            {tileDirMode_, excludeDirBtn_});
+
+    tileListLoad_ = new QCheckBox(MosaicPage::tr("载入镶元列表"));
+    tileListLoad_->setToolTip(MosaicPage::tr("只用素材目录下「镶元列表.txt」里记过的素材"
+                                             "（没有这个文件时此项无效）"));
+    tileListSave_ = new QCheckBox(MosaicPage::tr("保存镶元列表"));
+    tileListSave_->setToolTip(MosaicPage::tr("全尺寸生成后，把本次用到的素材清单写成"
+                                             "素材目录下的「镶元列表.txt」"));
+    // 两个复选框 → 一行两列（原各占一行）
+    card->addEvenLabeledRow({QString(), QString()}, {tileListLoad_, tileListSave_});
+
+    // ---- 原「参数预设」卡并入 ----
+    // 上面是「素材范围」、下面是「整套参数」，两件事用一条细线隔开。
+    card->addSeparator();
+
+    preset_ = new QComboBox;
+    preset_->setAccessibleName(MosaicPage::tr("参数预设"));
+    // 「选中即生效」—— 原来要再点一下「载入」按钮，按钮已取消（用户要求）。
+    preset_->setToolTip(MosaicPage::tr("整套参数。**选中即刻套用到界面**（不用再点按钮）；\n"
+                                       "出厂预设随软件分发、只读；\n"
+                                       "「另存为…」存的预设放在 data/mosaic/presets/user。"));
+    ParamCard::hugContents(preset_);
+    // ⚠️ 预设条目是**运行时**才加的（refreshPresets），而 hugContents 是在**空表**上调的 ——
+    //    算出来的宽度只够画一个空框，「（选择预设）」的最后一个「）」会被静默裁掉
+    //    （Qt 不加省略号、不报错，就是少一个字）。这里按占位项显式垫一个最小宽度；
+    //    出厂预设名最长也是 6 个字（使用全部图片），与占位项等宽；
+    //    用户自己的预设名比它长时交给 Qt 省略号 —— 名字长度不可控，不能让它撑破半栏。
+    preset_->setMinimumWidth(
+        QFontMetrics(preset_->font()).horizontalAdvance(MosaicPage::tr("（选择预设）")) + 36);
+
+    autoSave_ = new QCheckBox(MosaicPage::tr("记住上次设置"));
+    autoSave_->setChecked(true);   // 出厂默认开启（参考软件会把上次设置留在设置文件里）
+    autoSave_->setToolTip(MosaicPage::tr("关掉后每次启动都回到出厂默认值"
+                                         "（预设不受影响，仍可随时载入）"));
+    // 「预设」下拉短、复选框也短 → 挤一行（右半栏的名称为空，复选框自己兼作名称）
+    card->addPairRow(MosaicPage::tr("预设"), preset_, QString(), autoSave_);
+
+    presetSaveBtn_ = Theme::glyphButton(QStringLiteral("save"), MosaicPage::tr("另存为新预设"));
+    presetSaveBtn_->setAccessibleName(MosaicPage::tr("保存预设"));
+    presetSaveBtn_->setToolTip(MosaicPage::tr("把当前全部参数（含素材目录、蒙板图）存成一个命名预设"));
+    presetDelBtn_ = Theme::glyphButton(QStringLiteral("remove"), MosaicPage::tr("删除预设"));
+    presetDelBtn_->setAccessibleName(MosaicPage::tr("删除预设"));
+    presetDelBtn_->setToolTip(MosaicPage::tr("删掉下拉里选中的预设（出厂预设不可删除）"));
+    {
+        // 两个按钮并排：裸 QWidget + 水平布局（和 addHalfRow 同理，不能直接塞进卡片）
+        auto *row = new QWidget;
+        row->setObjectName(QStringLiteral("ActionRow"));
+        auto *hb = new QHBoxLayout(row);
+        hb->setContentsMargins(0, 0, 0, 0);
+        hb->setSpacing(6);
+        hb->addWidget(presetSaveBtn_, 1);
+        hb->addWidget(presetDelBtn_, 1);
+        card->addWidget(row);
+    }
+
+    binder_.bind("tileDirMode", tileDirMode_);
+    binder_.bind("tileListLoad", tileListLoad_);
+    binder_.bind("tileListSave", tileListSave_);
+    binder_.bind("autoSave", autoSave_);
+    return card;
+}
+
 // ---- Tab2 · 卡片 3：颜色与边框 -----------------------------------------
 // 原「颜色修改」+「通道权值」两张卡合并：四项都是「匹配时怎么看待颜色」——
 // 改多少（修改）/ 力度多大（颜色权值）/ 三个通道各占多少（红绿蓝权值）。
@@ -455,7 +537,8 @@ ParamCard *MosaicPage::buildColorCard()
     // 原版默认 ColorChangePriority = balanced
     colorPriority_->setCurrentIndex(int(algo::ColorChangePriority::Balanced));
     colorPriority_->setAccessibleName(MosaicPage::tr("颜色权值修改"));
-    colorPriority_->setToolTip(MosaicPage::tr("颜色修改的力度，共 5 档：偏「镶元品质」改得少，偏「高细节」改得多。"));
+    colorPriority_->setToolTip(MosaicPage::tr("「颜色权值」在贴合原图与镶元保真间取舍。\n"
+                                              "颜色修改的力度，共 5 档：偏「镶元品质」改得少，偏「高细节」改得多。"));
     // 两个都是短下拉 → 一行两列（原各占一行）
     card->addPairRow(MosaicPage::tr("修改"), colorChange_,
                      MosaicPage::tr("颜色权值"), colorPriority_);
@@ -479,14 +562,32 @@ ParamCard *MosaicPage::buildColorCard()
                             {wRed_, wGreen_, wBlue_});
 
     // ---- 原「镶元边框」卡并入 ----
-    // 原版「边框颜色」11 项（黑色…灰色 + RGB 自定义），**没有「无边框」**——
+    // 原版「边框颜色」11 项（黑色…灰色 + 自定义），**没有「无边框」**——
     // 「无边框」在原版是「边框尺寸」下拉的第一项（等价于尺寸 = 0）。
-    // 条目最长「nnn,nnn,nnn RGB值」→ 单独占一行。
+    // 末项文案由原版的「nnn,nnn,nnn RGB值」改成「自定义」（用户要求）：条目最长只有 3 个字，
+    // 下拉一下子窄掉一半，右边正好腾出位置放一个实时色块。
     borderColor_ = rangeCombo(11, [](int i) { return algo::borderColorName(algo::BorderColor(i)); });
     borderColor_->setAccessibleName(MosaicPage::tr("边框颜色"));
     borderColor_->setToolTip(MosaicPage::tr("给每块镶元描一圈边；不要边框就把下面的「边框尺寸」设成 0。\n"
-                                            "最后一项「nnn,nnn,nnn RGB值」会弹取色器自选。"));
-    card->addRow(MosaicPage::tr("边框颜色"), borderColor_);
+                                            "最后一项「自定义」会弹取色器自选。"));
+
+    // 右侧色块：实时显示**当前会画出来的**边框色（选「自定义」时显示取色器选的那个）。
+    // 做法照抄手写模拟的墨色块（HwSimPage::syncInkSwatch）：纯图标按钮 + 14×14 色块图标，
+    // 内容由 syncBorderSwatch() 填。
+    // 点它也能开调色板 —— 否则想再改一次自定义色得先切到别的颜色再切回来
+    // （下拉选中同一项不发 currentIndexChanged，现在没有别的入口）。
+    borderSwatch_ = Theme::iconButton(QStringLiteral("image"),
+                                      MosaicPage::tr("当前边框颜色；点击打开系统调色板"),
+                                      24);
+    borderSwatch_->setAccessibleName(MosaicPage::tr("边框颜色色块"));
+    // 「名称 + 下拉 + 色块」三者一行：addRow 只收一个控件，所以手工排（同 addComboRow 的写法）。
+    {
+        auto *row = card->addRowLayout(4);
+        row->addWidget(new QLabel(MosaicPage::tr("边框颜色")));
+        row->addWidget(borderColor_);
+        row->addWidget(borderSwatch_);
+        row->addStretch(1);   // 余量甩到行末，三件套仍然紧贴左边缘
+    }
 
     // 原版 BorderSizeUnit 只有 像素 / 英寸 / 厘米 三种
     borderUnit_ = new QComboBox;
@@ -509,9 +610,7 @@ ParamCard *MosaicPage::buildColorCard()
     card->addPairRow(MosaicPage::tr("边框单位"), borderUnit_,
                      MosaicPage::tr("边框尺寸"), borderSize_);
 
-    // 提示压成两行（卡内宽只有 ~278 逻辑像素 ≈ 每行 23 个汉字，超了就自动折行、顶高整页）
-    card->addHint(MosaicPage::tr("「颜色权值」在贴合原图与镶元保真间取舍。\n"
-                                 "边框描边画在格子内侧，不会让镶元错位。"));
+    card->addHint(MosaicPage::tr("边框描边画在格子内侧，不会让镶元错位。"));
 
     binder_.bindValue("colorChange",
                       [this] {
@@ -571,15 +670,15 @@ ParamCard *MosaicPage::buildVariantCard()
     vRot90_->setChecked(true);
     vRot270_->setChecked(true);
 
-    const QList<QPair<QCheckBox *, QCheckBox *>> rows{
-        {vOriginal_, vMirror_}, {vRot90_, vRot180_}, {vRot270_, vFlipV_}};
-    for (const auto &pair : rows) {
-        const auto halves = card->addHalfRow(8);
-        halves.first->addWidget(pair.first);
-        halves.first->addStretch(1);
-        halves.second->addWidget(pair.second);
-        halves.second->addStretch(1);
-    }
+    // 6 个朝向开关排成**三列等分**（2 行 × 3 列），按语义分组：
+    // 第一行「不旋转」= 原始 / 镜像 / 垂直翻转，第二行「旋转」= 90 / 180 / 270。
+    // 名称留空 —— 复选框自己兼作名称（addEvenLabeledRow 对空名称不建 QLabel）。
+    // ⚠️ 三列列宽实测 ~130 物理像素，而「旋转 180 / 270 度」的 sizeHint 已到 130~132 —— 余量为 0。
+    //    文案再加一个字就会被 Ignored 策略的列**静默裁掉**（Qt 不加省略号、不报错），
+    //    改文案前先用 docs/_dump.ps1 量一遍。
+    const QStringList noName{QString(), QString(), QString()};
+    card->addEvenLabeledRow(noName, {vOriginal_, vMirror_, vFlipV_});
+    card->addEvenLabeledRow(noName, {vRot90_, vRot180_, vRot270_});
     card->addWidget(vIntegral_);
     card->addHint(MosaicPage::tr("勾得越多可选朝向越多、成品越贴合原图，"
                                  "但素材里的文字/人脸会被转过去。"));
@@ -668,10 +767,126 @@ ParamCard *MosaicPage::buildMatchCard()
     return card;
 }
 
-// ---- Tab1 · 卡片 3：输出位置与格式 -------------------------------------
+// ---- Tab3 · 卡片 1：附加产物 -------------------------------------------
+
+ParamCard *MosaicPage::buildExtraCard()
+{
+    auto *card = params()->addCard(MosaicPage::tr("附加产物"));
+
+    individualTiles_ = ParamCard::makeCheck(
+        MosaicPage::tr("保存独立镶元"),
+        MosaicPage::tr("把本次用到的每张素材单独复制一份到「镶元」子目录，方便打印后手工拼贴"));
+
+    splitMosaic_ = ParamCard::makeCheck(MosaicPage::tr("分割马赛克图"), MosaicPage::tr("保存时把成品切成多张小图，文件名形如 名称_01x01.jpg"));
+    createMaskFile_ = ParamCard::makeCheck(MosaicPage::tr("生成蒙板"), MosaicPage::tr("额外生成一张灰度蒙板图，可用图像软件修饰后当模板用"));
+
+    // 分割口径（原版手册：「set the Width and the Height in one of the three available
+    // units: pixels, tiles or columns/rows」）
+    splitUnit_ = rangeCombo(3, [](int i) { return algo::splitUnitName(algo::SplitUnit(i)); });
+    splitUnit_->setAccessibleName(MosaicPage::tr("分割单位"));
+    splitUnit_->setToolTip(MosaicPage::tr("像素 = 每片指定像素尺寸；镶元数 = 每片含多少块镶元；\n"
+                                          "行列数 = 总共切几列几行（各片等大）"));
+
+    auto mkSplit = [](const QString &name, const QString &tip) {
+        auto *s = new QSpinBox;
+        s->setRange(0, 100000);
+        s->setValue(0);
+        s->setSpecialValueText(MosaicPage::tr("自动"));
+        s->setAccessibleName(name);
+        s->setToolTip(tip);
+        ParamCard::hugSpin(s);   // 上限 100000 是 6 位数
+        return s;
+    };
+    splitW_ = mkSplit(MosaicPage::tr("分割宽"),
+                      MosaicPage::tr("原版 Split Mosaic 的宽；0 = 按高自动推算"));
+    splitH_ = mkSplit(MosaicPage::tr("分割高"),
+                      MosaicPage::tr("原版 Split Mosaic 的高；0 = 按宽自动推算"));
+
+    // 本卡 6 项 = 上面一组开关（保存独立镶元 / 生成蒙板）+ 下面一组「分割」（4 项）。
+    // 两组之间用一条细线隔开，避免 6 个控件糊成一片。
+    // 名称留空的那一列由复选框自己兼作名称（addEvenLabeledRow 对空名称不建 QLabel）。
+    const QStringList noName{QString(), QString()};
+    card->addEvenLabeledRow(noName, {individualTiles_, createMaskFile_});
+
+    card->addSeparator();
+
+    // 分割 4 项排成 **2 列 × 2 行（两列等分）**：左列「开关 + 宽」，右列「单位 + 高」。
+    // ⚠️ 两行都用 addEvenLabeledRow（列间距 8、严格等分），别一行 addEvenLabeledRow、
+    //    一行 addPairRow（列间距 6）—— 第二列会差几个像素对不齐。
+    // ⚠️ 等分的前提是每列放得下：半栏 135 逻辑像素，「分割马赛克图」复选框 ~100、
+    //    「分割单位 + 像素」~110、「分割宽 + 自动」~99 —— 都在余量内。文案变长要重量。
+    card->addEvenLabeledRow({QString(), MosaicPage::tr("分割单位")},
+                            {splitMosaic_, splitUnit_});
+    card->addEvenLabeledRow({MosaicPage::tr("分割宽"), MosaicPage::tr("分割高")},
+                            {splitW_, splitH_});
+
+    card->addHint(MosaicPage::tr("以上都只在「保存结果」时生效。"));
+
+    binder_.bind("individualTiles", individualTiles_);
+    binder_.bind("splitMosaic", splitMosaic_);
+    binder_.bind("createMaskFile", createMaskFile_);
+    binder_.bind("splitUnit", splitUnit_);
+    binder_.bind("splitW", splitW_);
+    binder_.bind("splitH", splitH_);
+    return card;
+}
+
+// ---- Tab3 · 卡片 2：性能 -----------------------------------------------
+
+ParamCard *MosaicPage::buildPerfCard()
+{
+    auto *card = params()->addCard(MosaicPage::tr("性能"));
+
+    threadCount_ = new QSpinBox;
+    threadCount_->setRange(0, 64);
+    threadCount_->setValue(0);
+    threadCount_->setSpecialValueText(MosaicPage::tr("自动"));
+    ParamCard::hugSpin(threadCount_);
+    threadCount_->setAccessibleName(MosaicPage::tr("进程数"));
+    threadCount_->setToolTip(MosaicPage::tr("载入素材时并行解码的线程数，0 = 按 CPU 核心数。\n"
+                                            "改动后下次重新载入素材才生效。"));
+
+    memoryMax_ = new QSpinBox;
+    memoryMax_->setRange(64, 64000);
+    memoryMax_->setValue(1500);
+    memoryMax_->setSingleStep(100);
+    ParamCard::hugSpin(memoryMax_);
+    // 同上：单位走框内右侧小字，不进输入框文本。
+    ui::attachUnitSuffix(memoryMax_, QStringLiteral("MB"));
+    memoryMax_->setAccessibleName(MosaicPage::tr("内存上限"));
+    memoryMax_->setToolTip(MosaicPage::tr("成品位图允许占用的内存上限。超过时全尺寸生成会被拦下，\n"
+                                          "请降低分辨率或纸张尺寸。"));
+
+    priority_ = rangeCombo(8, [](int i) { return algo::procPriorityName(algo::ProcPriority(i)); });
+    priority_->setAccessibleName(MosaicPage::tr("进程优先级"));
+    priority_->setToolTip(MosaicPage::tr("生成过程的 CPU 优先级；想让它在后台跑就选「最低」。"));
+
+    // 「内存块」（原版分块分配位图的粒度）与「低画质快速预览」已删除：本实现的成品是
+    // 一整张位图、匹配只有一条路径，这两个值算法从头到尾没读过 —— 改了没反应的开关比
+    // 少一个开关更糟。「内存上限」是真拦事的（超限会挡下全尺寸生成），保留。
+    // 剩下 3 项排成「内存上限 | 进程数」+「优先级」整行。
+    // ⚠️ 左边那组（内存上限 72 + 6 + 157 = 235）本身就 > 半栏 204 —— 用 addPairRow 的严格
+    //    50% 会把它挤出半栏，数字框右边界连同圆角被右边那一栏盖掉（用户反馈「边框显示不出来」）。
+    //    必须用 addPairRowContent（按内容分宽）：235 + 9 + 173 = 417 = 卡内宽，正好放得下，
+    //    右边那组「进程数 + 数字框」只要 54 + 6 + 99 = 159，还剩 14px 余量。
+    card->addPairRowContent(MosaicPage::tr("内存上限"), memoryMax_,
+                            MosaicPage::tr("进程数"), threadCount_);
+    card->addRow(MosaicPage::tr("优先级"), priority_);
+    card->alignPairColumns();
+
+    card->addHint(MosaicPage::tr("「进程数」只影响载入素材的速度，不影响成品。"));
+
+    binder_.bind("threadCount", threadCount_);
+    binder_.bind("memoryMax", memoryMax_);
+    binder_.bind("priority", priority_);
+    return card;
+}
+
+// ---- Tab3 · 卡片 3：输出位置与格式 -------------------------------------
 // 原「输出位置」+「文件格式」+「完成后」三张卡合并：都在回答「成品写到哪、写成什么、
 // 写完之后做什么」。原来「文件格式」只有 1 行、单独占一张卡很浪费。
-// 本次从原「输出」页移入 Tab1 —— 输出目录与格式同属「生成前必设」，放在这里最顺手。
+// 本次从 Tab1 移回本页，并按用户定的规则**固定排在本页最后一列** ——
+// 写盘 / 收尾类卡片永远放每页最右边；Tab1 留给「画布 + 镶元 + 素材」这类生成前必设的输入项。
 
 ParamCard *MosaicPage::buildOutputCard()
 {
@@ -738,197 +953,5 @@ ParamCard *MosaicPage::buildOutputCard()
 
     binder_.bind("outMode", outMode_);
     binder_.bind("fileFormat", fileFormat_);
-    return card;
-}
-
-// ---- Tab3 · 卡片 2：附加产物 -------------------------------------------
-
-ParamCard *MosaicPage::buildExtraCard()
-{
-    auto *card = params()->addCard(MosaicPage::tr("附加产物"));
-
-    individualTiles_ = ParamCard::makeCheck(
-        MosaicPage::tr("保存独立镶元"),
-        MosaicPage::tr("把本次用到的每张素材单独复制一份到「镶元」子目录，方便打印后手工拼贴"));
-
-    splitMosaic_ = ParamCard::makeCheck(MosaicPage::tr("分割马赛克图"), MosaicPage::tr("保存时把成品切成多张小图，文件名形如 名称_01x01.jpg"));
-    createMaskFile_ = ParamCard::makeCheck(MosaicPage::tr("生成蒙板"), MosaicPage::tr("额外生成一张灰度蒙板图，可用图像软件修饰后当模板用"));
-
-    // 分割口径（原版手册：「set the Width and the Height in one of the three available
-    // units: pixels, tiles or columns/rows」）
-    splitUnit_ = rangeCombo(3, [](int i) { return algo::splitUnitName(algo::SplitUnit(i)); });
-    splitUnit_->setAccessibleName(MosaicPage::tr("分割单位"));
-    splitUnit_->setToolTip(MosaicPage::tr("像素 = 每片指定像素尺寸；镶元数 = 每片含多少块镶元；\n"
-                                          "行列数 = 总共切几列几行（各片等大）"));
-
-    auto mkSplit = [](const QString &name, const QString &tip) {
-        auto *s = new QSpinBox;
-        s->setRange(0, 100000);
-        s->setValue(0);
-        s->setSpecialValueText(MosaicPage::tr("自动"));
-        s->setAccessibleName(name);
-        s->setToolTip(tip);
-        ParamCard::hugSpin(s);   // 上限 100000 是 6 位数
-        return s;
-    };
-    splitW_ = mkSplit(MosaicPage::tr("分割宽"),
-                      MosaicPage::tr("原版 Split Mosaic 的宽；0 = 按高自动推算"));
-    splitH_ = mkSplit(MosaicPage::tr("分割高"),
-                      MosaicPage::tr("原版 Split Mosaic 的高；0 = 按宽自动推算"));
-
-    // 本卡 6 项（3 个开关 + 分割单位/宽/高）→ 两列优先，剩下的按内容分宽。
-    // ⚠️ 合并后本页变 3 张卡，每张只剩 ~278 逻辑像素（原来 2 卡时是 ~419），
-    //    三列每列只剩 ~84px —— 而「分割单位 + 像素」需要 108px，会直接裁字，故最多两列。
-    // ⚠️ 带标签的下拉/数字框**不能**用等分列（addEvenLabeledRow）：可编辑下拉的最小宽度
-    //    撑不住半栏，实测右边缘会超出卡片。按内容分宽（addPairRowContent）。
-    // 名称留空的那一列由复选框自己兼作名称（addEvenLabeledRow 对空名称不建 QLabel）。
-    const QStringList noName{QString(), QString()};
-    card->addEvenLabeledRow(noName, {individualTiles_, createMaskFile_});
-    card->addWidget(splitMosaic_);
-    card->addRow(MosaicPage::tr("分割单位"), splitUnit_);
-    card->addPairRowContent(MosaicPage::tr("分割宽"), splitW_,
-                            MosaicPage::tr("分割高"), splitH_);
-    card->alignPairColumns();
-
-    card->addHint(MosaicPage::tr("以上都只在「保存结果」时生效。"));
-
-    binder_.bind("individualTiles", individualTiles_);
-    binder_.bind("splitMosaic", splitMosaic_);
-    binder_.bind("createMaskFile", createMaskFile_);
-    binder_.bind("splitUnit", splitUnit_);
-    binder_.bind("splitW", splitW_);
-    binder_.bind("splitH", splitH_);
-    return card;
-}
-
-// ---- Tab3 · 卡片 3：性能 -----------------------------------------------
-
-ParamCard *MosaicPage::buildPerfCard()
-{
-    auto *card = params()->addCard(MosaicPage::tr("性能"));
-
-    threadCount_ = new QSpinBox;
-    threadCount_->setRange(0, 64);
-    threadCount_->setValue(0);
-    threadCount_->setSpecialValueText(MosaicPage::tr("自动"));
-    ParamCard::hugSpin(threadCount_);
-    threadCount_->setAccessibleName(MosaicPage::tr("进程数"));
-    threadCount_->setToolTip(MosaicPage::tr("载入素材时并行解码的线程数，0 = 按 CPU 核心数。\n"
-                                            "改动后下次重新载入素材才生效。"));
-
-    memoryMax_ = new QSpinBox;
-    memoryMax_->setRange(64, 64000);
-    memoryMax_->setValue(1500);
-    memoryMax_->setSingleStep(100);
-    ParamCard::hugSpin(memoryMax_);
-    // 同上：单位走框内右侧小字，不进输入框文本。
-    ui::attachUnitSuffix(memoryMax_, QStringLiteral("MB"));
-    memoryMax_->setAccessibleName(MosaicPage::tr("内存上限"));
-    memoryMax_->setToolTip(MosaicPage::tr("成品位图允许占用的内存上限。超过时全尺寸生成会被拦下，\n"
-                                          "请降低分辨率或纸张尺寸。"));
-
-    priority_ = rangeCombo(8, [](int i) { return algo::procPriorityName(algo::ProcPriority(i)); });
-    priority_->setAccessibleName(MosaicPage::tr("进程优先级"));
-    priority_->setToolTip(MosaicPage::tr("生成过程的 CPU 优先级；想让它在后台跑就选「最低」。"));
-
-    // 「内存块」（原版分块分配位图的粒度）与「低画质快速预览」已删除：本实现的成品是
-    // 一整张位图、匹配只有一条路径，这两个值算法从头到尾没读过 —— 改了没反应的开关比
-    // 少一个开关更糟。「内存上限」是真拦事的（超限会挡下全尺寸生成），保留。
-    // 剩下 3 项排成「内存上限 | 进程数」+「优先级」整行。
-    card->addPairRow(MosaicPage::tr("内存上限"), memoryMax_,
-                     MosaicPage::tr("进程数"), threadCount_);
-    card->addRow(MosaicPage::tr("优先级"), priority_);
-
-    card->addHint(MosaicPage::tr("「进程数」只影响载入素材的速度，不影响成品。"));
-
-    binder_.bind("threadCount", threadCount_);
-    binder_.bind("memoryMax", memoryMax_);
-    binder_.bind("priority", priority_);
-    return card;
-}
-
-// ---- Tab3 · 卡片 2：素材与预设 -----------------------------------------
-// 原「素材列表」+「参数预设」合并：都是「列表 / 预设的存与取」——
-// 镶元列表.txt 存的是素材清单，命名预设存的是整套参数。
-
-ParamCard *MosaicPage::buildPresetCard()
-{
-    auto *card = params()->addCard(MosaicPage::tr("素材与预设"));
-
-    // ---- 原「素材列表」卡并入 ----
-    // 原版 Tile Images Window 有 Include / Required / Exclude 三个目录列表；
-    // 本工具只处理静态图片，保留这三个语义。
-    tileDirMode_ = rangeCombo(3, [](int i) { return algo::tileDirModeName(algo::TileDirMode(i)); });
-    tileDirMode_->setAccessibleName(MosaicPage::tr("素材目录模式"));
-    tileDirMode_->setToolTip(MosaicPage::tr("含子目录 = 素材目录及其全部子目录；仅本目录 = 不进子目录；\n"
-                                            "排除指定 = 含子目录，但跳过「排除目录」里的路径"));
-    excludeDirBtn_ = Theme::glyphButton(QStringLiteral("remove"), MosaicPage::tr("排除目录…"));
-    excludeDirBtn_->setAccessibleName(MosaicPage::tr("排除目录"));
-    excludeDirBtn_->setToolTip(MosaicPage::tr("要跳过的子目录（可多选）。"
-                                              "只有「目录模式 = 排除指定」时才生效"));
-    // 一行两列（原各占一行）：「排除目录」是「目录模式 = 排除指定」的配套按钮，
-    // 拆开两行时看不出它俩的关系。右列名称留空 → 按钮自己的文字兼作名称。
-    card->addEvenLabeledRow({MosaicPage::tr("目录模式"), QString()},
-                            {tileDirMode_, excludeDirBtn_});
-
-    tileListLoad_ = new QCheckBox(MosaicPage::tr("载入镶元列表"));
-    tileListLoad_->setToolTip(MosaicPage::tr("只用素材目录下「镶元列表.txt」里记过的素材"
-                                             "（没有这个文件时此项无效）"));
-    tileListSave_ = new QCheckBox(MosaicPage::tr("保存镶元列表"));
-    tileListSave_->setToolTip(MosaicPage::tr("全尺寸生成后，把本次用到的素材清单写成"
-                                             "素材目录下的「镶元列表.txt」"));
-    // 两个复选框 → 一行两列（原各占一行）
-    card->addEvenLabeledRow({QString(), QString()}, {tileListLoad_, tileListSave_});
-
-    // ---- 原「参数预设」卡并入 ----
-    preset_ = new QComboBox;
-    preset_->setAccessibleName(MosaicPage::tr("参数预设"));
-    preset_->setToolTip(MosaicPage::tr("整套参数。出厂预设随软件分发、只读；\n"
-                                       "「另存为…」存的预设放在 data/mosaic/presets/user。"));
-    ParamCard::hugContents(preset_);
-    // ⚠️ 预设条目是**运行时**才加的（refreshPresets），而 hugContents 是在**空表**上调的 ——
-    //    算出来的宽度只够画一个空框，「（选择预设）」的最后一个「）」会被静默裁掉
-    //    （Qt 不加省略号、不报错，就是少一个字）。这里按占位项显式垫一个最小宽度；
-    //    出厂预设名最长也是 6 个字（使用全部图片），与占位项等宽；
-    //    用户自己的预设名比它长时交给 Qt 省略号 —— 名字长度不可控，不能让它撑破半栏。
-    preset_->setMinimumWidth(
-        QFontMetrics(preset_->font()).horizontalAdvance(MosaicPage::tr("（选择预设）")) + 36);
-
-    autoSave_ = new QCheckBox(MosaicPage::tr("记住上次设置"));
-    autoSave_->setChecked(true);   // 出厂默认开启（参考软件会把上次设置留在设置文件里）
-    autoSave_->setToolTip(MosaicPage::tr("关掉后每次启动都回到出厂默认值"
-                                         "（预设不受影响，仍可随时载入）"));
-    // 「预设」下拉短、复选框也短 → 挤一行（右半栏的名称为空，复选框自己兼作名称）
-    card->addPairRow(MosaicPage::tr("预设"), preset_, QString(), autoSave_);
-
-    presetSaveBtn_ = Theme::glyphButton(QStringLiteral("save"), MosaicPage::tr("另存为…"));
-    presetSaveBtn_->setAccessibleName(MosaicPage::tr("保存预设"));
-    presetSaveBtn_->setToolTip(MosaicPage::tr("把当前全部参数（含素材目录、蒙板图）存成一个命名预设"));
-    presetLoadBtn_ = Theme::glyphButton(QStringLiteral("load"), MosaicPage::tr("载入"));
-    presetLoadBtn_->setAccessibleName(MosaicPage::tr("载入预设"));
-    presetLoadBtn_->setToolTip(MosaicPage::tr("把下拉里选中的预设套用到界面上"));
-    presetDelBtn_ = Theme::glyphButton(QStringLiteral("remove"), MosaicPage::tr("删除"));
-    presetDelBtn_->setAccessibleName(MosaicPage::tr("删除预设"));
-    presetDelBtn_->setToolTip(MosaicPage::tr("删掉下拉里选中的预设（出厂预设不可删除）"));
-    {
-        // 三个按钮并排：裸 QWidget + 水平布局（和 addHalfRow 同理，不能直接塞进卡片）
-        auto *row = new QWidget;
-        row->setObjectName(QStringLiteral("ActionRow"));
-        auto *hb = new QHBoxLayout(row);
-        hb->setContentsMargins(0, 0, 0, 0);
-        hb->setSpacing(6);
-        hb->addWidget(presetSaveBtn_, 1);
-        hb->addWidget(presetLoadBtn_, 1);
-        hb->addWidget(presetDelBtn_, 1);
-        card->addWidget(row);
-    }
-
-    card->addHint(MosaicPage::tr("预设存整套参数，载入后界面整体被替换；\n"
-                                 "复刻参考软件的出厂预设只读，可用「另存为…」存副本。"));
-
-    binder_.bind("tileDirMode", tileDirMode_);
-    binder_.bind("tileListLoad", tileListLoad_);
-    binder_.bind("tileListSave", tileListSave_);
-    binder_.bind("autoSave", autoSave_);
     return card;
 }

@@ -97,6 +97,15 @@ protected:
     // 追加一个自定义控件（如进度条），紧跟已有按钮、位于末尾弹性项之前
     void addActionWidget(QWidget *widget);
 
+    // 把两个动作按钮并排成**一行两列**（左、右各占列宽一半），插到列末（末尾弹性项之前）。
+    // 两个按钮必须已经用 addAction() / addOpenOutDirAction() 建出来 —— 本函数只把它们从
+    // 竖列里摘出来、重新装进一个横向行容器，不新建按钮、不接管 connect。
+    // ⚠️ 行内每个按钮只有 (kActionColumnWidth − 16 − 6) / 2 ≈ 67 逻辑像素，而按钮自身要
+    //    「文字 + 图标 15 + 图标间距 4 + 内边距 16 + 边框 2」= 文字 + 37 → **文字最多 2 个汉字**
+    //    （24 + 37 = 61 ≤ 67）。3 个字（36+37 = 73）就会被裁掉尾巴。
+    //    所以调用方要把按钮文字缩到 2 字，并用 setAccessibleName() 保住原来的自动化契约名。
+    void addActionRow(QPushButton *left, QPushButton *right);
+
     // 「参数重置」：五个模块都有这一个辅助动作，于是构造也收在一起 ——
     // 自动与执行类动作隔开、图标固定 refresh、accessibleName 固定「参数重置」
     // （自动化脚本按它定位）。点击直接进下面的虚函数，页面只管实现恢复链路。
@@ -106,8 +115,11 @@ protected:
 
     // 「打开输出目录」：四个模块都有这一个动作，构造也收在一起 —— 文字与图标固定，
     // 点击 = mkpath + 资源管理器打开；dir() 返回空串（输出目录还没定）就什么都不做。
+    // shortText 非空时用它当按钮可见文字（操作区一行两列那种窄场合，见 addActionRow），
+    // **无障碍名始终是「打开输出目录」**，自动化脚本不受文字缩短影响。
     QPushButton *addOpenOutDirAction(const QString &tip,
-                                     const std::function<QString()> &dir);
+                                     const std::function<QString()> &dir,
+                                     const QString &shortText = QString());
     // 操作区列宽：要放得下「开始压缩并保存」这类 7 字按钮 + 图标
     // （140 时 7 字会顶到边框，156 留出约 15px 余量）
     static constexpr int kActionColumnWidth = 156;

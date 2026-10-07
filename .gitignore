@@ -15,6 +15,11 @@ cmake-build-*/
 /docs/algotest/
 /docs/_*.png
 /docs/_*.txt
+# UIA 脚本的输出（_dump/_layoutaudit/uishot 每次都重写，内容随时可重建）
+/docs/_*.log
+/docs/_*.runlog
 
 # ===== IDE =====
 .idea/
+
+tools/

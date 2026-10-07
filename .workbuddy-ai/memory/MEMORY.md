@@ -9,6 +9,10 @@
 - include 从 `src` 根写全路径。CMake `GLOB_RECURSE ... CONFIGURE_DEPENDS` 收 `src/*.cpp`（新增/改名安全）；coretest 只收 `core/`+各功能算法文件（不含 `*Page`/`app/AppConfig`）。
 - `resources/` 是仓库资源根、一级只放目录，POST_BUILD 按一级子目录整目录同步到 `<exe>/data/<模块>`；构建期输入（`icons/`、`strings/`）在 `IMTOOL_RESOURCE_BUILD_ONLY` 里排除 → **往 `resources/<模块>/` 新建子目录不用改 CMakeLists**。
 - 类名要诚实（`CanvasToolbar` 只剩提示文字后改名 `CanvasInfoBar`）。
+- ⚠️ **`slots` / `signals` 是 Qt 的宏，不能当标识符**（成员、局部变量、参数都不行）：`int slots = 0;` 会被预处理成 `int = 0;`，而 moc 只会报一句**完全指错方向**的
+  `error: Meta object features not supported for nested classes`（指到 `PageInfo` 那个嵌套 struct 上，让人去查 Q_OBJECT 用法）。同理别用 `signals`。
+  2026-10-07 踩过：给 `PageInfo` 加「按 n 列等分」的字段时叫了 `slots`，编译直接失败；改名 `colSlots` 即好。**看到这个 moc 报错先搜 `slots`/`signals` 标识符**。
+- ⚠️ **用脚本搬大段代码后，必须做「与 HEAD 的差异行对比」复查**：只读段首会漏掉被吞掉的行。2026-10-07 踩过 —— 搬 `buildPresetCard` 整段时末尾的 `addHint` 整块丢了，编译不报错、只有界面少一行灰字，靠「读代码」完全看不出来。手法：python 取 `git show HEAD:<file>` 与工作区做行集合差，打印「只在 HEAD 出现」的非注释行，逐条确认都是有意改动。
 
 ## 配置（AppConfig）：只写 exe 同级
 ```
@@ -35,8 +39,19 @@
 - 操作列 `objectName="Panel"` 固定宽 `kActionColumnWidth=156`；先 `addStretch(1)`，按钮 `insertWidget(count()-1,btn)` 靠上；辅助控件用 `ToolPage::addActionWidget()`。按钮文字 ≤7 汉字，长信息放 tip。
 - 异步动作成对切 enabled；批量运行期间禁用单张动作（竞态）。
 - **操作区不设「停止」按钮**（用户要求，四模块统一）：本地纯 CPU 任务中断价值低。取消能力留在代码里——文档漂白走 **Esc**（`onBatchStop`），马赛克靠 `cancel_`/`libCancel_`。
-- 主操作=`Theme::accentButton()`（强调底+白字/白图标，**必须另备 `QIcon::Disabled` 位图**）；次级=`Theme::glyphButton()`。两按钮并排：裸 QWidget+QHBoxLayout(`objectName="ActionRow"` 透明底)，各 `addWidget(b,1)`。
+- 主操作=`Theme::accentButton()`（强调底+白字/白图标，**必须另备 `QIcon::Disabled` 位图**）；次级=`Theme::glyphButton()`。
+  **操作区**里两按钮并排 → 用 `WorkbenchPage::addActionRow(l, r)`（2026-10-08 新增；内部就是裸 QWidget + `objectName="ActionRow"` 透明底 + `QSizePolicy::Ignored` 等分）。**卡片内部**两按钮并排用 `ParamCard::addEvenRow()`。
+  ⚠️ 操作区行内每个按钮只有 ~67 逻辑像素 → **文字必须 ≤2 汉字**（按钮宽 = 文字 + 图标与内边距 37）；并排按钮改短文字后必须用 `setAccessibleName()` 还原自动化契约名（`glyphButton` 默认把名字设成文字）。
 - ⚠️ `accessibleName` 是自动化定位依据：`glyphButton`/`accentButton` 把名字固定设为按钮文字（别绑 tooltip，改文案会静默改名）；`iconButton`/`windowButton` 仍用 tip。页面里显式 `setAccessibleName` 是有意保留的自动化契约，别删。
+- **卡片顺序规则（用户定的，2026-10-07）**：写盘 / 收尾类卡片（如马赛克「输出位置与格式」）**固定排所在 Tab 的最后一列**。新建或搬运卡片时按「输入 → 处理 → 输出」排，输出类永远靠右；卡片位置 = `addCard()` 调用顺序，调整顺序只改调用点（无按索引取卡的代码）。
+- ⚠️ **模式切换的「出口」控件永远不能禁用**（2026-10-07 踩过）：马赛克曾写 `paper_->setEnabled(!maskMode)`，用户选了「蒙板文件」后规格下拉立刻变灰，**再也切不回别的规格**。凡是能把状态切回去的控件（模式/单位/规格下拉）一律保持可用，只把真正不生效的参数置灰。
+- ⚠️ **QSS 必须为 `:disabled` 显式写样式**：`QLineEdit/QSpinBox/QDoubleSpinBox/QComboBox` 基础规则里写的是固定 `background: {{surface}}` / `color: {{text}}`，QStyleSheetStyle 对禁用态照用不误，Qt 调色板的 Disabled 组根本轮不到 —— 现象是「`setEnabled(false)` 之后外观毫无变化」，用户看不出参数已失效。`style.qss` 里已补一组 `:disabled { color: muted; background: window; border-color: border }`（含 QSlider），**新增控件类型时记得一起补**。
+- ⚠️ **卡片宽度 = `qBound(每页下限, 可用宽/卡数, 380)`，卡数直接决定卡内能放多宽的东西**（2026-10-07）：下限默认 `ParamCard::kMinWidth=176`，卡片是 `setFixedWidth` —— **下限一旦大于 `可用宽/卡数`，整行就超出页面宽度、把右侧操作区挤出窗口**（Qt 只是默默裁掉，不报错）。卡片多到装不下时按页放宽：`params()->setPageCardMinWidth(w)`（见 HwSimPage 的 `kHwSimCardMin=148`），并在 `relayoutPage` 里把下限兜成 `qMin(下限, 可用宽/卡数)` —— 宁可卡内控件被裁，也不能让操作区消失。**想让某一页的卡片和别的分页等宽**（本页卡少、`可用宽/卡数` 会顶到上限 380）用 `params()->setPageCardSlots(n)`：宽度按 n 列等分算，与 n 卡页逐像素相同（hwsim「笔迹与预设」2 张卡各占 1/4）。窗口最小宽度按**最吃宽度的那个页面**反推（`n×卡宽 + 卡间隙 + 页边距 + 操作区 156`，再加侧栏 188 与右边距）：hwsim 6 卡一行时 `kShellWidth(1320)` → 4 卡两列时 **1310**。
+- ⚠️ **布局验证必须跑两次：默认窗口 + 最小窗口**（2026-10-07 踩过）：`overflow check` 在默认窗口报 `OK (0)` **不代表**窗口缩小时也 OK —— 卡片是 `setFixedWidth`，窗口一窄 `relayoutPage` 就把卡片压到 `qMin(下限, 可用宽/卡数)`，**卡内行是在这一步才开始溢出的**。实测：手写模拟「字距与行距」改两列后，默认窗口（卡 226）余量 7 物理像素、检查全绿；窗口压到 1040（卡 156）立刻报 4 处 `OVERFLOW`（超出 43px）、4 处 `HALF OVERFLOW`。
+  → 用 `docs\_dump.ps1 -W <物理宽> -H <物理高>` 量最小窗口（参数是**物理**像素，逻辑 ×1.5；脚本内已 `SetProcessDPIAware()`），并在改动「一行放几个控件」之后**同时**确认这两个尺寸。反过来，**任何一行变宽都可能要求把 `MainWindow::setMinimumSize` 的宽度提上去**（它不是余量，是硬需求）。
+- ⚠️ **卡片行的顺序恒为 `[卡片…][gap 弹性项][操作区]`，弹性项必须显式持有**（2026-10-07 修）：`ParamTabs::addPage()` 的 `addStretch(1)` 落在**行首**，而 `attachSide()` 用 `addWidget` 把操作区**追加到行末** —— 于是弹性项被夹在卡片前面，**整排卡片被推到右侧**（手写模拟 2 卡页各顶到上限 380 → 左侧空出 162 逻辑像素；卡数多时余量小，看不出来）。修法：`PageInfo::gap` 存下这个 `QSpacerItem*`，`addCard()` 用 `insertWidget(p.cards.size(), …)` 插到它**之前**。**改布局后核对卡片左边界是否与同模块其它页一致**（`docs/_dump.ps1` 里 `Group | <卡名>` 的 `x`）。
+- ⚠️ **卡内内容区宽 = 卡宽 − 26**（1px 边框 + QSS `QGroupBox{padding:4px 8px}` + 布局 `contentsMargins(4,5,4,6)`，左右各一份）。判据是「**标签宽 + 4 + 控件宽 ≤ 内容区宽**」。估算：CJK **12 逻辑像素/字**、数字框「位数×7 + 42」（`kSpinChrome`）、按钮「文字 + 37」（图标 15 + 间距 4 + padding 16 + 边框 2）。**卡片一变窄就要重算每一行**，超了不会报错、只会把上下箭头或文字末尾切掉。
+- ⚠️ **`addPairRow` 是严格 50%，半栏放不下就会「吃掉右边框」**（2026-10-07 踩过，用户原话「内存一个参数边框显示不出来」）：`addHalfRow`→`appendColumn` 把两半设成 `QSizePolicy::Ignored + stretch 1`，**半栏宽度被强制为 (卡内宽−gap)/2**（三卡页 = 204 物理像素 / 136 逻辑像素），与内容无关。半栏里「名称 + 间距 + 控件」的固有宽度一旦超过它，控件就溢出自己的半栏、被右边那一栏后画上去盖住 —— 现象是**输入框只剩上下两条边框线，右边框和圆角没了**（单位后缀那点小字还在，所以很容易误判成 QSS 或取值问题）。判据：`标签宽 + 6 + 控件宽 > 半栏`。**修法是把这一行改成 `addPairRowContent()` + 末尾 `alignPairColumns()`**（按内容分宽，第一列拿 sizeHint、第二列吃余量），不是去缩标签或缩数字框上限 —— 实测缩到极限仍放不下。新增双列行时先按这条算一遍；**改完全站扫一遍**（`docs/_layoutaudit.ps1`，检查已内建在 `_dump.ps1` 里，见 TOOLING.md）。**卡片窄到 150 上下时这条基本必中**（半栏只有 ~55）→ 那种页面的卡内布局应改成「一行一个参数」。
 
 ## 画布区（→ `MODULES.md`「UI 组件硬规则 · 画布区」）
 - `CanvasPane`(标题行+画布) 放在 `CanvasInfoBar`(画布下方提示) 上面；缩放「适应窗口 / 1:1」在标题行右端；**进度条也在标题行**（`progressBar()`，默认 range **(0,100)**，左边配 `#HeadProgressText` 百分比标签）。页面往标题行加控件走 `CanvasPane::addHeadWidget(w)`。

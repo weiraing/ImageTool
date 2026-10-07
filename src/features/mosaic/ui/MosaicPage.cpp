@@ -140,6 +140,9 @@ MosaicPage::MosaicPage(QWidget *parent)
     wireSignals();
 
     loadSettings();
+    // 色块要在读完设置之后画一次：ini 里没有 borderCustom 这个键时（全新安装），
+    // binder 的 setter 不会被调用，色块会停在 iconButton 的占位图标上。
+    syncBorderSwatch();
     params()->selectFirst();
     applyProcessPriority(params_.priority);
     syncEnabledState();
@@ -170,16 +173,17 @@ void MosaicPage::buildParamPages()
     //          ③不重要的（素材列表 / 性能 / 预设）压到最后。
     // 卡片高度 = 该页最高卡，所以同一页里尽量放行数接近的卡，别让 1 行的卡陪 7 行的卡。
     //
-    //   分区① 画布与镶元 3 卡（生成前必碰）：画布尺寸 / 镶元与细分 / 输出位置与格式
-    //   原「细分与复用」并入「镶元与细分」；「输出位置与格式」从原「输出」页移来 ——
-    //   输出目录与格式同属「生成前必设」，放在这里最顺手。
+    //   分区① 画布与镶元 3 卡（生成前必碰）：画布尺寸 / 镶元与细分 / 素材与预设
+    //   原「细分与复用」并入「镶元与细分」；「素材与预设」从 Tab3 移来 ——
+    //   素材（镶元图片文件夹 / 镶元列表）是镶元的取用来源，与「镶元与细分」同属一块；
+    //   输出类参数则全部集中到 Tab3「输出与高级」。
     addParamPage(MosaicPage::tr("画布与镶元"));
     buildCanvasCard();
     buildTileCard();
-    buildOutputCard();
+    buildPresetCard();
 
     //   分区② 匹配与颜色 3 卡（原「匹配与变形」+「颜色与边框」两页合并）：
-    //   变形方式 5 / 匹配与优先级 6 / 颜色与边框 5
+    //   变形方式 4（6 个朝向开关排成三列等分）/ 匹配与优先级 6 / 颜色与边框 5
     //   ⚠️ 参数区里**一个分区内所有卡片都在同一个水平布局中**（一行 3 张、等高），
     //      所以两页共 5 张卡必须整理成 3 张：原「镶元优先级」并入「匹配与优先级」、
     //      原「镶元边框」并入「颜色与边框」；再把成对的短控件压到同一行，总行数与原两页持平。
@@ -189,11 +193,12 @@ void MosaicPage::buildParamPages()
     buildColorCard();
 
     //   分区③ 输出与高级 3 卡（原「输出」+「高级」两页合并，都是「设一次就不动」的）：
-    //   附加产物 / 素材与预设 / 性能。原「素材列表」并入「素材与预设」（都是列表/预设的存取）。
+    //   附加产物 / 性能 / 输出位置与格式 —— **「输出位置与格式」固定排在本页最后一列**
+    //   （用户定下的规则：写盘/收尾类卡片永远放每页最右边，见 MEMORY.md「布局骨架」）。
     addParamPage(MosaicPage::tr("输出与高级"));
     buildExtraCard();
-    buildPresetCard();
     buildPerfCard();
+    buildOutputCard();
 
     // ---- 路径类参数：不进 defaults_，因此「参数重置」会保留它们 ----
     binder_.bindPath("tileDir", &tileDir_);   // 素材照片目录
@@ -201,10 +206,13 @@ void MosaicPage::buildParamPages()
     binder_.bindPath("maskPath");   // 蒙板图
 
     // ---- 没有对应控件的参数：用一对回调接入，语义与控件绑定完全一致 ----
-    // 边框自定义色（由取色器对话框改）
+    // 边框自定义色（由取色器对话框 / 右侧色块改）；写入时顺带刷新色块
     binder_.bindValue("borderCustom",
                       [this] { return QVariant::fromValue(borderCustom_); },
-                      [this](const QVariant &v) { borderCustom_ = v.value<QColor>(); });
+                      [this](const QVariant &v) {
+                          borderCustom_ = v.value<QColor>();
+                          syncBorderSwatch();
+                      });
     // 排除目录列表（由「排除目录…」按钮改）；写入时顺带刷新按钮文案
     binder_.bindValue("excludeDirs",
                       [this] { return QVariant::fromValue(excludeDirs_); },
@@ -381,6 +389,7 @@ void MosaicPage::wireSignals()
     connect(sizeUnit_, &QComboBox::currentIndexChanged, this, &MosaicPage::onPaperChanged);
     connect(sizeUnit_, &QComboBox::currentIndexChanged, this, &MosaicPage::onSizeUnitChanged);
     connect(borderColor_, &QComboBox::currentIndexChanged, this, &MosaicPage::onBorderColorChanged);
+    connect(borderSwatch_, &QPushButton::clicked, this, &MosaicPage::pickBorderColor);
     connect(infoUnit_, &QComboBox::currentIndexChanged, this, &MosaicPage::updateInfo);
     connect(maskBtn_, &QPushButton::clicked, this, &MosaicPage::pickMask);
     connect(tileUnit_, &QComboBox::currentIndexChanged, this, [this] {
@@ -431,8 +440,11 @@ void MosaicPage::wireSignals()
 
     // ---- 参数预设 ----
     connect(presetSaveBtn_, &QPushButton::clicked, this, &MosaicPage::savePreset);
-    connect(presetLoadBtn_, &QPushButton::clicked, this, &MosaicPage::loadPreset);
     connect(presetDelBtn_, &QPushButton::clicked, this, &MosaicPage::deletePreset);
+    // 「选中即生效」—— 原来要再点一下「载入」按钮，按钮已按用户要求取消。
+    // ⚠️ refreshPresets() 填充下拉时用 QSignalBlocker 挡着，启动 / 重建列表不会误触发；
+    //    选中占位项「（选择预设）」时 loadPreset() 静默返回（见那里的注释）。
+    connect(preset_, &QComboBox::currentIndexChanged, this, &MosaicPage::loadPreset);
     connect(priority_, &QComboBox::currentIndexChanged, this, [this] {
         applyProcessPriority(algo::ProcPriority(priority_->currentData().toInt()));
     });
@@ -713,12 +725,22 @@ void MosaicPage::syncEnabledState()
     const auto paper = algo::MosaicPaper(paper_->currentData().toInt());
     const bool custom = paper == algo::MosaicPaper::Custom;
 
-    paper_->setEnabled(!maskMode);
+    // ⚠️「规格」与「单位」都**不能**禁用 —— 它们是切回非蒙板模式的两条出路。
+    //    曾把「规格」写成 setEnabled(!maskMode)：选了「蒙板文件」之后下拉立刻变灰，
+    //    用户再也换不回别的规格（2026-10-07 报的 BUG：出口被自己锁死）。
+    //    真正不生效的是宽 / 高 / 分辨率，那三个才该置灰（见下）。
+    paper_->setEnabled(true);
     sizeUnit_->setEnabled(true);          // 靠它切回非蒙板模式
     sizeW_->setEnabled(!maskMode && custom);
     sizeH_->setEnabled(!maskMode && custom);
     resolution_->setEnabled(!maskMode);   // 单位已并入档位，没有单独的「单位」控件
     maskBtn_->setEnabled(maskMode);
+    // 蒙板模式下「宽高 × 分辨率」这个公式不成立 —— 提示跟着换口径，
+    // 否则用户会照着一个无效公式去调那两个已经置灰的框。
+    if (canvasHint_)
+        canvasHint_->setText(maskMode
+                                 ? MosaicPage::tr("成品尺寸 = 蒙板图尺寸（按源图比例裁剪）")
+                                 : MosaicPage::tr("输出像素 = 宽高 × 分辨率"));
     tileUnit_->setEnabled(!maskMode);
     tileSize_->setEnabled(!maskMode);
     pattern_->setEnabled(!maskMode);
@@ -855,6 +877,8 @@ void MosaicPage::analyzeMaskStats()
 // 边框颜色选到「自定义…」时弹取色器；取消则退回上一个具体颜色
 void MosaicPage::onBorderColorChanged()
 {
+    syncBorderSwatch();   // 换成任何一项都要更新色块（不只是「自定义」那一项）
+
     if (algo::BorderColor(borderColor_->currentData().toInt()) != algo::BorderColor::Custom)
         return;
     // 读设置 / 载入预设时会被逐个控件赋值触发：这时绝不能弹模态框（启动就卡住），
@@ -872,6 +896,69 @@ void MosaicPage::onBorderColorChanged()
             borderColor_->setCurrentIndex(idx);
         }
     }
+    syncBorderSwatch();   // 上面两条分支都会改到「当前生效的颜色」
+    applyParamsFromUi();
+    updateInfo();
+    schedulePreview();
+}
+
+// 当前界面上「实际会画出来」的边框色：预设色取枚举自带的，自定义取取色器选的那个。
+// ⚠️ 不能直接用 algo::borderColorResolved(params_) —— params_.borderCustom 只在
+//    applyParamsFromUi() 里同步，而本函数会被 binder 的 setter（读设置 / 载预设途中）调到，
+//    那时 params_ 还是上一次的值，色块会画成旧颜色。
+QColor MosaicPage::borderColorFromUi() const
+{
+    if (!borderColor_)
+        return borderCustom_;
+    const auto kind = algo::BorderColor(borderColor_->currentData().toInt());
+    return kind == algo::BorderColor::Custom ? borderCustom_ : algo::borderColorValue(kind);
+}
+
+// 「边框颜色」右边的实时色块：画成 14×14 的色块图标（外面一圈淡描边，白色也看得见）。
+// 做法照抄 HwSimPage::syncInkSwatch —— 纯图标按钮，**绝不能 setText**：
+// setFixedSize(24,24) 会把文字裁成一条缝。
+void MosaicPage::syncBorderSwatch()
+{
+    if (!borderSwatch_)
+        return;
+    const QColor c = borderColorFromUi();
+
+    // 按 devicePixelRatio 出图：14×14 的位图在 1.5× 屏上会被拉成 21×21，
+    // 描边糊成两条灰线（就是「边框看起来发虚」）。带上 DPR 让 Qt 按物理像素画。
+    constexpr int kSide = 14;
+    const qreal dpr = borderSwatch_->devicePixelRatioF();
+    QPixmap pm(qRound(kSide * dpr), qRound(kSide * dpr));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(c);
+    QPainter p(&pm);
+    p.setPen(QColor(0, 0, 0, 70));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(QRectF(0.5, 0.5, kSide - 1.0, kSide - 1.0));
+    p.end();
+
+    borderSwatch_->setIcon(QIcon(pm));
+    borderSwatch_->setIconSize(QSize(kSide, kSide));
+    borderSwatch_->setToolTip(MosaicPage::tr("当前边框颜色 %1；点击打开系统调色板")
+                                  .arg(c.name().toUpper()));
+}
+
+// 点色块：直接开调色板，选完自动切到「自定义」。
+// 为什么要有这个入口：下拉停在「自定义」时再选它**不发** currentIndexChanged，
+// 想换个颜色就只能先切到别的颜色再切回来 —— 有快捷方式才说得过去。
+void MosaicPage::pickBorderColor()
+{
+    const QColor c = QColorDialog::getColor(borderColorFromUi(), this, MosaicPage::tr("选择边框颜色"));
+    if (!c.isValid())
+        return;
+    borderCustom_ = c;
+    // 切到「自定义」——色块显示的和下拉说的是同一件事。
+    // ⚠️ 必须屏蔽信号：currentIndexChanged 会走 onBorderColorChanged()，那里会**再弹一次**取色器。
+    const int idx = borderColor_->findData(int(algo::BorderColor::Custom));
+    if (idx >= 0) {
+        QSignalBlocker b(borderColor_);
+        borderColor_->setCurrentIndex(idx);
+    }
+    syncBorderSwatch();
     applyParamsFromUi();
     updateInfo();
     schedulePreview();
@@ -1106,7 +1193,8 @@ void MosaicPage::pickTileFolder()
 void MosaicPage::setTileFolder(const QString &dir)
 {
     tileDir_ = dir;
-    ui::syncDirButton(tileDirBtn_, dir, MosaicPage::tr("素材"), MosaicPage::tr("选择素材目录"));
+    ui::syncDirButton(tileDirBtn_, dir, MosaicPage::tr("镶元图片文件夹"),
+                      MosaicPage::tr("选择镶元图片文件夹"));
     saveSettings();
 
     lib_.clear();
@@ -1228,8 +1316,8 @@ void MosaicPage::onLibraryLoaded()
                                  MosaicPage::tr("「%1」里没有找到可用的图片。")
                                      .arg(QFileInfo(tileDir_).fileName()));
             tileDir_.clear();
-            ui::syncDirButton(tileDirBtn_, QString(), MosaicPage::tr("素材"),
-                              MosaicPage::tr("选择素材目录"));
+            ui::syncDirButton(tileDirBtn_, QString(), MosaicPage::tr("镶元图片文件夹"),
+                              MosaicPage::tr("选择镶元图片文件夹"));
             saveSettings();
         }
     }
@@ -1870,8 +1958,8 @@ void MosaicPage::loadSettings()
     refreshOutDirButton();
     // 素材目录只回填文字，**不在这里载入** —— 交给构造函数末尾的
     // applyParamsFromUi → ensureLibrary 启动，那时各控件都已经就位。
-    ui::syncDirButton(tileDirBtn_, tileDir_, MosaicPage::tr("素材"),
-                      MosaicPage::tr("选择素材目录"));
+    ui::syncDirButton(tileDirBtn_, tileDir_, MosaicPage::tr("镶元图片文件夹"),
+                      MosaicPage::tr("选择镶元图片文件夹"));
     if (!params_.maskPath.isEmpty())
         loadMask();
 
@@ -2042,8 +2130,9 @@ void MosaicPage::loadPreset()
     const QString file = preset_->currentData().toString();
     const QString name = QFileInfo(file).completeBaseName();
     if (file.isEmpty()) {
-        QMessageBox::information(this, MosaicPage::tr("载入参数预设"),
-                                 MosaicPage::tr("请先在下拉框里选一个预设。"));
+        // 占位项「（选择预设）」= 没有选中任何预设。本槽现在由下拉的 currentIndexChanged
+        // 直接触发（「载入」按钮已取消），用户选回占位项是常见操作 —— 这里必须**静默返回**，
+        // 弹框会变成「随便点一下就挨一句提示」。
         return;
     }
     if (!QFileInfo::exists(file)) {

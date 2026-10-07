@@ -122,7 +122,23 @@ def find(path, x0, y0, x1, y1, hexcol, tol=16):
         print('n=%d box=(x %d..%d, y %d..%d) w=%d h=%d' % (n, minx, maxx, miny, maxy, maxx - minx + 1, maxy - miny + 1))
 
 
+USAGE = """_png.py -- PNG 工具（纯标准库，直接打 stdout）
+
+  size  <src>
+  scan  <src> <x|y> <固定坐标> <from> <to>
+  crop  <src> <x> <y> <宽> <高> <out> [scale]
+  find  <src> <x0> <y0> <x1> <y1> <#RRGGBB> [tol]
+
+⚠️ crop 的第 4/5 个参数是**宽 / 高**，不是右下角坐标；find 才是 x0 y0 x1 y1 矩形。
+   两者语义不同，照 find 的写法去裁 crop 会整体多裁一大块（踩过）。
+⚠️ 裁之前先确认坐标系：UIA 的 BoundingRectangle 是**屏幕坐标**，
+   而截图是**窗口坐标**，两者差一个窗口原点（用同一次运行的窗口矩形原点换算）。
+"""
+
 if __name__ == '__main__':
+    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help', 'help'):
+        print(USAGE)
+        sys.exit(0)
     cmd = sys.argv[1]
     if cmd == 'size':
         w, h, nch, _ = readpng(sys.argv[2])
@@ -137,3 +153,6 @@ if __name__ == '__main__':
         tol = int(sys.argv[9]) if len(sys.argv) > 9 else 16
         find(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]),
              sys.argv[7], tol)
+    else:
+        print(USAGE)
+        sys.exit(1)

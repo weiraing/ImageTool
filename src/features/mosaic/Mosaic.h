@@ -187,7 +187,7 @@ enum class TileOrder { Folder, Sequential, SequentialDate, Random };
 QString tileOrderName(TileOrder v);
 
 // 原版「边框颜色」共 11 项，顺序照抄原版下拉：
-// 黑色 / 白色 / 红色 / 蓝色 / 绿色 / 黄色 / 橙色 / 青色 / 紫色 / 灰色 / nnn,nnn,nnn RGB值
+// 黑色 / 白色 / 红色 / 蓝色 / 绿色 / 黄色 / 橙色 / 青色 / 紫色 / 灰色 / 自定义
 // ⚠️ **原版这里没有「无边框」** —— 「无边框」是「边框尺寸」下拉的第一项
 //    （等价于 BorderSizeWidth = 0），本工具由「尺寸 = 0」表示。
 enum class BorderColor { Black, White, Red, Blue, Green, Yellow, Orange, Cyan, Purple, Gray, Custom };

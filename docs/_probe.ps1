@@ -1,8 +1,8 @@
 ﻿# 通用探针：启动应用 → 切模块/Tab → 在下拉框里选一项（真鼠标点击）→ 可选点一个按钮
 #              → 再依次切到若干 Tab 各截一张图。
 #
-#   docs/_probe.ps1 -Nav 马赛克拼图 -Tab 参数预设 -Combo 参数预设 -Item probe `
-#                   -Button 载入预设 -Shots 画布与镶元,颜色与权值
+#   docs/_probe.ps1 -Nav 马赛克拼图 -Tab 画布与镶元 -Combo 参数预设 -Item probe `
+#                   -Button 生成马赛克 -Shots 画布与镶元,颜色与权值
 #
 # ⚠️ 与 uidropdown.ps1 同源的两个坑：
 #   1. UIA 的 SelectionItemPattern.Select() 不触发 Qt 的 currentIndexChanged → 必须真点鼠标；
@@ -192,8 +192,17 @@ if ($Focus -ne "") {
 # 滚轮是唯一不需要「看得见弹窗」就能选中条目的办法（正数 = 下一项）。
 # ⚠️ QComboBox 只在**有焦点**时才响应滚轮 → 先 UIA SetFocus（不会展开弹窗），再滚。
 if ($WheelNav -ne "") {
-  $wc = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $WheelNav)
-  $we = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $wc)
+  # ⚠️ 只按名字找会命中**同名的行标签**（QLabel 与它右边控件的 accessibleName 通常一样，
+  #    标签在树里还排在前面）→ SetFocus 抛「目标元素无法接收焦点」，看起来像控件不可聚焦。
+  #    先按「名字 + ComboBox」找，找不到再退回按名字找（兼容本来就传了别的控件类型的用法）。
+  $wcond = New-Object System.Windows.Automation.AndCondition(
+    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ComboBox)),
+    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $WheelNav)))
+  $we = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $wcond)
+  if ($null -eq $we) {
+    $wc = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $WheelNav)
+    $we = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $wc)
+  }
   if ($null -eq $we) { throw "wheel target not found: $WheelNav" }
   $wrb = $we.Current.BoundingRectangle
   Write-Output ("wheel target '" + $WheelNav + "' @ " + [int]($wrb.X + $wrb.Width / 2) + "," + [int]($wrb.Y + $wrb.Height / 2) + " steps=" + $WheelSteps)

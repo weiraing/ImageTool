@@ -96,129 +96,129 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="106"/>
+        <location filename="../../src/app/MainWindow.cpp" line="115"/>
         <source>就绪 · 把图片拖进窗口，或按 Ctrl+O 打开</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="205"/>
+        <location filename="../../src/app/MainWindow.cpp" line="214"/>
         <source>打开图片…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="207"/>
+        <location filename="../../src/app/MainWindow.cpp" line="216"/>
         <source>选一张或多张图片，各模块都会直接收到</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="211"/>
+        <location filename="../../src/app/MainWindow.cpp" line="220"/>
         <source>退出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="227"/>
+        <location filename="../../src/app/MainWindow.cpp" line="236"/>
         <source>打开图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="235"/>
+        <location filename="../../src/app/MainWindow.cpp" line="244"/>
         <source>已打开 %1 张图片，各模块都能直接用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="258"/>
+        <location filename="../../src/app/MainWindow.cpp" line="267"/>
         <source>最小化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="262"/>
-        <location filename="../../src/app/MainWindow.cpp" line="295"/>
+        <location filename="../../src/app/MainWindow.cpp" line="271"/>
+        <location filename="../../src/app/MainWindow.cpp" line="304"/>
         <source>最大化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="265"/>
+        <location filename="../../src/app/MainWindow.cpp" line="274"/>
         <source>最大化或还原</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="268"/>
+        <location filename="../../src/app/MainWindow.cpp" line="277"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="295"/>
+        <location filename="../../src/app/MainWindow.cpp" line="304"/>
         <source>向下还原</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="399"/>
+        <location filename="../../src/app/MainWindow.cpp" line="408"/>
         <source>图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="407"/>
+        <location filename="../../src/app/MainWindow.cpp" line="416"/>
         <source>图片处理工具</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="419"/>
+        <location filename="../../src/app/MainWindow.cpp" line="428"/>
         <source>功能模块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="425"/>
+        <location filename="../../src/app/MainWindow.cpp" line="434"/>
         <source>证件照制作</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="427"/>
+        <location filename="../../src/app/MainWindow.cpp" line="436"/>
         <source>文档漂白矫正</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="429"/>
+        <location filename="../../src/app/MainWindow.cpp" line="438"/>
         <source>批量压缩</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="431"/>
+        <location filename="../../src/app/MainWindow.cpp" line="440"/>
         <source>马赛克拼图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="433"/>
+        <location filename="../../src/app/MainWindow.cpp" line="442"/>
         <source>手写模拟</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="456"/>
+        <location filename="../../src/app/MainWindow.cpp" line="465"/>
         <source>语言</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="457"/>
+        <location filename="../../src/app/MainWindow.cpp" line="466"/>
         <source>界面语言，切换后重启程序生效。
 翻译文件放在软件目录的 i18n/ 里，只有中文时这里不显示。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="461"/>
+        <location filename="../../src/app/MainWindow.cpp" line="470"/>
         <source>语言已设为 %1，重启程序后生效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="468"/>
+        <location filename="../../src/app/MainWindow.cpp" line="477"/>
         <source>v0.1.0 · 本地处理，不上传</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="502"/>
+        <location filename="../../src/app/MainWindow.cpp" line="511"/>
         <source>当前模块：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/app/MainWindow.cpp" line="435"/>
+        <location filename="../../src/app/MainWindow.cpp" line="444"/>
         <source>图像超分与增强</source>
         <translation>Super-Resolution &amp; Enhancement</translation>
     </message>
@@ -259,12 +259,13 @@
 <context>
     <name>WorkbenchPage</name>
     <message>
-        <location filename="../../src/ui/WorkbenchPage.cpp" line="129"/>
+        <location filename="../../src/ui/WorkbenchPage.cpp" line="134"/>
         <source>参数重置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/WorkbenchPage.cpp" line="142"/>
+        <location filename="../../src/ui/WorkbenchPage.cpp" line="148"/>
+        <location filename="../../src/ui/WorkbenchPage.cpp" line="151"/>
         <source>打开输出目录</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1579,47 +1580,47 @@ A4、B5 规格化并居中。</source>
 <context>
     <name>HwSim</name>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="297"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="303"/>
         <source>背景图无效或读取失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="299"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="305"/>
         <source>背景图尺寸超过 %1 像素，无法处理</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="301"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="307"/>
         <source>字体无效或加载失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="305"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="311"/>
         <source>纸张高度不够：需要 ≥ 上边距 + 行距 + 下边距 = %1 像素</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="308"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="314"/>
         <source>字号不能大于行距（行距 = 字竖直间距 + 字号）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="310"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="316"/>
         <source>纸张宽度不够：需要 ≥ 左边距 + 字号 + 右边距 = %1 像素</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="313"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="319"/>
         <source>字水平间距过小（不能 ≤ 负半个字号）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="328"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="334"/>
         <source>还没有输入文字</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/HwSim.cpp" line="354"/>
+        <location filename="../../src/features/hwsim/HwSim.cpp" line="360"/>
         <source>这一页排不下任何文字，请调小字号/边距或换更大的纸张</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1627,697 +1628,590 @@ A4、B5 规格化并居中。</source>
 <context>
     <name>HwSimPage</name>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="91"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1049"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="146"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1299"/>
         <source>手写模拟</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="139"/>
-        <source>字体与纸张</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="141"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="207"/>
         <source>字体与墨色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="144"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="210"/>
         <source>内置字体</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="145"/>
-        <source>软件自带的手写字体；要用自己的字体点下面的「选择字体文件…」。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="147"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="189"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="214"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="268"/>
         <source>内置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="149"/>
-        <source>选择字体文件…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="150"/>
-        <source>选择字体文件</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="151"/>
-        <source>也可以使用任意 TTF / OTF 字体文件</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="155"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="220"/>
         <source>字的基础大小（像素）；行距 = 字竖直间距 + 本值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="157"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="222"/>
         <source>每个字的字号随机浮动幅度（0 = 大小完全一致）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="158"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="227"/>
         <source>字号</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="159"/>
-        <source>字号波动</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="172"/>
-        <source>打开系统调色板选一个墨色，会同步左边的 R/G/B</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="174"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="957"/>
-        <source>选择墨色</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="180"/>
-        <source>R/G/B 各 0～255，默认纯黑。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="183"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="262"/>
         <source>纸张底图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="186"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="265"/>
         <source>内置底图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="187"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="266"/>
         <source>软件自带的纸张底图；要用自己的图点下面的「选择底图…」。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="191"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="270"/>
         <source>选择底图…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="192"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="271"/>
         <source>选择底图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="193"/>
-        <source>也可以使用任意图片作为纸张；成品尺寸 = 底图尺寸</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="196"/>
-        <source>成品尺寸就是底图尺寸，
-边距按底图像素计算。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="200"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="385"/>
         <source>预设与输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="204"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="389"/>
         <source>预设列表</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="209"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="402"/>
         <source>另存为…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="210"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="983"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="403"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1233"/>
         <source>另存为预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="211"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="404"/>
         <source>把当前全部参数存成一个命名预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="212"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="406"/>
         <source>删除</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="213"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1020"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1026"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1032"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="407"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1270"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1276"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1282"/>
         <source>删除预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="214"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="408"/>
         <source>删除当前选中的预设（出厂预设不可删除）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="221"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="231"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="866"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="416"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="429"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1084"/>
         <source>输出目录…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="222"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="230"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="865"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="417"/>
         <source>输出目录</source>
         <translation>Output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="223"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="418"/>
         <source>导出图片的存放目录；默认软件目录下的 output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="226"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="421"/>
         <source>选择输出目录</source>
         <translation>Choose output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="235"/>
-        <source>导出为 0.png、1.png…（文字超出一张纸时续页）。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="239"/>
-        <source>排版与笔迹</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="241"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="276"/>
         <source>字距与行距</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="244"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="287"/>
         <source>相邻两字之间额外留出的空隙（像素）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="246"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="289"/>
         <source>字距随机浮动幅度（0 = 字距完全一致）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="249"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="290"/>
         <source>字距</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="250"/>
-        <source>字距波动</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="253"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="298"/>
         <source>两行之间的空隙；实际行距 = 本值 + 字号</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="255"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="300"/>
         <source>每行上下随机浮动幅度（0 = 行绝对水平）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="256"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="301"/>
         <source>行距</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="257"/>
-        <source>行距波动</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="260"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="306"/>
         <source>按格子排版</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="261"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="307"/>
         <source>勾选后每个字占据固定格子（步进 = 字距 + 字号），适合作文格纸；不勾选则按字宽自然推进（默认）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="265"/>
-        <source>按格子排版时步进 = 字距 + 字号；
-行尾遇到「，。」会自动提前换行，避免标点悬挂出界。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="269"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="312"/>
         <source>页边距</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="272"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="318"/>
         <source>首行上方的留白（像素），可为负</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="274"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="320"/>
         <source>末行下方的留白（像素），可为负</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="275"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="326"/>
         <source>上</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="275"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="326"/>
         <source>下</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="278"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="322"/>
         <source>每行左侧留白（像素），可为负</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="280"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="324"/>
         <source>每行右侧留白（像素），可为负；实际右边距还要减去 2 倍字水平间距（与参考软件一致）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="282"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="327"/>
         <source>左</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="282"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="327"/>
         <source>右</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="284"/>
-        <source>单位都是底图像素。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="288"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="342"/>
         <source>笔画抖动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="291"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="345"/>
         <source>每根笔画左右随机偏移的幅度（像素）；0 = 不偏移</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="293"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="347"/>
         <source>每根笔画上下随机偏移的幅度（像素）；0 = 不偏移</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="294"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="348"/>
         <source>水平位移</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="295"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="349"/>
         <source>竖直位移</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="302"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="356"/>
         <source>每根笔画绕自身中心随机旋转的幅度（0~3.14 弧度）。
 0.05 ≈ 3°，是「手写感」的主要来源。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="305"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="380"/>
         <source>旋转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="310"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="371"/>
         <source>0 = 每次生成都不一样；填一个非 0 的数，同样的参数就会得到完全一样的笔迹（便于复现）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="312"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="381"/>
         <source>种子</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="314"/>
-        <source>笔画 = 文字的 4 连通区域；σ 越大越潦草。
-种子非 0 时，同参数可复现同一份笔迹。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="350"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1187"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="485"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1446"/>
         <source>生成预览</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="351"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="486"/>
         <source>按当前参数把右侧文字渲染到纸张上（每次结果都不一样）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="354"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="496"/>
         <source>导出图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="355"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="495"/>
         <source>把最近一次预览的结果写入输出目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="357"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="503"/>
         <source>把本模块的全部参数恢复为软件初始值。
 字体、纸张底图与输出目录会保留。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="360"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="498"/>
         <source>在资源管理器中打开导出目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="372"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="515"/>
         <source>预览</source>
         <translation>Preview</translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="385"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="528"/>
         <source>页码</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="388"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="531"/>
         <source>预览页码</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="389"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="532"/>
         <source>文字超出一张纸时会自动续页，这里切换查看</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="405"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="548"/>
         <source>文字内容</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="419"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="562"/>
         <source>文字输入框</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="420"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="563"/>
         <source>在这里输入或粘贴要手写的内容……
 
 换行 = 换一行；点右侧「生成预览」出图，每次笔迹都不同。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="487"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="626"/>
         <source>%1 字 · %2 行</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="534"/>
-        <source>当前墨色 %1；点击打开系统调色板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="568"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="597"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="745"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="779"/>
         <source>（自选）%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="613"/>
-        <source>软件自带的手写字体；要用自己的字体点下面的「选择字体文件…」
-当前：%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="616"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="799"/>
         <source>软件自带的纸张底图；要用自己的图点下面的「选择底图…」
 当前：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="658"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="872"/>
         <source>还没有选择纸张底图。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="667"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="881"/>
         <source>纸张 %1×%2 px ｜ 行距 %3（竖直间距 %4 + 字号 %5）｜ 每页约 %6 行 ｜ 行宽 %7 px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="681"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="895"/>
         <source>　⚠ %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="725"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="939"/>
         <source>（未选择）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="733"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="947"/>
         <source>%1（出厂）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="782"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="896"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="927"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="996"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1124"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1156"/>
         <source>字体加载失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="783"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="997"/>
         <source>预设里的字体文件打不开：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="785"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="912"/>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="945"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="999"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1140"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1174"/>
         <source>底图读取失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="786"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1000"/>
         <source>预设里的底图打不开：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="897"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1125"/>
         <source>打不开字体文件：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="913"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1141"/>
         <source>打不开图片：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="921"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1150"/>
         <source>选择手写字体</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="922"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1151"/>
         <source>字体文件 (*.ttf *.otf *.ttc);;所有文件 (*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="928"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1157"/>
         <source>这个字体文件无法加载：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="939"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1168"/>
         <source>选择纸张底图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="940"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1169"/>
         <source>图片 (*.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="946"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1175"/>
         <source>这个图片无法读取：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="972"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1222"/>
         <source>预设读取失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="973"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1223"/>
         <source>这个预设文件读不了或格式不对：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="984"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1234"/>
         <source>预设名称：</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="996"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1246"/>
         <source>覆盖预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="997"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1247"/>
         <source>预设「%1」已存在，覆盖它吗？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1001"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1251"/>
         <source>保存失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1002"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1252"/>
         <source>写不进这个文件：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1021"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1271"/>
         <source>先在下拉里选中一个预设。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1027"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1277"/>
         <source>出厂预设不可删除，可以用「另存为…」存成自己的副本。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1033"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1283"/>
         <source>确定删除预设「%1」？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1050"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1300"/>
         <source>字号 / 字距 / 行距 / 边距 / 墨色 / 笔画抖动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1051"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1301"/>
         <source>字体、纸张底图与输出目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1067"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1317"/>
         <source>没有文字</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1068"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1318"/>
         <source>先在右侧输入要手写的内容。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1072"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1322"/>
         <source>字体不可用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1073"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1323"/>
         <source>当前字体加载失败，请重新选一个字体文件。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1077"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1327"/>
         <source>底图不可用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1078"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1328"/>
         <source>当前纸张底图读取失败，请重新选一张。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1088"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1338"/>
         <source>参数不合适</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1117"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1377"/>
         <source>生成失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1132"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1391"/>
         <source>文字较长，共 %1 页；导出会写出全部页</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1142"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1401"/>
         <source>第 %1 / %2 页</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1157"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1416"/>
         <source>还没有结果</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1158"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1417"/>
         <source>先点「生成预览」，再导出。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1169"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1428"/>
         <source>导出失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1170"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1429"/>
         <source>写不进输出目录：
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1174"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1433"/>
         <source>导出完成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1175"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1434"/>
         <source>已导出 %1 张到：
 %2
 
@@ -2325,14 +2219,148 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1187"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1446"/>
         <source>生成中…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="205"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="390"/>
         <source>选中即套用整套参数。
 自己存的预设在 data/hwsim/presets/user。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="94"/>
+        <source>纯黑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="95"/>
+        <source>蓝黑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="96"/>
+        <source>蓝色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="97"/>
+        <source>深灰</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="98"/>
+        <source>墨绿</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="99"/>
+        <source>棕色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="100"/>
+        <source>红色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="106"/>
+        <source>自定义…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="239"/>
+        <source>字体颜色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="240"/>
+        <source>常见的手写墨色；要精确取色选最后的「自定义…」，或点右边的色块。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="256"/>
+        <source>当前字体颜色；点击打开系统调色板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="258"/>
+        <source>字体颜色色块</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="677"/>
+        <source>当前字体颜色 %1；点击打开系统调色板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="864"/>
+        <source>当前显示的是纸张底图本身；点「生成预览」看手写效果</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1186"/>
+        <source>选择字体颜色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="752"/>
+        <source>选择字体…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="259"/>
+        <source>墨色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="272"/>
+        <source>使用任意图片作为纸张；成品尺寸 = 底图尺寸</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="428"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="1083"/>
+        <source>输出</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="204"/>
+        <source>字体与排版</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="337"/>
+        <source>笔迹与预设</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="228"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="291"/>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="302"/>
+        <source>波动</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="494"/>
+        <source>导出</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="500"/>
+        <source>打开</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="211"/>
+        <source>软件自带的手写字体；要换成自己的字体，选列表最后的「选择字体…」。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/hwsim/ui/HwSimPage.cpp" line="795"/>
+        <source>软件自带的手写字体；要换成自己的字体，选列表最后的「选择字体…」
+当前：%1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2502,7 +2530,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="255"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="984"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="982"/>
         <source>背景颜色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2513,7 +2541,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="261"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="994"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="992"/>
         <source>渐变颜色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2696,7 +2724,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="437"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="903"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="901"/>
         <source>一键完成</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2707,8 +2735,8 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="440"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1017"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1026"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1015"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1024"/>
         <source>保存成品</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2719,8 +2747,8 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="443"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1052"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1066"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1050"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1064"/>
         <source>排版打印</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2760,56 +2788,56 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="904"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1018"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1053"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="902"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1016"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1051"/>
         <source>请先在左侧选择人像照片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1005"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1003"/>
         <source>选择背景图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1006"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1004"/>
         <source>图片文件 (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1026"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1024"/>
         <source>成品生成失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1045"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1095"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1043"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1093"/>
         <source>保存失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1078"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1076"/>
         <source>打印</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1079"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1089"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1077"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1087"/>
         <source>保存排版图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1085"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1083"/>
         <source>打印排版</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1090"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1088"/>
         <source>证件照排版_%1.png</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1091"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1089"/>
         <source>PNG 图片 (*.png);;JPG 图片 (*.jpg)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2889,7 +2917,7 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="930"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="928"/>
         <source>写到上面选的目录，原图不动</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2899,7 +2927,7 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="929"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="927"/>
         <source>写在源图旁：a.jpg → a%1.%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3345,6 +3373,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/Mosaic.cpp" line="407"/>
+        <location filename="../../src/features/mosaic/Mosaic.cpp" line="595"/>
         <source>自定义</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3501,11 +3530,6 @@ A4、B5 规格化并居中。</source>
     <message>
         <location filename="../../src/features/mosaic/Mosaic.cpp" line="594"/>
         <source>灰色</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/Mosaic.cpp" line="595"/>
-        <source>nnn,nnn,nnn RGB值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3745,307 +3769,293 @@ A4、B5 规格化并居中。</source>
     <name>MosaicPage</name>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="132"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1894"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1982"/>
         <source>马赛克拼图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="176"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="180"/>
         <source>画布与镶元</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="186"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="190"/>
         <source>匹配与颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="193"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="198"/>
         <source>输出与高级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="233"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1290"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1322"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1441"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1450"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="241"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1378"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1410"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1529"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1538"/>
         <source>生成马赛克</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="234"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="242"/>
         <source>按当前参数拼出全尺寸马赛克并显示在预览区</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="236"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1471"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1480"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="244"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1559"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1568"/>
         <source>保存结果</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="237"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="245"/>
         <source>把马赛克写入输出目录（只有预览时会先做一次全尺寸生成）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="240"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="248"/>
         <source>在资源管理器中打开马赛克输出目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="246"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="254"/>
         <source>把全部参数恢复为软件初始值。
 素材目录 / 输出目录 / 蒙板图路径会保留。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="254"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="262"/>
         <source>选中一张图片作为「源图」</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="262"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1403"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="270"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1491"/>
         <source>预览</source>
         <translation>Preview</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="272"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="280"/>
         <source>像素</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="273"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="981"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="281"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1068"/>
         <source>英寸</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="274"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="981"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="282"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1068"/>
         <source>厘米</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="275"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="283"/>
         <source>块镶元</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="276"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="284"/>
         <source>信息显示单位</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="277"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="285"/>
         <source>下方「马赛克图信息」里的尺寸用哪个单位显示。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="289"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="297"/>
         <source>在左侧选一张源图，并在「画布与镶元」里选择素材目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="302"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="313"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="310"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="321"/>
         <source>实时预览</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="311"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="319"/>
         <source>默认关：改参数只刷新「马赛克图信息」与格子框架，不自动出图。
 打开后停手 0.7 秒自动重算一张缩略预览（更耗 CPU）。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="319"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="330"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="327"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="338"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="328"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="336"/>
         <source>在预览图上叠加镶元的布局框架。
 镶元很多时抽稀显示：只画其中一部分格线，框架比例不变。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="358"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="366"/>
         <source>%1   ·   镶元排得太密，预览上分辨不出布局框架，未叠加网格（把「镶元尺寸」调大即可看到）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="412"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="421"/>
         <source>选择要排除的子目录（再次点击同一目录即取消排除）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="453"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="465"/>
         <source>选择输出目录</source>
         <translation>Choose output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="536"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="548"/>
         <source>无法读取该图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="556"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="568"/>
         <source>当前目录 %1 张图片，点一张作为源图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="557"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="569"/>
         <source>当前目录没有图片</source>
         <translation>No images in this folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="568"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1260"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="580"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1348"/>
         <source>%1   ·   源图 %2 × %3 px   ·   尚未生成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="689"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="701"/>
         <source>%1   ·   参数已修改，画面上还是上一次的结果，点「生成马赛克」更新</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="777"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="799"/>
         <source>选择蒙板图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="778"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="800"/>
         <source>图片 (*.jpg *.jpeg *.png *.bmp)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="820"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="842"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="184"/>
         <source>选择蒙板图…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="824"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="846"/>
         <source>蒙板：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="825"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="847"/>
         <source>%1
 %2 × %3 像素，%4 块色块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="864"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="888"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="950"/>
         <source>选择边框颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="975"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1062"/>
         <source>%1 像素</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="979"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1055"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1056"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1066"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1142"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1143"/>
         <source>%1 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1005"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1092"/>
         <source>横/方 %1 + 竖 %2%3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1010"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1097"/>
         <source>（跳过 %1）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1011"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1098"/>
         <source>未载入</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1024"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1111"/>
         <source>&lt;table cellspacing='0' cellpadding='0'&gt;&lt;tr&gt;&lt;td&gt;蒙板尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%1 × %2&lt;/td&gt;&lt;td width='26'&gt;&lt;/td&gt;&lt;td&gt;色&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;块&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%3 块&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;原始图片&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;马赛克图&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%5 × %6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;最大色块&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%7 × %8&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;文件尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;约 %9 MB&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;边框尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%10&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;列表类型&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%11&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;模&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;式&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;蒙板（不规则）&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;白/黑规则&lt;/td&gt;&lt;td&gt;白=背景，黑=并入最近块&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1062"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1149"/>
         <source>%1 · %2 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1067"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1154"/>
         <source>&lt;table cellspacing='0' cellpadding='0'&gt;&lt;tr&gt;&lt;td&gt;上限尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%1 × %2&lt;/td&gt;&lt;td width='26'&gt;&lt;/td&gt;&lt;td&gt;镶元尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%3 × %4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;原始图片&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;镶元样式&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;马赛克图&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%7 × %8&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;镶元合计&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%9 + %10½ + %11¼ = %12 块&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;文件尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;约 %13 MB&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;列表类型&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;列表：%14&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;边框尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%15&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;分&amp;nbsp;&amp;nbsp;辨&amp;nbsp;&amp;nbsp;率&lt;/td&gt;&lt;td&gt;%16 %17&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1101"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1188"/>
         <source>选择素材照片目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1109"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1231"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1873"/>
-        <source>素材</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1109"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1232"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1874"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="228"/>
-        <source>选择素材目录</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1194"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1282"/>
         <source>正在载入素材库「%1」…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1227"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1315"/>
         <source>素材库</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1228"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1316"/>
         <source>「%1」里没有找到可用的图片。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1257"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1345"/>
         <source>素材库已载入（%1 张）· 在左侧选一张源图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1291"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1379"/>
         <source>成品位图约需 %1 MB，超过「性能与高级」里的内存上限 %2 MB。
 请降低分辨率或画布尺寸，或调高内存上限。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1313"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1401"/>
         <source>单块镶元 %1 已经不小于整张画布 %2 —— 「镶元尺寸」比画布还大。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1316"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1404"/>
         <source>单块镶元 %1，画布 %2 —— 只排得下 %3 列 × %4 行。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1323"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1411"/>
         <source>当前参数只会排出 %1 × %2 = %3 块镶元，成品和源图几乎一模一样（看起来像「没生成」）。
 
 %4
@@ -4056,241 +4066,239 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1390"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1478"/>
         <source>已停止生成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1400"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1488"/>
         <source>%1   ·   %2 %3 × %4 px   ·   %5 块   ·   用到素材 %6 / %7 张   ·   %8 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1403"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1491"/>
         <source>马赛克</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1411"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1499"/>
         <source>生成失败：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1442"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1530"/>
         <source>请先在左侧目录树里选一张源图。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1447"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1535"/>
         <source>正在载入素材库，完成后自动开始生成…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1451"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1539"/>
         <source>请先在「画布与镶元」里选择素材照片目录。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1472"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1560"/>
         <source>请先选好源图。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1477"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1565"/>
         <source>正在载入素材库，完成后自动全尺寸生成并保存…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1481"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1569"/>
         <source>请先选好源图与素材目录。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1530"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1618"/>
         <source>马赛克输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1551"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1840"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="695"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1639"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1928"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="910"/>
         <source>_马赛克</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1581"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="865"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1669"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="435"/>
         <source>排除目录…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1582"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1670"/>
         <source>排除目录（%1）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1584"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="867"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1672"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="437"/>
         <source>要跳过的子目录（可多选）。只有「目录模式 = 排除指定」时才生效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1517"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="728"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1605"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="943"/>
         <source>输出目录：马赛克输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1601"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1611"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1616"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1689"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1699"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1704"/>
         <source>保存失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1602"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1690"/>
         <source>本机没有能写出 %1 的图像插件。
 请把「文件格式」改成 JPEG / PNG / BMP。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1612"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1700"/>
         <source>无法创建输出目录：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1617"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1705"/>
         <source>无法写入：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1643"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1731"/>
         <source>已保存 %1（%2 × %3 px，%4）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1649"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1737"/>
         <source>   ·   另加 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1649"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1737"/>
         <source>、</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1656"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1744"/>
         <source>马赛克完成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1657"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1745"/>
         <source>完成！要打开目标文件夹吗？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1710"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1714"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="754"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1798"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1802"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="780"/>
         <source>分割马赛克图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1711"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1799"/>
         <source>切成几列？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1715"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1803"/>
         <source>切成几行？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1741"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1829"/>
         <source>分割 %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1762"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1850"/>
         <source>独立镶元 %1 张</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1773"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1861"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="187"/>
         <source>蒙板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1786"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1874"/>
         <source># 镶元列表 —— 每行一张素材的完整路径
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1895"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1983"/>
         <source>尺寸 / 镶元 / 变形 / 匹配 / 颜色 / 输出 / 性能等</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1896"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1984"/>
         <source>素材目录、输出目录与蒙板图路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1960"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="895"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2048"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="470"/>
         <source>（选择预设）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2002"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2013"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2090"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2101"/>
         <source>保存参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2003"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2091"/>
         <source>预设名称</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2014"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2102"/>
         <source>预设名称不能只由非法字符组成。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2045"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2050"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2139"/>
         <source>载入参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2046"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2095"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2184"/>
         <source>请先在下拉框里选一个预设。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2051"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2140"/>
         <source>预设「%1」已不存在。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2094"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2101"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2107"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2183"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2190"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2196"/>
         <source>删除参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2102"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2191"/>
         <source>「%1」是复刻参考软件的出厂预设，不能删除。
 可以用「另存为…」把它存成自己的副本再改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2108"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2197"/>
         <source>确定删除预设「%1」？</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4352,7 +4360,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="181"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="286"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="287"/>
         <source>单位</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4362,836 +4370,778 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="189"/>
-        <source>输出像素 = 宽高 × 分辨率；「马赛克图信息」里会实时显示。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="226"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="227"/>
         <source>镶元与细分</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="229"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="230"/>
         <source>素材目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="230"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="231"/>
         <source>存放素材照片的文件夹（含子目录一起扫描）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="241"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="242"/>
         <source>镶元尺寸单位</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="242"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="243"/>
         <source>镶元尺寸怎么量：厘米/英寸 = 单块打印尺寸；像素 = 单块像素宽；
 块镶元 = 全图共几块；块镶元 x 行 = 每行几块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="259"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="260"/>
         <source>镶元尺寸</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="260"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="261"/>
         <source>这个数的含义随左边的「单位」而变，可填 1~9999。
 每块实际多大，看下方「马赛克图信息」。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="267"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="268"/>
         <source>镶元宽高比</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="268"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="269"/>
         <source>每块镶元的形状：4:3 通用图、16:9 电影帧、3:2 单反、1:1 正方形。
 花式/混合里的「N横M竖」说的是块数比例，不是这个形状。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="276"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="288"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="277"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="289"/>
         <source>样式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="277"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="278"/>
         <source>格子的排布方式，共 31 种：横版/竖版、花式（每行 N横+M竖）、
 混合（逐行交替）、混合2（逐列交替）。
 花式与混合都从画布中心那一格起排；分隔线以下是「大礼包」10 种。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="287"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="288"/>
         <source>数值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="289"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="290"/>
         <source>比例</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="306"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="327"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="307"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="328"/>
         <source>½ 镶元</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="307"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="308"/>
         <source>把多少比例的格子横向切成 2 块，提高细节区的横向分辨率。
 可选档位，也可直接敲数字（如 12%）。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="324"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="328"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="325"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="329"/>
         <source>¼ 镶元</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="325"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="326"/>
         <source>把多少比例的格子 2×2 切成 4 块。
 可选档位，也可直接敲数字（如 8%）。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="331"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="332"/>
         <source>无限次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="332"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="356"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="333"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="357"/>
         <source>不复用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="333"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="334"/>
         <source>2 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="334"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="335"/>
         <source>3 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="335"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="336"/>
         <source>4 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="336"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="337"/>
         <source>5 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="337"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="338"/>
         <source>10 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="338"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="339"/>
         <source>20 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="339"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="340"/>
         <source>30 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="340"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="341"/>
         <source>50 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="341"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="342"/>
         <source>100 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="342"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="343"/>
         <source>500 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="343"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="344"/>
         <source>nnn 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="344"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="406"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="345"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="402"/>
         <source> 次</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="345"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="346"/>
         <source>复用次数</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="346"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="347"/>
         <source>同一张素材最多用几次：无限次 = 不限，不复用 = 每张只用一次。
 也可以在文件名里写 MAX[n] 单独限制某张。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="355"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="356"/>
         <source>无限制</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="357"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="358"/>
         <source>2 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="358"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="359"/>
         <source>3 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="359"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="360"/>
         <source>4 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="360"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="361"/>
         <source>5 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="361"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="362"/>
         <source>10 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="362"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="363"/>
         <source>15 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="363"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="364"/>
         <source>nnn 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="364"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="417"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="365"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="413"/>
         <source> 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="365"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="366"/>
         <source>复用间距</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="368"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="369"/>
         <source>复用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="369"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="370"/>
         <source>间距</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="375"/>
-        <source>½ / ¼ = 被细分的格子比例（块数见信息栏）。
-竖图素材请勾「旋转 90 度」。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="429"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="511"/>
         <source>颜色与边框</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="432"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="514"/>
         <source>无修改</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="448"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="530"/>
         <source>颜色修改</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="449"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="531"/>
         <source>允许把素材颜色往目标格子偏多少：越大越贴合原图，
 但单张素材会出现伪彩。可直接敲数字。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="457"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="539"/>
         <source>颜色权值修改</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="458"/>
-        <source>颜色修改的力度，共 5 档：偏「镶元品质」改得少，偏「高细节」改得多。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="460"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="543"/>
         <source>修改</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="461"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="544"/>
         <source>颜色权值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="469"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="552"/>
         <source>三个通道在匹配打分里的权重（0~100）。
 想贴近人眼敏感度可以试 红 30 / 绿 59 / 蓝 11。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="474"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="557"/>
         <source>红色权值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="475"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="558"/>
         <source>绿色权值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="476"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="559"/>
         <source>蓝色权值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="478"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="561"/>
         <source>红</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="478"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="561"/>
         <source>绿</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="478"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="561"/>
         <source>蓝</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="486"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="489"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="570"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="586"/>
         <source>边框颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="487"/>
-        <source>给每块镶元描一圈边；不要边框就把下面的「边框尺寸」设成 0。
-最后一项「nnn,nnn,nnn RGB值」会弹取色器自选。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="499"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="600"/>
         <source>边框尺寸单位</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="506"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="510"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="607"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="611"/>
         <source>边框尺寸</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="507"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="608"/>
         <source>描边宽度，0 = 无边框。选英寸/厘米时按分辨率换算成像素。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="509"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="610"/>
         <source>边框单位</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="513"/>
-        <source>「颜色权值」在贴合原图与镶元保真间取舍。
-边框描边画在格子内侧，不会让镶元错位。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="538"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="637"/>
         <source>变形方式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="545"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="644"/>
         <source>原始镶元</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="545"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="644"/>
         <source>素材按原样使用（通常总是勾上）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="546"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="645"/>
         <source>镜像</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="547"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="646"/>
         <source>额外允许水平镜像。等效素材变多、成品更贴合，但素材里的文字会左右颠倒</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="549"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="648"/>
         <source>垂直翻转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="550"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="649"/>
         <source>额外允许上下翻转。部分素材看起来会上下颠倒</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="551"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="650"/>
         <source>旋转 90 度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="552"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="651"/>
         <source>额外允许顺时针旋转 90 度。素材里有竖图时**必须勾上**（90 或 270 任一档），否则那些图不会被用到</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="554"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="653"/>
         <source>旋转 180 度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="554"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="653"/>
         <source>额外允许旋转 180 度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="555"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="654"/>
         <source>旋转 270 度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="556"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="655"/>
         <source>额外允许旋转 270 度。与「旋转 90 度」各管一个朝向，两档都放开时竖图上下两种摆法都能用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="558"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="657"/>
         <source>整块铺满（IntegralTiles）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="559"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="658"/>
         <source>默认不勾：镶元按格子**铺满后居中裁掉边缘**，画面绝不拉伸变形。
 花式/收边格子的宽高比与镶元不完全一致时，差值靠裁切消化 —— 这是原版对「比例不够」的处理方式。
 勾上则保留完整画面铺满格子，代价是宽高比不匹配时会轻微拉伸</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="584"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="683"/>
         <source>勾得越多可选朝向越多、成品越贴合原图，但素材里的文字/人脸会被转过去。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="602"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="701"/>
         <source>匹配与优先级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="609"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="708"/>
         <source>图像反差</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="610"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="709"/>
         <source>颜色在匹配打分里的权重：最佳品质 = 均衡，
 较强更看重整体色彩，较弱更看重画面结构。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="616"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="715"/>
         <source>图像细节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="617"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="716"/>
         <source>每块镶元从多少张候选素材里精挑：无细节只看 1 张，最高看全部。
 越大越贴合原图，也越慢。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="619"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="718"/>
         <source>反差</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="620"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="719"/>
         <source>细节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="627"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="726"/>
         <source>-1 自动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="628"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="639"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="727"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="738"/>
         <source>中等细节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="629"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="728"/>
         <source>直接指定候选素材占总数百分比，覆盖上面的「图像细节」。
 -1 = 不覆盖。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="635"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="734"/>
         <source>放置顺序</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="636"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="735"/>
         <source>勾选「使用全部图片」后才生效，决定未用素材的补位次序。
 素材数不超过格子数时，按此顺序每张各占一格，这些格子不再配色。
 文件夹=读取次序 序列=文件名次序 按日期=新→旧 随机=洗牌</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="640"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="739"/>
         <source>顺序</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="650"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="749"/>
         <source>镶元位置优先级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="651"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="750"/>
         <source>成品的哪一部分拿到最好的镶元：中央优先 / 边缘优先 / 全部不加权。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="653"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="752"/>
         <source>使用全部图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="653"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="752"/>
         <source>让素材列表里每张图至少出现一次，即使略微降低成品质量。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="656"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="755"/>
         <source>位置优先级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="659"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="758"/>
         <source>素材几十张时「图像细节 = 自动」就够。
 位置优先级只影响挑素材，不改颜色结构。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="678"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="893"/>
         <source>输出位置与格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1516"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1519"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="729"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1604"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1607"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="944"/>
         <source>输出目录</source>
         <translation>Output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="730"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="945"/>
         <source>成品与附加文件的存放目录（默认在源图同级的「马赛克输出」）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="696"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="911"/>
         <source>文件名后缀</source>
         <translation>Filename suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="697"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="912"/>
         <source>追加在输出文件名后：a.jpg → a_马赛克.jpg</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="717"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="932"/>
         <source>文件格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="724"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="939"/>
         <source>后缀</source>
         <translation>Suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="725"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="940"/>
         <source>格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="748"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="774"/>
         <source>附加产物</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="751"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="777"/>
         <source>保存独立镶元</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="752"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="778"/>
         <source>把本次用到的每张素材单独复制一份到「镶元」子目录，方便打印后手工拼贴</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="754"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="780"/>
         <source>保存时把成品切成多张小图，文件名形如 名称_01x01.jpg</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="755"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="781"/>
         <source>生成蒙板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="755"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="781"/>
         <source>额外生成一张灰度蒙板图，可用图像软件修饰后当模板用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="760"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="788"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="786"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="818"/>
         <source>分割单位</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="761"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="787"/>
         <source>像素 = 每片指定像素尺寸；镶元数 = 每片含多少块镶元；
 行列数 = 总共切几列几行（各片等大）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="768"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="813"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="794"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="843"/>
         <source>自动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="774"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="789"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="800"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="820"/>
         <source>分割宽</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="775"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="801"/>
         <source>原版 Split Mosaic 的宽；0 = 按高自动推算</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="776"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="790"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="802"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="820"/>
         <source>分割高</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="777"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="803"/>
         <source>原版 Split Mosaic 的高；0 = 按宽自动推算</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="793"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="823"/>
         <source>以上都只在「保存结果」时生效。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="808"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="838"/>
         <source>性能</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="815"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="839"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="845"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="873"/>
         <source>进程数</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="816"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="846"/>
         <source>载入素材时并行解码的线程数，0 = 按 CPU 核心数。
 改动后下次重新载入素材才生效。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="826"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="838"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="856"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="872"/>
         <source>内存上限</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="827"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="857"/>
         <source>成品位图允许占用的内存上限。超过时全尺寸生成会被拦下，
 请降低分辨率或纸张尺寸。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="831"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="861"/>
         <source>进程优先级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="832"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="862"/>
         <source>生成过程的 CPU 优先级；想让它在后台跑就选「最低」。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="840"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="874"/>
         <source>优先级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="842"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="877"/>
         <source>「进程数」只影响载入素材的速度，不影响成品。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="856"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="426"/>
         <source>素材与预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="862"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="432"/>
         <source>素材目录模式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="863"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="433"/>
         <source>含子目录 = 素材目录及其全部子目录；仅本目录 = 不进子目录；
 排除指定 = 含子目录，但跳过「排除目录」里的路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="866"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="436"/>
         <source>排除目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="871"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="441"/>
         <source>目录模式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="874"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="444"/>
         <source>载入镶元列表</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="875"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="445"/>
         <source>只用素材目录下「镶元列表.txt」里记过的素材（没有这个文件时此项无效）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="877"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="447"/>
         <source>保存镶元列表</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="878"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="448"/>
         <source>全尺寸生成后，把本次用到的素材清单写成素材目录下的「镶元列表.txt」</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="885"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="458"/>
         <source>参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="897"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="472"/>
         <source>记住上次设置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="899"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="474"/>
         <source>关掉后每次启动都回到出厂默认值（预设不受影响，仍可随时载入）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="902"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="477"/>
         <source>预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="904"/>
-        <source>另存为…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="905"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="480"/>
         <source>保存预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="906"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="481"/>
         <source>把当前全部参数（含素材目录、蒙板图）存成一个命名预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="907"/>
-        <source>载入</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="908"/>
-        <source>载入预设</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="909"/>
-        <source>把下拉里选中的预设套用到界面上</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="910"/>
-        <source>删除</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="911"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="482"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="483"/>
         <source>删除预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="912"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="484"/>
         <source>删掉下拉里选中的预设（出厂预设不可删除）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="926"/>
-        <source>预设存整套参数，载入后界面整体被替换；
-复刻参考软件的出厂预设只读，可用「另存为…」存副本。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5218,58 +5168,122 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="886"/>
-        <source>整套参数。出厂预设随软件分发、只读；
-「另存为…」存的预设放在 data/mosaic/presets/user。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="527"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="539"/>
         <source>正在读取 %1 …</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1842"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1930"/>
         <source>写在源图旁：a.jpg → a%1.jpg</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="718"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="933"/>
         <source>输出文件格式。默认「高品质 (.JPG 95%)」。
 TIFF / PSD 是 8 位无损、不分层，留着后续修图用；
 WebP 同画质最小，但有些看图软件打不开。大批量建议用 JPEG。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1520"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1608"/>
         <source>源目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1843"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1931"/>
         <source>写到上面选的目录，原图不动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="681"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="896"/>
         <source>输出方式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="682"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="897"/>
         <source>原路径重命名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="683"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="898"/>
         <source>指定路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="685"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="900"/>
         <source>结果写到哪里：
 · 原路径重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀；
 · 指定路径 —— 写到下面选的目录，未选时写到源图旁的「马赛克输出」。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="742"/>
+        <source>成品尺寸 = 蒙板图尺寸（按源图比例裁剪）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="743"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="190"/>
+        <source>输出像素 = 宽高 × 分辨率</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="941"/>
+        <source>当前边框颜色 %1；点击打开系统调色板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1196"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1319"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1961"/>
+        <source>镶元图片文件夹</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1197"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1320"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1962"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="229"/>
+        <source>选择镶元图片文件夹</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="460"/>
+        <source>整套参数。**选中即刻套用到界面**（不用再点按钮）；
+出厂预设随软件分发、只读；
+「另存为…」存的预设放在 data/mosaic/presets/user。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="479"/>
+        <source>另存为新预设</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="540"/>
+        <source>「颜色权值」在贴合原图与镶元保真间取舍。
+颜色修改的力度，共 5 档：偏「镶元品质」改得少，偏「高细节」改得多。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="571"/>
+        <source>给每块镶元描一圈边；不要边框就把下面的「边框尺寸」设成 0。
+最后一项「自定义」会弹取色器自选。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="580"/>
+        <source>当前边框颜色；点击打开系统调色板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="582"/>
+        <source>边框颜色色块</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="613"/>
+        <source>边框描边画在格子内侧，不会让镶元错位。</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

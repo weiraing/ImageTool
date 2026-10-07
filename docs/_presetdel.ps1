@@ -113,7 +113,7 @@ function Click-Name([string]$name) {
 }
 
 Click-Name "马赛克拼图"
-Click-Name "输出与高级"
+Click-Name "画布与镶元"   # 「参数预设」下拉自 2026-10-07 起在 Tab1（原在「输出与高级」）
 
 $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "参数预设")
 $cands = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c)

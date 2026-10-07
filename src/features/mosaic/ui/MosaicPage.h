@@ -87,7 +87,10 @@ private:
     void applyParamsFromUi();
     void syncEnabledState();
     void onPaperChanged();
-    void onBorderColorChanged();   // 选到「自定义…」时弹取色器
+    void onBorderColorChanged();   // 选到「自定义」时弹取色器
+    void syncBorderSwatch();       // 把当前生效的边框色画成「边框颜色」右边的色块
+    void pickBorderColor();        // 点色块：弹取色器（选中即切到「自定义」）
+    QColor borderColorFromUi() const;   // 当前界面选中的边框色（含「自定义」色）
     void onSizeUnitChanged();      // 选到「蒙板图」时提示选图
     void pickMask();               // 选蒙板图
     void loadMask();               // 读蒙板并算出尺寸/块数/最大区域
@@ -107,7 +110,7 @@ private:
     // 用户「另存为…」的预设放在 data/ 里（可删）。下拉项的 userData = 预设文件绝对路径。
     void refreshPresets();         // 把出厂 + 用户预设刷进下拉
     void savePreset();             // 「另存为…」：给当前全部参数起个名字存下来
-    void loadPreset();             // 把下拉里选中的预设套回来
+    void loadPreset();             // 下拉选中即调用：把该预设套到界面上（选中占位项时静默返回）
     void deletePreset();           // 删掉下拉里选中的预设（出厂预设拒绝）
     // 参数预设的存放目录：出厂 <exe>/data/mosaic/presets/system、用户 <exe>/data/mosaic/presets/user
     static QString presetDir();
@@ -184,6 +187,7 @@ private:
     QComboBox *pattern_ = nullptr;
     QComboBox *tileAspect_ = nullptr;   // 4:3 / 3:2 / 16:9 / 1:1
     QPushButton *maskBtn_ = nullptr;    // 选蒙板图（sizeUnit == 蒙板文件 时启用）
+    QLabel *canvasHint_ = nullptr;      // 「画布尺寸」卡的底部提示（蒙板模式下换口径）
     QImage maskImage_;                  // 蒙板图缓存（改路径才重读）
     QString maskLoaded_;                // maskImage_ 对应的路径
     QSize maskAnalyzedFor_;             // 上次分割用的画布尺寸（变了才重跑）
@@ -218,7 +222,8 @@ private:
     QLineEdit *suffix_ = nullptr;
     QComboBox *fileFormat_ = nullptr;
     QComboBox *borderColor_ = nullptr;
-    QColor borderCustom_ = QColor(120, 120, 120);   // 「自定义…」选出来的颜色
+    QPushButton *borderSwatch_ = nullptr;           // 「边框颜色」右边的实时色块
+    QColor borderCustom_ = QColor(120, 120, 120);   // 「自定义」选出来的颜色
     QComboBox *borderUnit_ = nullptr;
     QDoubleSpinBox *borderSize_ = nullptr;
     QCheckBox *individualTiles_ = nullptr;
@@ -238,10 +243,9 @@ private:
     QPushButton *excludeDirBtn_ = nullptr;
     QStringList excludeDirs_;
 
-    // Tab3 输出与高级：素材与预设
-    QComboBox *preset_ = nullptr;
+    // Tab1 画布与镶元：素材与预设（预设组自 2026-10-07 起在 Tab1）
+    QComboBox *preset_ = nullptr;       // 选中即刻生效（原「载入」按钮已取消）
     QPushButton *presetSaveBtn_ = nullptr;
-    QPushButton *presetLoadBtn_ = nullptr;
     QPushButton *presetDelBtn_ = nullptr;
     QCheckBox *autoSave_ = nullptr;     // 原版「Save Default Values」的自动化版本
 

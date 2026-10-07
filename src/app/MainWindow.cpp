@@ -75,7 +75,16 @@ MainWindow::MainWindow(QWidget *parent)
     // 但 WS_THICKFRAME 还在，窗口依然可以被系统拉伸/吸附，也保留投影与圆角。
     setWindowFlags(Qt::Window | Qt::CustomizeWindowHint | Qt::WindowSystemMenuHint);
 
-    setMinimumSize(960, 600);
+    // 最小宽度按最吃宽度的页面反推：手写模拟「字体与排版」页 4 张卡一行，其中「字距与行距」
+    // 卡是**一行两个参数（两列）**，单行最宽 = 字距(24) + 4 + 数字框(70) + 列间隙(6)
+    // + 波动(24) + 4 + 数字框(63) = **195 逻辑像素**；卡内内容区 = 卡宽 − 26.7
+    // → 卡宽必须 ≥ 222。4×222 + 3×8 卡间隙 + 页边距 16 + 操作区 156 + 行间距 8 = 1092（参数区），
+    // 加侧栏 188 与右边距 20 = 1302；取 **1310** 留一点余量。
+    // ⚠️ 卡片是 setFixedWidth、布局压不动 —— 窗口窄到装不下时，卡片行会把右侧操作区挤出窗口；
+    //    而 `relayoutPage` 的下限软夹又会把卡片压到 222 以下，**卡内两列行就会溢出到隔壁卡片上**
+    //    （实测窗口 1040 时溢出 43px，`docs/_dump.ps1` 报 4 处 OVERFLOW）。
+    //    所以这条最小宽度是「两列布局」的硬需求，不是随便取的余量。
+    setMinimumSize(1310, 600);
 
     auto *central = new QWidget(this);
     auto *outer = new QVBoxLayout(central);

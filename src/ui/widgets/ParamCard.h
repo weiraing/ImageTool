@@ -41,7 +41,9 @@ class ParamCard : public QGroupBox
 public:
     // 卡片宽度区间：太窄放不下「标签 + 滑块 + 数值」，太宽则一行只放得下两张、显得空旷
     static constexpr int kMinWidth = 176;
-    // 单张卡片的默认宽度上限；ParamTabs::setPageCardMaxWidth 可按页放宽
+    // 单张卡片的宽度上限（全站统一，没有「按页放宽」的接口）。
+    // 想在某一页把卡片**压窄**（如「只有 2 张卡，但要和别的分页的 4 张卡等宽」）
+    // 用 ParamTabs::setPageCardSlots()。
     static constexpr int kMaxWidth = 380;
     // 卡片标题区高度：与样式表里 QGroupBox 的 margin-top 保持一致。
     // 操作区外套一层容器让出这么多，面板边框才能和卡片边框上下对齐。
@@ -200,8 +202,13 @@ public:
     // 不调用的话各行第一列各按自己内容定宽，第二列会参差不齐。
     void alignPairColumns();
 
-    // 说明文字
-    void addHint(const QString &text);
+    // 一条水平细线，把卡片内的参数分成两组（线上下各留 4px 空隙）。
+    // 用于「上面一组开关 / 下面一组配套参数」这类同卡内的语义分组。
+    void addSeparator();
+
+    // 说明文字。返回标签本身 —— 需要随参数状态换文案的调用方（如马赛克在蒙板模式下
+    // 换掉「输出像素 = …」的口径）自己存下来改 setText。
+    QLabel *addHint(const QString &text);
 
 private:
     QVBoxLayout *box_ = nullptr;

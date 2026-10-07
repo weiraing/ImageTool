@@ -24,8 +24,8 @@ Shot "v_doc2.png" "文档漂白矫正" "后处理与输出"
 Shot "v_cmp.png"  "批量压缩"     ""
 Shot "v_mos1.png" "马赛克拼图"   ""
 Shot "v_mos5.png" "马赛克拼图"   "性能与高级"
-Shot "v_hw1.png"  "手写模拟"     ""
-Shot "v_hw2.png"  "手写模拟"     "排版与笔迹"
+Shot "v_hw1.png"  "手写模拟"     "字体与排版"
+Shot "v_hw2.png"  "手写模拟"     "笔迹与预设"
 
 Get-Process ImageTool -ErrorAction SilentlyContinue | Stop-Process -Force
 "done" | Out-File -Encoding utf8 -Append $out

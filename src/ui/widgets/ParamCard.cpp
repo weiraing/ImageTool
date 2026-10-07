@@ -426,10 +426,28 @@ void ParamCard::alignPairColumns()
         c->setFixedWidth(w);
 }
 
-void ParamCard::addHint(const QString &text)
+QLabel *ParamCard::addHint(const QString &text)
 {
     auto *label = new QLabel(text);
     label->setObjectName(QStringLiteral("Hint"));
     label->setWordWrap(true);
     box_->insertWidget(box_->count() - 1, label);
+    return label;
+}
+
+void ParamCard::addSeparator()
+{
+    // 上下留白交给外套容器的 contentsMargins —— 直接给线本身设 margin 在 QSS 里不可靠。
+    // ⚠️ 两层都要显式写背景：全局 `QWidget { background: {{window}} }` 会把外套刷成灰底，
+    //    在白卡片上露出一条灰带（样式表里给 #CardSepWrap / #CardSep 各写了一条）。
+    auto *wrap = new QWidget;
+    wrap->setObjectName(QStringLiteral("CardSepWrap"));
+    auto *lay = new QVBoxLayout(wrap);
+    lay->setContentsMargins(0, 4, 0, 4);
+    lay->setSpacing(0);
+    auto *line = new QWidget;
+    line->setObjectName(QStringLiteral("CardSep"));
+    line->setFixedHeight(1);
+    lay->addWidget(line);
+    box_->insertWidget(box_->count() - 1, wrap);
 }

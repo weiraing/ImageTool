@@ -136,8 +136,14 @@ bool layoutPage(const QString &text, int start, const QSize &pageSize, const QFo
                     finished = true;
                 break;
             }
-            // 已经压到右边距，且当前是行尾标点 → 提前换行（避免标点悬挂出界）
-            if (x > w - rightMargin - fs && p.endChars.contains(ch))
+            // 压到右边距就换行；只有行尾标点（，。）例外 —— 允许它「悬挂」在本行末尾，
+            // 免得被挤到下一行行首（中文避头尾规则）；但挂出纸张之外也必须换行。
+            // ⚠️ 这里原来写的是 `&& p.endChars.contains(ch)`，即**只有标点才检查右边界** ——
+            //    汉字永远不换行，整段文字一路排出纸外被裁掉，右边距形同虚设
+            //    （2026-10-07 用户报「右边距调节好像没什么变化」）。判断必须取反。
+            //    `x > w - fs` 是兜底：wordSpacing 很大时 rightMargin 会变成负数（见上一行），
+            //    光靠右边距判断会永远不换行。
+            if (x > w - rightMargin - fs && (!p.endChars.contains(ch) || x > w - fs))
                 break;
             x = p.gridLayout ? gridLayout(pr, x, y, ch, base, p, rand)
                              : flowLayout(pr, x, y, ch, base, p, rand);

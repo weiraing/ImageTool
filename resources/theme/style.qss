@@ -278,6 +278,20 @@ selection-background-color: {{accent}};
 }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: {{accent}}; }
 
+/* ⚠️ 禁用态必须**显式**写出来：上面基础规则里的 background: {{surface}} 是固定值，
+   QStyleSheetStyle 对 :disabled 照用不误，Qt 调色板里的 Disabled 组根本轮不到 ——
+   现象是「setEnabled(false) 之后外观毫无变化」，用户看不出这个参数已经不起作用
+   （2026-10-07 报的：蒙板模式下宽/高/分辨率仍看着能改）。配色与 QPushButton:disabled 一致。 */
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled,
+QPlainTextEdit:disabled, QTextEdit:disabled {
+color: {{muted}};
+background: {{window}};
+border-color: {{border}};
+}
+/* 滑块同理：已选段与滑块头都要退回灰阶，否则禁用后仍是一根蓝条。 */
+QSlider::sub-page:horizontal:disabled { background: {{borderStrong}}; }
+QSlider::handle:horizontal:disabled { background: {{window}}; border-color: {{borderStrong}}; }
+
 /* 多行文本框（手写模拟的文字输入）：与单行输入框同一套外框，但 min-height 交给布局决定 */
 QPlainTextEdit, QTextEdit {
 background: {{surface}};
@@ -336,6 +350,11 @@ QCheckBox, QRadioButton { spacing: 4px; background: transparent; min-height: 24p
    （样式表画不出 check mark）。所以：尺寸与绘制统统交给原生样式，只调色板让配色跟上主题。 */
 QCheckBox::indicator, QRadioButton::indicator { }
 QLabel { background: transparent; }
+
+/* 卡片内的分组细线（ParamCard::addSeparator）：外套容器负责上下留白，线本身只占 1px。
+   两层都必须显式写背景 —— 全局 `QWidget { background: {{window}} }` 会把它们刷成灰带。 */
+#CardSepWrap { background: transparent; }
+#CardSep { background: {{border}}; }
 
 /* QSlider 定义了 groove/sub-page/handle 等子控件后，Qt 会把全局 QWidget 的
    background 也刷到滑块自身上，表现为一条灰色底槽 —— 这里显式覆盖为透明，

@@ -54,6 +54,11 @@ void writeShellSizes(const QString &module, const QString &key, const QList<int>
 WorkbenchPage::WorkbenchPage(const QString &title, QWidget *parent)
     : QWidget(parent)
 {
+    // title = 模块显示名，目前只服务于调用处的可读性（六个页面都写着 tr("手写模拟") 这种）。
+    // ⚠️ 不要拿它去 setAccessibleName：侧栏导航按钮（QPushButton）已经叫这个名字，
+    //    页面再叫一遍，UIA 脚本按名字查找时会先命中这个不可聚焦的页面容器。
+    Q_UNUSED(title);
+
     setAcceptDrops(true);
     // 模块名不占标题栏，改为无障碍名（UIA 定位用）。
     // ⚠️ 不给页面设 tooltip：模块的说明性文字在侧栏与状态栏都看得到，
@@ -137,9 +142,13 @@ void WorkbenchPage::onResetParams()
 }
 
 QPushButton *WorkbenchPage::addOpenOutDirAction(const QString &tip,
-                                                const std::function<QString()> &dir)
+                                                const std::function<QString()> &dir,
+                                                const QString &shortText)
 {
-    auto *button = addAction(tr("打开输出目录"), QStringLiteral("folder"), tip);
+    auto *button = addAction(shortText.isEmpty() ? tr("打开输出目录") : shortText,
+                             QStringLiteral("folder"), tip);
+    // 文字可能被调用方缩短（一行两列的窄场合），无障碍名固定不变 —— 自动化脚本按它定位。
+    button->setAccessibleName(tr("打开输出目录"));
     connect(button, &QPushButton::clicked, this, [dir] {
         const QString d = dir();
         if (d.isEmpty())
@@ -217,6 +226,32 @@ void WorkbenchPage::addActionWidget(QWidget *widget)
 {
     // 同样插到末尾弹性项之前，让控件紧跟在按钮下面而不是掉到列底
     actionColumn_->insertWidget(actionColumn_->count() - 1, widget);
+}
+
+void WorkbenchPage::addActionRow(QPushButton *left, QPushButton *right)
+{
+    if (!left || !right)
+        return;
+
+    // 两个按钮此前已被 addAction() 插进竖列 —— 先摘出来。removeWidget 只把它们移出布局，
+    // 父控件仍是 actionBar_（insertWidget 当时 reparent 过），所以下面要显式改父到行容器。
+    actionColumn_->removeWidget(left);
+    actionColumn_->removeWidget(right);
+
+    auto *row = new QWidget(actionBar_);
+    row->setObjectName(QStringLiteral("ActionRow"));   // 透明底（见 style.qss）
+    auto *box = new QHBoxLayout(row);
+    box->setContentsMargins(0, 0, 0, 0);
+    box->setSpacing(6);
+    left->setParent(row);
+    right->setParent(row);
+    // 各占一半：水平策略设成 Ignored（同 ParamCard::addEvenRow）—— 只给相同的 stretch 的话，
+    // Qt 分的是「剩余空间」，两个按钮文字宽度不同就会一宽一窄。
+    left->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    right->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    box->addWidget(left, 1);
+    box->addWidget(right, 1);
+    addActionWidget(row);
 }
 
 QSplitter *WorkbenchPage::makeSplitter(const QList<QWidget *> &panes, const QList<int> &stretch,

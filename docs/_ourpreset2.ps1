@@ -1,4 +1,4 @@
-﻿# 出厂预设的功能验证：把 7 个出厂预设逐个「选中 → 点载入预设」，
+﻿# 出厂预设的功能验证：把 7 个出厂预设逐个「选中」（2026-10-07 起下拉选中即刻生效，没有「载入」按钮了），
 # 每载入一次就把 build/config/mosaic.ini 另存一份（loadPreset 末尾会调 saveSettings，
 # 所以那份 ini 就是**载入后的完整参数快照**）。
 #
@@ -87,7 +87,7 @@ function Click-Name([string]$name) {
 }
 
 Click-Name "马赛克拼图"
-Click-Name "输出与高级"
+Click-Name "画布与镶元"   # 「参数预设」下拉自 2026-10-07 起在 Tab1（原在「输出与高级」）
 
 # 找「参数预设」下拉框（同名元素里挑真正的 ComboBox）
 $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "参数预设")
@@ -115,7 +115,7 @@ foreach ($p in $presets) {
   $sel = $comboEl.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
   Write-Output ("[" + $p + "] combo now = '" + $sel + "'")
 
-  Click-Name "载入预设"
+  # 2026-10-07 起「载入」按钮已取消：下拉选中即刻生效，这里不再点按钮
   Start-Sleep -Milliseconds 1800
   $dst = Join-Path $OutDir ("_our_" + $p + ".txt")
   Copy-Item $cfg $dst -Force

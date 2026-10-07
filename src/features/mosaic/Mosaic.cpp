@@ -592,7 +592,7 @@ QString borderColorName(BorderColor v)
     case BorderColor::Cyan: return QCoreApplication::translate("Mosaic", "青色");
     case BorderColor::Purple: return QCoreApplication::translate("Mosaic", "紫色");
     case BorderColor::Gray: return QCoreApplication::translate("Mosaic", "灰色");
-    case BorderColor::Custom: return QCoreApplication::translate("Mosaic", "nnn,nnn,nnn RGB值");
+    case BorderColor::Custom: return QCoreApplication::translate("Mosaic", "自定义");
     }
     return QCoreApplication::translate("Mosaic", "黑色");
 }
