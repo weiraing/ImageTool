@@ -52,7 +52,7 @@ QString outputPathFor(const Params &p, const QString &input);
 
 // ---- 运行环境探测 ----
 struct EngineEnv {
-    QString modelsRoot;   // 模型目录（superres/models 或 <exe>/data/superres/models）
+    QString modelsRoot;   // 模型目录（<仓库>/models 或 <exe>/data/superres/models）
     QStringList missing;  // 非空 = 尚未就绪的原因（人类可读）
     bool ready() const { return missing.isEmpty(); }
 };

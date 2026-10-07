@@ -7,7 +7,7 @@ cmake-build-*/
 
 # ===== 大体积依赖,均可重建 =====
 # 模型(FP16 ~0.8GB):tools/superres/download_models.sh 按 checksums 重建
-/superres/models/
+/models/
 # ONNX Runtime SDK(DirectML):解压 ort.zip 即得,见 docs/superres/
 /third_party/
 

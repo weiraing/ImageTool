@@ -1451,7 +1451,7 @@ int main(int argc, char *argv[])
         }
 
         const QString modelsRoot = QStringLiteral(
-            "C:/Users/rain/Documents/ImageTool/superres/models");
+            "C:/Users/rain/Documents/ImageTool/models");
         const EngineEnv env = detectEngine(modelsRoot);
         if (!env.ready()) {
             out << "  （跳过推理用例：模型未就绪）\n\n";

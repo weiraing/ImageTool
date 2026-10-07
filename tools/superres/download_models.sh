@@ -6,7 +6,7 @@
 # 下载后自动 sha256sum 校验。需要代理时: export HTTP_PROXY=http://127.0.0.1:7890
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-MODELS="$ROOT/superres/models"
+MODELS="$ROOT/models"
 FULL="${FULL:-0}"
 mkdir -p "$MODELS/onnx" "$MODELS/matting" "$MODELS/face" "$MODELS/ddcolor"
 PROXY="${HTTP_PROXY:-}"

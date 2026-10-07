@@ -65,9 +65,9 @@ QStringList defaultModelRoots()
     const QString exeDir = QCoreApplication::applicationDirPath();
     return {
         exeDir + QStringLiteral("/data/superres/models"),      // 发布布局（data/ 用户数据树）
-        exeDir + QStringLiteral("/../superres/models"),        // 开发布局（build/ 在仓库根下）
-        exeDir + QStringLiteral("/../../superres/models"),
-        QDir::currentPath() + QStringLiteral("/superres/models"),
+        exeDir + QStringLiteral("/../models"),                 // 开发布局（build/ 在仓库根下）
+        exeDir + QStringLiteral("/../../models"),
+        QDir::currentPath() + QStringLiteral("/models"),
     };
 }
 

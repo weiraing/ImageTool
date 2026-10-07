@@ -104,7 +104,7 @@ private:
     QLineEdit *suffix_ = nullptr;
     QPushButton *outDirBtn_ = nullptr;
     // 卡片 3：引擎与性能
-    QLineEdit *engineRoot_ = nullptr;     // 模型目录（superres/models）
+    QLineEdit *engineRoot_ = nullptr;     // 模型目录（<仓库>/models）
     QPushButton *engineBtn_ = nullptr;
     QLabel *envLabel_ = nullptr;
     QComboBox *device_ = nullptr;

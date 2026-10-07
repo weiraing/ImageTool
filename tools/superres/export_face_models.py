@@ -1,12 +1,12 @@
 """把人像增强三件套从 PyTorch 导出为 ONNX（一次性转换，供 C++ 引擎使用）。
 
-产出（写入 superres/models/face/）:
+产出（写入 models/face/）:
   detection_Resnet50_Final.onnx  RetinaFace 人脸检测（动态 H/W，输入 BGR float 已减 mean 104/117/123）
   parsing_parsenet.onnx          人脸解析（512x512，输入 RGB/255 归一化 [-1,1]）
   GFPGANv1.4.onnx                人脸修复（512x512，输入 RGB 归一化 [-1,1]，输出 [-1,1]）
 
 用法:
-  python tools/superres/export_face_models.py --models-dir superres/models
+  python tools/superres/export_face_models.py --models-dir models
 """
 
 from __future__ import annotations
@@ -141,11 +141,11 @@ def ensure_basicsr() -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--models-dir", default=None, help="superres/models 目录（默认按仓库布局推断）")
+    ap.add_argument("--models-dir", default=None, help="models 目录（默认按仓库布局推断）")
     ap.add_argument("--only", choices=("det", "parse", "gfpgan"), default=None)
     args = ap.parse_args()
     models_dir = Path(args.models_dir) if args.models_dir else \
-        Path(__file__).resolve().parents[2] / "superres" / "models"
+        Path(__file__).resolve().parents[2] / "models"
     # facexlib load_file_from_url 会往 models_dir/face 找现成文件
     (models_dir / "face").mkdir(parents=True, exist_ok=True)
 

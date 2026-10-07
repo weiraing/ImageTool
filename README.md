@@ -11,7 +11,7 @@
 | 批量压缩 | `src/features/compress` | 批量重编码与尺寸压缩（Qt 没带 WebP / TIFF / PSD 插件，libwebp 静态编入、TIFF 与 PSD 走 `core/io/TiffPsdCodec` 自研编码器，都由 `core/io/ImageIO` 分派） |
 | 马赛克拼图 | `src/features/mosaic` | 对齐原版 AndreaMosaic 的马赛克拼图：样式下拉、布局框架叠加、蒙板模式、预设 |
 | 手写模拟 | `src/features/hwsim` | 手写字体渲染到纸张底图（`resources/hwsim` 提供字体与底图） |
-| 图像超分与增强 | `src/features/superres` | SuperImage 复刻：AI 超分（照片/动漫/通用，2x/4x）、背景移除、人像增强（GFPGAN）、黑白照上色（DDColor）。**纯 C++ 引擎**（ONNX Runtime C API 加载官方 DLL 走 DirectML，模型 FP16 约 0.8GB 在 [`superres/models/`](docs/superres/README.md)），切片推理/人脸检测对齐/贴回全在算法层（coretest 有回归），复刻资料文档在 [`docs/superres/`](docs/superres/) |
+| 图像超分与增强 | `src/features/superres` | SuperImage 复刻：AI 超分（照片/动漫/通用，2x/4x）、背景移除、人像增强（GFPGAN）、黑白照上色（DDColor）。**纯 C++ 引擎**（ONNX Runtime C API 加载官方 DLL 走 DirectML，模型 FP16 约 0.8GB 在 [`models/`](docs/superres/README.md)），切片推理/人脸检测对齐/贴回全在算法层（coretest 有回归），复刻资料文档在 [`docs/superres/`](docs/superres/) |
 
 ## 构建
 

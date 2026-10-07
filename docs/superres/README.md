@@ -6,7 +6,7 @@ SuperImage Pro）核心功能的全部材料：参考源码、全套模型、功
 > **本套件是主程序（ImageTool）「图像超分与增强」模块的组成部分**。
 > **推理引擎已全部用 C++ 实现并内嵌进主程序**（`../src/features/superres/`，
 > ONNX Runtime C API + DirectML，MinGW 直接加载官方 DLL）——本目录现在
-> 只承载**模型**（`superres/models/`，全部 FP16，约 0.8GB）：
+> 只承载**模型**（仓库根下的 `models/`，全部 FP16，约 0.8GB）：
 > - `onnx/` 超分四模型（照片 4x/2x、动漫 4x、通用 4x）
 > - `matting/` u2netp 抠图
 > - `face/` GFPGAN 人脸修复 + RetinaFace 检测 + ParseNet 人脸解析（全 FP16 ONNX）
