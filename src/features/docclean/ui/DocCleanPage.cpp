@@ -104,9 +104,7 @@ QString buildOutputPath(const QString &dir, const QString &srcPath, const algo::
 } // namespace
 
 DocCleanPage::DocCleanPage(QWidget *parent)
-    : WorkbenchPage(DocCleanPage::tr("文档漂白与矫正"),
-               DocCleanPage::tr("自动检测文档边界、透视矫正、漂白底纹，支持整目录批量输出"),
-               parent)
+    : WorkbenchPage(DocCleanPage::tr("文档漂白与矫正"), parent)
 {
     setShellModule(binder_.module());
     buildWorkArea();

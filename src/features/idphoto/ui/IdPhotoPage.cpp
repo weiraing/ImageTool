@@ -101,8 +101,7 @@ QString bgHintChips(const char *hint)
 } // namespace
 
 IdPhotoPage::IdPhotoPage(QWidget *parent)
-    : WorkbenchPage(IdPhotoPage::tr("证件照制作"),
-               IdPhotoPage::tr("规格裁剪 · 一键换底 · 排版打印"), parent)
+    : WorkbenchPage(IdPhotoPage::tr("证件照制作"), parent)
 {
     setShellModule(binder_.module());
 

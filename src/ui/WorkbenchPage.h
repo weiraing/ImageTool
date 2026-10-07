@@ -47,7 +47,7 @@ class WorkbenchPage : public QWidget
     Q_OBJECT
 
 public:
-    WorkbenchPage(const QString &title, const QString &subtitle, QWidget *parent = nullptr);
+    WorkbenchPage(const QString &title, QWidget *parent = nullptr);
     ~WorkbenchPage() override;
 
     // 「主窗口打开图片 → 分发到各模块」的入口：默认实现 = 让左侧目录树导航到第一张

@@ -126,12 +126,23 @@ translator 时 `tr()` 原样返回）。算法/核心层没有 QObject 类，用
   `mosaicInfo()` 使用，改排布只改这一处，否则预览与成品迟早对不上。
 - 模块笔记与阶段记录在 `.workbuddy-ai/memory/`（`MODULES.md` 是按模块整理的长文，`2026-10-*.md` 是按天的过程记录）。
 - **tooltip 只写界面上看不到的东西**：生效条件、取值范围、默认值、后果，最多 3 行。
+  **页面本身不设 tooltip**（模块说明在侧栏与状态栏都看得到，跟着鼠标在全页面乱飘的
+  大提示框纯属干扰）——`WorkbenchPage` 的 subtitle 参数因此删除。
   标签复述（给「降噪强度」再提示一遍「降噪强度」）、原版字段名（「原版 DuplicateSpacing」）、
   内部类名（ClipFilter/LeaveBlank）都不要。`Theme::glyphButton/accentButton` 没传 tip 就**不设**
   tooltip（只给文字的按钮不需要自我复述）；`iconButton`/`windowButton` 相反 —— 它们没有可见文字，
   tip 就是名字，必须给。
 
 ## 更新日志
+
+### 2026-10-07（删掉整页乱飘的悬停提示）
+
+- **页面不再设 tooltip**：`WorkbenchPage` 构造函数的 subtitle 参数（如证件照页的
+  「规格裁剪 · 一键换底 · 排版打印」）唯一用途就是 `setToolTip` 到整页 —— 鼠标停在
+  页面任何空白处都会弹出一个复述模块简介的大提示框，与「tooltip 只写界面上看不到的东西」
+  的口径自相矛盾。参数删除（六页构造函数同步瘦身），六条 subtitle 词条从翻译清单退役
+  （1086 → 1080）；控件级的提示（生效条件 / 取值 / 后果）不受影响，逐类复核过均非复述。
+- 验收：0 warning；`strings.py check` = 1080/1080 缺 0 失效 0；证件照页 UIA 冒烟正常。
 
 ### 2026-10-07（QSS 出走：样式表真源换成 resources/theme/style.qss）
 

@@ -129,8 +129,7 @@ const char *kFactoryPresetOrder[] = {
 } // namespace
 
 MosaicPage::MosaicPage(QWidget *parent)
-    : WorkbenchPage(MosaicPage::tr("马赛克拼图"),
-               MosaicPage::tr("用一堆小照片拼出目标大图，复刻 AndreaMosaic"), parent)
+    : WorkbenchPage(MosaicPage::tr("马赛克拼图"), parent)
 {
     setShellModule(binder_.module());
 

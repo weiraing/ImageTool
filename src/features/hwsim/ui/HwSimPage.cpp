@@ -88,8 +88,7 @@ QString assetPath(const char *sub, const QString &name = QString())
 // ---------------------------------------------------------------- 构造
 
 HwSimPage::HwSimPage(QWidget *parent)
-    : WorkbenchPage(HwSimPage::tr("手写模拟"),
-               HwSimPage::tr("把文字用手写体渲染到纸张底图上，模拟真人手写"), parent)
+    : WorkbenchPage(HwSimPage::tr("手写模拟"), parent)
 {
     setShellModule(binder_.module());
 

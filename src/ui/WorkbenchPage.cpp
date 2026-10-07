@@ -51,14 +51,13 @@ void writeShellSizes(const QString &module, const QString &key, const QList<int>
 
 } // namespace
 
-WorkbenchPage::WorkbenchPage(const QString &title, const QString &subtitle, QWidget *parent)
+WorkbenchPage::WorkbenchPage(const QString &title, QWidget *parent)
     : QWidget(parent)
 {
     setAcceptDrops(true);
-    // 模块名不占标题栏，改为无障碍名（UIA 定位用）
-    setAccessibleName(title);
-    if (!subtitle.isEmpty())
-        setToolTip(subtitle);
+    // 模块名不占标题栏，改为无障碍名（UIA 定位用）。
+    // ⚠️ 不给页面设 tooltip：模块的说明性文字在侧栏与状态栏都看得到，
+    //    一个跟着鼠标在全页面乱飘的大提示框只会有干扰。
 
     // 拖放 → loadInitialFiles（虚函数，手写模拟页覆盖成「第一张当纸张底图」）。
     // 以前是六个页面各写一遍这条连接；连接里走虚函数，覆盖页自动走自己的语义。

@@ -143,8 +143,7 @@ QString SuperResPage::modelLabel(const QString &key)
 }
 
 SuperResPage::SuperResPage(QWidget *parent)
-    : WorkbenchPage(SuperResPage::tr("图像超分与增强"),
-                    SuperResPage::tr("AI 超分放大 · 背景移除 · 人像增强 · 黑白照上色 —— 全部本地推理"), parent)
+    : WorkbenchPage(SuperResPage::tr("图像超分与增强"), parent)
     , binder_(QStringLiteral("superres"))
 {
     setShellModule(binder_.module());

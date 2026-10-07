@@ -90,8 +90,7 @@ void revealInExplorer(const QString &path)
 } // namespace
 
 CompressPage::CompressPage(QWidget *parent)
-    : WorkbenchPage(CompressPage::tr("批量压缩与格式转换"),
-               CompressPage::tr("统一压缩体积、转换输出格式，支持整目录批量处理"), parent)
+    : WorkbenchPage(CompressPage::tr("批量压缩与格式转换"), parent)
 {
     setShellModule(binder_.module());
 
