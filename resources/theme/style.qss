@@ -177,6 +177,25 @@ QGroupBox QGroupBox, QGroupBox QLabel, QGroupBox QCheckBox { color: {{text}}; fo
    特异性 (0,1,2) 高于上面的 (0,0,2)，能稳定覆盖。 */
 QGroupBox QLabel:disabled, QGroupBox QCheckBox:disabled, QGroupBox QRadioButton:disabled { color: {{muted}}; }
 
+/* ParamCard 的内边距：上下对称（全局那条是 `4px 8px 6px 8px`，底下多 2px）。
+   卡片的高度 = 内容 + QSS 上下内衬 + 标题预留，所以**上下内衬直接决定「首行到顶边框」
+   与「末行到底边框」这两个留白**。全局那条底下给 6 是历史遗留，让底留白比顶留白大 2px；
+   卡片是唯一需要这两处留白**相等**的地方（用户 2026-10-08：让底距和顶距一样小），
+   所以在 ParamCard 上压回 4。压完顶/底内衬都是「4(padding) + 5(标题预留) + 1(边框)= 10」。
+   ⚠️ 别改全局 QGroupBox：其它 QGroupBox（各页外层容器）不参与这套对齐。 */
+ParamCard { padding: 4px 8px 4px 8px; }
+
+/* ParamCard 里的勾选框：行高从全局的 24 压到 18。
+   为什么：全局 `QCheckBox { min-height: 24px }` 是为了让「勾选框行 / 数字框行 / 下拉行 /
+   按钮行」的行高一致，但**勾选框的墨迹只有 16px 高**（指示器 + 12px 文字），24 的行高
+   会在墨迹上下各留 4px 空气；别的行（数字框 / 下拉 / 按钮）墨迹本身就是 24，没有空气。
+   于是卡片最后一行是勾选框时，**底边距会比顶边距多出那 4px**（用户 2026-10-08 报的就是
+   「手写模拟 / 字距与行距」这张卡：顶留白 9px、底留白 15px）。
+   压到 18 → 空气从 4+4 变成 1+1，底留白回到 11，与顶留白 9 基本齐平，卡片还矮了 6px。
+   ⚠️ 只作用于 ParamCard：全局那条还管着侧栏导航（高 32）与画布标题行的勾选框，别动。
+   ⚠️ 勾选框与数字框同处一行时（addPairRow 之类）行高由较高的那个决定，不受本规则影响。 */
+ParamCard QCheckBox { min-height: 18px; }
+
 /* ---------- 通用控件 ---------- */
 /* 行高基调：所有「行内控件」的**外框总高统一 24 逻辑像素**（见 kRowControlHeight 注释）。
    min-height 是内容区高度，要把各自的 border + 上下 padding 扣掉：

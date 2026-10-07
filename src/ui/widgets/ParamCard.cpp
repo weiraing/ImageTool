@@ -33,12 +33,15 @@ ParamCard::ParamCard(const QString &title, QWidget *parent)
     // 具体宽度由 ParamTabs::relayoutPage 按可用宽度统一设置
     setMinimumWidth(ParamCard::kMinWidth);
     box_ = new QVBoxLayout(this);
-    // margins「上 5 / 下 6」：卡片高度 = 本模块**最高那张卡**的内容 + 上下留白 + 边框内衬，
+    // margins「上 5 / 下 0」：卡片高度 = 本模块**最高那张卡**的内容 + 上下留白 + 边框内衬，
     // 所以上下留白直接决定卡高（用户 2026-10-08 要求「每个模块的卡片高度尽可能的低」）。
-    // 底下给 6（比上多 1）：末行到底框的实测净空是 23 物理像素（≈15 逻辑），
-    // 这 1px 只是让上下观感一致，再压只会更省高度、不会更平衡。
-    // ⚠️ 别靠调 QSS `QGroupBox` 的 padding 来省高度：那会连带所有 QGroupBox（含非 ParamCard 的）。
-    box_->setContentsMargins(4, 5, 4, 6);
+    // 底下给 0 是 2026-10-08 改的：用户报「字距与行距」卡「第一行离顶部近、最后一行离底部远」，
+    // 想让两处一样小。底留白 = 下 margin + QSS padding-bottom + 边框，实测下 margin 6 时
+    // 底留白 15px、顶留白 9px；把下 margin 压到 0 后底留白 11px，与顶留白基本齐平，
+    // 卡片同时矮了 6px（更符合「尽可能低」）。上留白保持 5 —— 它是**顶距**的来源，别动。
+    // ⚠️ 别靠调 QSS `QGroupBox` 的 padding 来省高度：那会连带所有 QGroupBox（含非 ParamCard 的）；
+    //    ParamCard 自己的 padding 已经在 style.qss 里单独压成上下对称的 4px。
+    box_->setContentsMargins(4, 5, 4, 0);
     box_->setSpacing(5);
     // 末尾弹性：卡片高度由「操作区 / 最高的那张卡片」决定，行数少的卡片会被拉高。
     // 若不兜住这部分空间，Qt 会把它摊到各行之间 —— 行距随卡片高度变化，
@@ -50,7 +53,8 @@ ParamCard::ParamCard(const QString &title, QWidget *parent)
     //   （当时调到 10）→ 卡高跟着变大 6px，与「尽可能低」直接冲突。
     // 验收判据（`docs/_cardcenter.py`）：**同一模块内所有卡片的「顶距」一致** ——
     //   卡高统一 + 内容顶对齐 ⇒ 顶距只由 margins 与边框内衬决定，与卡内有几行无关。
-    //   2026-10-08 全站 11 页 34 张卡实测顶距一律 16 物理像素、极差 0。
+    //   2026-10-08 全站 11 页 34 张卡实测顶距一律相同（显示缩放 1.0 时 = 10 物理像素）、极差 0。
+    //   末行的「底距」另用 `docs/_cardpix.py` 从截图按墨迹量（UIA 矩形基准随控件类型变，不可靠）。
     // ⚠️ 各行的 insert 一律用 `box_->count() - 1`（末尾弹性项之前），顺序按调用顺序。
     box_->addStretch(1);
 }

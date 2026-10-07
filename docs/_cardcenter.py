@@ -40,32 +40,59 @@ REC = re.compile(
 )
 CARDS = re.compile(r"^cards:\s*\d+\s*\[(.*)\]\s*$")
 
-# 可见边框相对卡片 widget 矩形的内缩（物理像素，DPI 1.5 实测）。
-# ⚠️ 换 DPI / 改 QSS `QGroupBox` 的 margin/padding 都要重新量：
-#    用 `docs/_cardpix.py` 扫一张卡（右 25% 条带），把量到的边框行减 widget 的 y / y+h 即可。
-BORDER_TOP = 9
-BORDER_BOTTOM = 4
-
-# 裸 QCheckBox 的行槽位是 36（同其它行），但 UIA 报的是**勾选框自身 30px 的框**，
-# 且是**居中**在槽位里 → 上下各内缩 (36−30)/2 = 3px。
+# 下面是 **DPI 1.0** 的基准值（逻辑像素 = 物理像素）；实际用时会按检测到的缩放乘上去。
+# ⚠️ 显示缩放会变（本机在 1.0 与 1.5 之间切过），所有「物理像素」常数都跟着变 ——
+#    2026-10-08 就因为没注意这个，拿 1.5 的常数去量 1.0 的布局，整轮结论全错。
+# 可见边框相对卡片 widget 矩形的内缩：顶 = QSS `QGroupBox{margin-top:7px}`（只作用在顶部），
+# 底 = 0（没有 margin-bottom）。所以**拿 widget 矩形当边框会偏 7px**。
+BORDER_TOP_L = 7
+BORDER_BOTTOM_L = 1
+# 裸 QCheckBox 的行槽位（2026-10-08 起卡片里是 18：样式表 `ParamCard QCheckBox`）。
+# 全局 `QCheckBox { min-height: 24px }` 的墨迹只有 16px 高，上下各留 4px 空气，
+# 卡片最后一行是勾选框时底留白就凭空多 4px —— 所以卡片内压到 18（空气 1+1）。
+# 压完之后 UIA 报的 h 就等于行槽位（18），这里的还原量变成 0；
+# 保留这段逻辑是为了「哪天又调回 24」时不会把顶/底距算歪。
 # 实测（2026-10-08，证件照/规格与抠图）：`规格模板` 首行 ComboBox 在 274、
 # `抠图` 首行 CheckBox 报 277 —— 但两者的行槽位都是 274，布局其实是齐的。
-# 不做这个校正就会把「首行/末行是勾选框」的卡片误判成「顶距不一致」（4 张卡中招）。
-CHECKBOX_SLOT = 36
-CHECKBOX_H = 30
+CHECKBOX_SLOT_L = 18
+CHECKBOX_H_L = 16
 
 
-def slot_rect(e, edge):
-    """把叶子控件还原成它所在的**行槽位**矩形。
+def detect_scale(pages):
+    """从 dump 里反推显示缩放（1.0 / 1.25 / 1.5 …）。
 
-    `edge` = 'top' 时返回槽位顶 y，'bottom' 时返回槽位底 (y+h)。
-    目前只处理「裸 QCheckBox 居中在 36 槽位里」这一种（实测唯一会偏的）；
-    其它控件（ComboBox/Spinner/Button/QLabel）UIA 报的就是控件本身，等于槽位。
+    锚点：**侧栏「功能模块」那几个 QCheckBox 是全场最高的复选框**（1.0 下 32 物理、
+    1.5 下 48），卡内复选框只有 20 / 30 —— 取「最大复选框高 ÷ 32」即可。
+    没有任何复选框时退回 1.5（历史默认）。
     """
-    if e["ct"] == "CheckBox" and e["h"] <= CHECKBOX_H:
-        pad = (CHECKBOX_SLOT - e["h"]) // 2
-        return e["y"] - pad if edge == "top" else e["y"] + e["h"] + pad
-    return e["y"] if edge == "top" else e["y"] + e["h"]
+    hs = [e["h"] for p in pages for e in p["elems"] if e["ct"] == "CheckBox" and e["h"] > 0]
+    if not hs:
+        return 1.5
+    return round(max(hs) / 32.0, 2)
+
+
+def fmt_scale(s):
+    return ("%.2f" % s).rstrip("0").rstrip(".")
+
+
+def slot_rect(e, which, scale):
+    """把控件矩形还原到**行槽位**（返回 y 或 y+h）。
+
+    裸 QCheckBox 的 UIA 矩形只是**勾选框自身**（逻辑 20px 高），它**居中**在
+    逻辑 24px 的行槽位里 → 上下各内缩 2px。不还原就会把「首行/末行是勾选框」的
+    卡片误判成「顶距/底距不一致」（实测：证件照 `规格模板` 首行 ComboBox 在 274、
+    `抠图` 首行 CheckBox 报 277，但两者行槽位都是 274，布局其实是齐的）。
+
+    ⚠️ 只有**比槽位矮**的勾选框才需要还原；勾选框比槽位高时（理论上不该有）
+    直接返回原矩形，避免把内容推出去。
+    """
+    y, h = e["y"], e["h"]
+    if e["ct"] == "CheckBox":
+        slot = round(CHECKBOX_SLOT_L * scale)
+        if h < slot:
+            pad = (slot - h) / 2.0
+            y, h = y - pad, h + 2 * pad
+    return y if which == "top" else y + h
 
 
 def parse(path):
@@ -120,10 +147,12 @@ def card_rect(page, name):
     return best
 
 
-def measure(page, name):
+def measure(page, name, scale=1.5):
     card = card_rect(page, name)
     if card is None:
         return None
+    bt = round(BORDER_TOP_L * scale)        # 可见上边框相对卡片 widget 顶的内缩
+    bb = round(BORDER_BOTTOM_L * scale)     # 可见下边框相对卡片 widget 底的内缩
     cx0, cy0 = card["x"], card["y"]
     cx1, cy1 = card["x"] + card["w"], card["y"] + card["h"]
     inner = []
@@ -138,18 +167,18 @@ def measure(page, name):
             inner.append(e)
     if not inner:
         return None
-    first = min(inner, key=lambda e: slot_rect(e, "top"))
-    last = max(inner, key=lambda e: slot_rect(e, "bottom"))
+    first = min(inner, key=lambda e: slot_rect(e, "top", scale))
+    last = max(inner, key=lambda e: slot_rect(e, "bottom", scale))
     return {
         "card": card,
         "top": first["y"] - cy0,
         "bottom": cy1 - (last["y"] + last["h"]),
         # 相对**可见边框**（QSS 画出来的那条线）：卡片 widget 矩形不是边框所在 ——
-        # 实测（DPI 1.5）上边框在 widget_y + 9，下边框在 widget_y + h − 4，
+        # 实测（DPI 1.0）上边框在 widget_y + 7，下边框在 widget_y + h − 1，
         # 因为 QSS `QGroupBox{margin-top:7px}` 只作用在顶部。
-        # 行槽位已用 slot_rect() 还原（裸 CheckBox 会内缩 3px）。
-        "top_b": slot_rect(first, "top") - cy0 - BORDER_TOP,
-        "bottom_b": cy1 - slot_rect(last, "bottom") - BORDER_BOTTOM,
+        # 行槽位已用 slot_rect() 还原（裸 CheckBox 会内缩）。
+        "top_b": slot_rect(first, "top", scale) - cy0 - bt,
+        "bottom_b": cy1 - slot_rect(last, "bottom", scale) - bb,
         "first": first,
         "last": last,
         "n": len(inner),
@@ -159,17 +188,18 @@ def measure(page, name):
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "docs/_layoutaudit.log"
     pages = parse(path)
+    scale = detect_scale(pages)
     total = 0
-    print("卡片内容对齐检查（物理像素；÷1.5 = 逻辑像素）")
+    print("卡片内容对齐检查（物理像素；显示缩放 ×%s）" % fmt_scale(scale))
     print("口径 = **顶对齐**（用户 2026-10-08 明确：不要垂直居中，内容自上而下排）：")
     print("  · 同一模块（同一个 ParamTabs）内所有卡片的「顶距」应当**一致** —— 卡高统一、内容顶对齐，")
     print("    顶距只由 margins + 边框内衬决定，与卡内有几行无关。顶距不一致 = 有卡片被居中或被拉伸了。")
     print("  · 「内容块」= 卡高 − 顶距 − 底距，用来判断卡高是否浪费（卡高应 ≈ 本模块最高卡的内容块 + 固定留白）。")
-    print("  顶距/底距相对**可见边框**：顶 = 首行 y − (卡 y + %d)，底 = (卡 y + 卡 h − %d) − 末行 (y+h)。"
-          % (BORDER_TOP, BORDER_BOTTOM))
+    print("  · 顶距/底距相对**可见边框**：顶 = 首行 y − (卡 y + %d)，底 = (卡 y + 卡 h − %d) − 末行 (y+h)。"
+          % (round(BORDER_TOP_L * scale), round(BORDER_BOTTOM_L * scale)))
     print()
     for page in pages:
-        rows = [(nm, measure(page, nm)) for nm in page["cards"]]
+        rows = [(nm, measure(page, nm, scale)) for nm in page["cards"]]
         if not rows:
             continue
         print("=== %s" % page["title"])
