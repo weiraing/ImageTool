@@ -90,7 +90,8 @@ private:
     void applyCurrentToCanvas();
     // 「输出」卡：输出方式 / 建议名实时示例（口径同批量压缩页）
     int outMode() const;
-    QString productStem() const;   // 成品文件主干：原名_规格名 + 后缀
+    QString productStem() const;   // 成品文件主干：原名 + 后缀（后缀默认 = 规格名）
+    QString effectiveSuffix() const;   // 后缀生效值：没填时回落到「_规格名」
     void updateOutputHint();       // 实时示例行（随方式 / 规格 / 后缀 / 格式变）
     void refreshOutDirButton();    // 目录按钮跟随输出方式启用 / 改名（口径同批量压缩页）
     void updateSpecUi();          // 规格信息、裁剪比例、辅助线、纸张行列上限

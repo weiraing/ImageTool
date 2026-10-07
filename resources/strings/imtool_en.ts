@@ -2502,7 +2502,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="255"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="962"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="984"/>
         <source>背景颜色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2513,7 +2513,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="261"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="972"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="994"/>
         <source>渐变颜色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2696,7 +2696,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="437"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="879"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="903"/>
         <source>一键完成</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2707,8 +2707,8 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="440"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="995"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1004"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1017"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1026"/>
         <source>保存成品</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2719,8 +2719,8 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="443"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1030"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1044"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1052"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1066"/>
         <source>排版打印</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2750,66 +2750,66 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="739"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="745"/>
         <source>%1 × %2 mm · %3 × %4 px @%5dpi&lt;br&gt;常用底色：%6</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="746"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="752"/>
         <source>成品 · %1  %2 × %3 px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="880"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="996"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1031"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="904"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1018"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1053"/>
         <source>请先在左侧选择人像照片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="983"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1005"/>
         <source>选择背景图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="984"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1006"/>
         <source>图片文件 (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1004"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1026"/>
         <source>成品生成失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1023"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1073"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1045"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1095"/>
         <source>保存失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1056"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1078"/>
         <source>打印</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1057"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1067"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1079"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1089"/>
         <source>保存排版图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1063"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1085"/>
         <source>打印排版</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1068"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1090"/>
         <source>证件照排版_%1.png</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1069"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="1091"/>
         <source>PNG 图片 (*.png);;JPG 图片 (*.jpg)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2824,18 +2824,8 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="373"/>
-        <source>（空）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="374"/>
         <source>文件名后缀</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="375"/>
-        <source>追加在规格名之后：a.jpg → 证件照/a_标准一寸%1.jpg；输出写入规格 dpi 元数据</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2899,13 +2889,18 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="905"/>
-        <source>写在源图旁：a.jpg → a_%1%2.%3</source>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="930"/>
+        <source>写到上面选的目录，原图不动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="908"/>
-        <source>写到上面选的目录，原图不动</source>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="375"/>
+        <source>追加在源文件名后：a.jpg → a%1.jpg（默认 = 规格名）；输出写入规格 dpi 元数据</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="929"/>
+        <source>写在源图旁：a.jpg → a%1.%2</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

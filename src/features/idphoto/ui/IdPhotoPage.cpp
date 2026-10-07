@@ -369,10 +369,10 @@ void IdPhotoPage::buildColorOutputPage()
         onParamChanged();
     });
 
-    outSuffix_ = new QLineEdit;
-    outSuffix_->setPlaceholderText(IdPhotoPage::tr("（空）"));
+    // 后缀出厂值 = 规格模板的规格字段（换规格时空着或仍是别的规格名时自动跟随，见 updateSpecUi）
+    outSuffix_ = new QLineEdit(QStringLiteral("_") + QString::fromUtf8(currentSpec(specId_).name));
     outSuffix_->setAccessibleName(IdPhotoPage::tr("文件名后缀"));
-    outSuffix_->setToolTip(IdPhotoPage::tr("追加在规格名之后：a.jpg → 证件照/a_标准一寸%1.jpg；"
+    outSuffix_->setToolTip(IdPhotoPage::tr("追加在源文件名后：a.jpg → a%1.jpg（默认 = 规格名）；"
                                            "输出写入规格 dpi 元数据"));
     connect(outSuffix_, &QLineEdit::textChanged, this, [this] {
         updateOutputHint();
@@ -601,11 +601,17 @@ int IdPhotoPage::outMode() const
     return outMode_ ? outMode_->currentIndex() : 0;
 }
 
-// 成品文件主干：原名_规格名 + 后缀（后缀可空）。规格名留在文件名里，冲印/归档一眼可辨。
+// 成品文件主干：原名 + 后缀（后缀默认 = 规格名，规格名留在文件名里，冲印/归档一眼可辨）
 QString IdPhotoPage::productStem() const
 {
-    return QFileInfo(curPath_).completeBaseName() + QLatin1Char('_')
-           + QString::fromUtf8(currentSpec(specId_).name) + outSuffix_->text();
+    return QFileInfo(curPath_).completeBaseName() + effectiveSuffix();
+}
+
+// 后缀的生效值：用户没填时回落到「_规格名」，保证输出永远不会顶掉源文件
+QString IdPhotoPage::effectiveSuffix() const
+{
+    const QString sfx = outSuffix_ ? outSuffix_->text() : QString();
+    return sfx.isEmpty() ? QStringLiteral("_") + QString::fromUtf8(currentSpec(specId_).name) : sfx;
 }
 
 QImage IdPhotoPage::croppedSource() const
@@ -753,7 +759,23 @@ void IdPhotoPage::updateSpecUi()
         srcCanvas_->setCropAspect(double(px.width()) / px.height());
     resCanvas_->setDpi(spec.dpi);
     syncRowColLimits();
-    updateOutputHint();   // 建议文件名里带着规格名，换规格要跟着变
+    // 后缀跟随规格：空着、或仍是某个规格的默认值时，换成当前规格名；
+    // 用户手改过的自定义后缀不动（口径同超分「后缀跟随模式」）。
+    {
+        const QString cur = outSuffix_->text();
+        bool isSpecDefault = cur.isEmpty();
+        if (!isSpecDefault) {
+            for (const algo::IdCategory &cat : algo::idCategories()) {
+                for (const algo::IdSpec &s : algo::specsInCategory(QString::fromLatin1(cat.key))) {
+                    if (cur == QStringLiteral("_") + QString::fromUtf8(s.name))
+                        isSpecDefault = true;
+                }
+            }
+        }
+        if (isSpecDefault)
+            outSuffix_->setText(QStringLiteral("_") + QString::fromUtf8(spec.name));
+    }
+    updateOutputHint();
 }
 
 void IdPhotoPage::onCategoryChanged()
@@ -902,9 +924,7 @@ void IdPhotoPage::updateOutputHint()
         return;
     const QString ext = outFormat_ ? outFormat_->currentText().toLower() : QStringLiteral("jpg");
     outputHint_->setText(outMode() == 0
-        ? IdPhotoPage::tr("写在源图旁：a.jpg → a_%1%2.%3")
-              .arg(QString::fromUtf8(currentSpec(specId_).name),
-                   outSuffix_ ? outSuffix_->text() : QString(), ext)
+        ? IdPhotoPage::tr("写在源图旁：a.jpg → a%1.%2").arg(effectiveSuffix(), ext)
         : IdPhotoPage::tr("写到上面选的目录，原图不动"));
 }
 
