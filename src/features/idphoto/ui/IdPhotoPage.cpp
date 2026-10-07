@@ -351,13 +351,15 @@ void IdPhotoPage::buildColorOutputPage()
     connect(caption_, &QLineEdit::textChanged, this, &IdPhotoPage::onParamChanged);
     cardSheet->addRow(IdPhotoPage::tr("号码"), caption_);
 
-    // ---- 输出（排版与批量压缩的「输出」卡同构：方式 → 后缀 → 格式|质量两列 → 目录按钮 → 示例行）----
+    // ---- 输出（与马赛克输出卡同口径：【方式 | 后缀】→【格式 | 质量】→ 目录按钮 → 一行示例）----
     auto *cardOut = params()->addCard(IdPhotoPage::tr("输出"), 300);
 
-    // 证件照是逐张保存的交互流程，「输出方式」的分野是要不要弹对话框
-    outMode_ = cardOut->addComboRow(IdPhotoPage::tr("输出方式"),
-                                    {IdPhotoPage::tr("每次询问（对话框）"),
-                                     IdPhotoPage::tr("直接写入")});
+    outMode_ = new QComboBox;
+    outMode_->addItems({IdPhotoPage::tr("每次询问"), IdPhotoPage::tr("直接写入")});
+    ParamCard::hugContents(outMode_);
+    outMode_->setAccessibleName(IdPhotoPage::tr("输出方式"));
+    // 证件照是逐张保存的交互流程，「输出方式」的分野是要不要弹对话框；
+    // 条目用短词（半栏宽度放不下长条目，详见工具提示）。
     // 出厂默认「每次询问」= 历史行为
     outMode_->setToolTip(IdPhotoPage::tr(
         "结果怎么落盘：\n"
@@ -373,11 +375,19 @@ void IdPhotoPage::buildColorOutputPage()
     outSuffix_->setAccessibleName(IdPhotoPage::tr("文件名后缀"));
     outSuffix_->setToolTip(IdPhotoPage::tr("追加在规格名之后：a.jpg → 证件照/a_标准一寸%1.jpg；"
                                            "输出写入规格 dpi 元数据"));
-    cardOut->addRow(IdPhotoPage::tr("后缀"), outSuffix_);
     connect(outSuffix_, &QLineEdit::textChanged, this, [this] {
         updateOutputHint();
         onParamChanged();
     });
+
+    // 【方式 | 后缀】一行两列（各占一半）
+    {
+        const auto halves = cardOut->addHalfRow(8);
+        halves.first->addWidget(new QLabel(IdPhotoPage::tr("方式")));
+        halves.first->addWidget(outMode_, 1);
+        halves.second->addWidget(new QLabel(IdPhotoPage::tr("后缀")));
+        halves.second->addWidget(outSuffix_, 1);
+    }
 
     // 格式 | 质量：一行两列（左右各占 50%）
     outFormat_ = new QComboBox;
