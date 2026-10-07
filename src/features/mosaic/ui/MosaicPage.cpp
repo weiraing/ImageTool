@@ -397,7 +397,6 @@ void MosaicPage::wireSignals()
     }
     connect(dupLimit_, &QComboBox::currentIndexChanged, this, &MosaicPage::syncEnabledState);
     connect(borderColor_, &QComboBox::currentIndexChanged, this, &MosaicPage::syncEnabledState);
-    connect(subdir_, &QComboBox::currentIndexChanged, this, &MosaicPage::syncEnabledState);
     connect(splitMosaic_, &QCheckBox::toggled, this, &MosaicPage::syncEnabledState);
 
     // 素材目录口径变了 → 强制重载素材库（扫描范围变了）
@@ -659,8 +658,6 @@ void MosaicPage::applyParamsFromUi()
     params_.borderSize = borderSize_->value();
 
     params_.fileFormat = algo::OutFileFormat(fileFormat_->currentData().toInt());
-    params_.subdir = algo::SubdirMode(subdir_->currentData().toInt());
-    params_.fileNameMode = algo::FileNameMode(fileNameMode_->currentData().toInt());
     params_.individualTiles = individualTiles_->isChecked();
     params_.splitMosaic = splitMosaic_->isChecked();
     params_.splitUnit = algo::SplitUnit(splitUnit_->currentData().toInt());
@@ -676,7 +673,6 @@ void MosaicPage::applyParamsFromUi()
     params_.priority = algo::ProcPriority(priority_->currentData().toInt());
     params_.tileListLoad = tileListLoad_->isChecked();
     params_.tileListSave = tileListSave_->isChecked();
-    params_.finalAction = algo::FinalAction(finalAction_->currentData().toInt());
 
     // 画布按源图宽高比装入纸张上限（没有源图时先按纸张铺满，选了源图会立刻重算）
     params_.sourceAspect = srcImage_.isNull()
@@ -1820,22 +1816,9 @@ void MosaicPage::updateOutputHint()
     if (!outputHint_)
         return;
     const QString sfx = suffix_->text().isEmpty() ? MosaicPage::tr("_马赛克") : suffix_->text();
-    const bool picked = !outDir_.isEmpty();
-    QString text;
-    switch (algo::SubdirMode(subdir_->currentIndex())) {
-    case algo::SubdirMode::Create:
-        text = picked ? MosaicPage::tr("写入所选目录的子目录：a.jpg → a/a%1.jpg").arg(sfx)
-                      : MosaicPage::tr("写入源图同名子目录：a.jpg → a/a%1.jpg").arg(sfx);
-        break;
-    case algo::SubdirMode::New:
-        text = MosaicPage::tr("每次新建子目录：a.jpg → a_2/a%1.jpg（同名目录自动加序号）").arg(sfx);
-        break;
-    default:
-        text = picked ? MosaicPage::tr("写入所选目录：a.jpg → a%1.jpg").arg(sfx)
-                      : MosaicPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx);
-        break;
-    }
-    outputHint_->setText(text);
+    outputHint_->setText(!outDir_.isEmpty()
+                             ? MosaicPage::tr("写入所选目录：a.jpg → a%1.jpg").arg(sfx)
+                             : MosaicPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx));
 }
 
 void MosaicPage::loadSettings()

@@ -677,17 +677,6 @@ ParamCard *MosaicPage::buildOutputCard()
 {
     auto *card = params()->addCard(MosaicPage::tr("输出位置与格式"));
 
-    // 行序与批量压缩的「输出」卡同构：方式（子目录 / 文件名）→ 命名（后缀 | 结束动作）
-    // → 格式 → 目录按钮 → 一行实时示例。
-    subdir_ = rangeCombo(3, [](int i) { return algo::subdirModeName(algo::SubdirMode(i)); });
-    subdir_->setAccessibleName(MosaicPage::tr("子目录"));
-    subdir_->setToolTip(MosaicPage::tr("不建 = 直接写进输出目录；按源图 = 每张源图一个同名子目录；\n"
-                                       "每次新建 = 每次生成新建一层，不覆盖上次的成品"));
-
-    fileNameMode_ = rangeCombo(2, [](int i) { return algo::fileNameModeName(algo::FileNameMode(i)); });
-    fileNameMode_->setAccessibleName(MosaicPage::tr("文件名模式"));
-    fileNameMode_->setToolTip(MosaicPage::tr("新建文件 = 同名时自动加序号，不覆盖旧成品；覆盖已有 = 始终用同一个文件名"));
-
     suffix_ = new QLineEdit(MosaicPage::tr("_马赛克"));
     suffix_->setAccessibleName(MosaicPage::tr("文件名后缀"));
     suffix_->setToolTip(MosaicPage::tr("追加在输出文件名后：a.jpg → a_马赛克.jpg"));
@@ -715,31 +704,10 @@ ParamCard *MosaicPage::buildOutputCard()
                                            "TIFF / PSD 是 8 位无损、不分层，留着后续修图用；\n"
                                            "WebP 同画质最小，但有些看图软件打不开。大批量建议用 JPEG。"));
 
-    // 结束动作（原「完成后」卡片）
-    finalAction_ = rangeCombo(3, [](int i) { return algo::finalActionName(algo::FinalAction(i)); });
-    finalAction_->setAccessibleName(MosaicPage::tr("结束动作"));
-    finalAction_->setToolTip(MosaicPage::tr("成品保存完之后做什么：什么都不做、给出提示，或打开输出目录。"));
-
-    // ⚠️ 本卡原在「输出」页（2 卡/行，卡内宽 ~434 → 半栏 214），现移到 Tab1（3 卡/行，
-    //    卡内宽 ~290 → 半栏只有 ~138）。并排的判据跟着变了：
-    //    「子目录 + 不建立子目录」154、「文件名 + 保存一个新的马赛克图」174 都 > 138，
-    //    再并排会被 QComboBox **静默**省略号裁字（不报错、不加红框，只看到「保存一个新的」）。
-    //    故「子目录」「文件名」各占一行；只有「后缀 | 结束动作」（112 ✓）还能并排。
-    card->addRow(MosaicPage::tr("子目录"), subdir_);
-    card->addRow(MosaicPage::tr("文件名"), fileNameMode_);
-    card->addPairRow(MosaicPage::tr("后缀"), suffix_,
-                     MosaicPage::tr("结束动作"), finalAction_);
     // ⚠️「格式」只能单独占一整行：最长的两个条目「超高品质 (.JPG  100%)」和
     //    「Photoshop (.PSD)」本身就超过半栏 138，并排必被裁字。
+    card->addRow(MosaicPage::tr("后缀"), suffix_);
     card->addRow(MosaicPage::tr("格式"), fileFormat_);
-
-    // 实时示例说明行（口径同批量压缩页的 outputHint_）：结果写到哪里，用具体文件名写出来
-    outputHint_ = new QLabel;
-    outputHint_->setObjectName(QStringLiteral("Hint"));
-    outputHint_->setWordWrap(true);
-    card->addWidget(outputHint_);
-    connect(subdir_, &QComboBox::currentIndexChanged, this, [this] { updateOutputHint(); });
-    connect(suffix_, &QLineEdit::textChanged, this, [this] { updateOutputHint(); });
 
     outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
                                     MosaicPage::tr("输出目录：马赛克输出"));
@@ -747,19 +715,13 @@ ParamCard *MosaicPage::buildOutputCard()
     outDirBtn_->setToolTip(MosaicPage::tr("成品与附加文件的存放目录（默认在源图同级的「马赛克输出」）"));
     card->addWidget(outDirBtn_);
 
-    // 只留一行实时示例（「只预览 vs 落盘」已在「生成 / 保存」按钮的提示里说清；
-    // 「大批量建议用 JPEG」并进「格式」的提示）—— 两条静态 hint 会让这张卡比同排的高一截
     outputHint_ = new QLabel;
     outputHint_->setObjectName(QStringLiteral("Hint"));
     outputHint_->setWordWrap(true);
     card->addWidget(outputHint_);
-    connect(subdir_, &QComboBox::currentIndexChanged, this, [this] { updateOutputHint(); });
     connect(suffix_, &QLineEdit::textChanged, this, [this] { updateOutputHint(); });
 
-    binder_.bind("subdir", subdir_);
-    binder_.bind("fileNameMode", fileNameMode_);
     binder_.bind("fileFormat", fileFormat_);
-    binder_.bind("finalAction", finalAction_);
     return card;
 }
 

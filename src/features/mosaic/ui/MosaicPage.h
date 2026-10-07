@@ -215,8 +215,6 @@ private:
 
     // Tab3 输出
     QPushButton *outDirBtn_ = nullptr;
-    QComboBox *subdir_ = nullptr;
-    QComboBox *fileNameMode_ = nullptr;
     QLineEdit *suffix_ = nullptr;
     QComboBox *fileFormat_ = nullptr;
     QComboBox *borderColor_ = nullptr;
@@ -239,7 +237,6 @@ private:
     QComboBox *tileDirMode_ = nullptr;  // 含子目录 / 仅本目录 / 排除指定
     QPushButton *excludeDirBtn_ = nullptr;
     QStringList excludeDirs_;
-    QComboBox *finalAction_ = nullptr;
 
     // Tab3 输出与高级：素材与预设
     QComboBox *preset_ = nullptr;
