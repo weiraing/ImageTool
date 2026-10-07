@@ -92,6 +92,7 @@ private:
     int outMode() const;
     QString productStem() const;   // 成品文件主干：原名_规格名 + 后缀
     void updateOutputHint();       // 实时示例行（随方式 / 规格 / 后缀 / 格式变）
+    void refreshOutDirButton();    // 目录按钮跟随输出方式启用 / 改名（口径同批量压缩页）
     void updateSpecUi();          // 规格信息、裁剪比例、辅助线、纸张行列上限
     void updateGuides();          // 头顶线/眼线叠加（跟随裁剪框）
     void ensureDefaultCrop();     // 没有裁剪框时给一个居中默认框

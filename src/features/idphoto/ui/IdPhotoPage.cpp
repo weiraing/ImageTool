@@ -355,17 +355,16 @@ void IdPhotoPage::buildColorOutputPage()
     auto *cardOut = params()->addCard(IdPhotoPage::tr("输出"), 300);
 
     outMode_ = new QComboBox;
-    outMode_->addItems({IdPhotoPage::tr("每次询问"), IdPhotoPage::tr("直接写入")});
+    outMode_->addItems({IdPhotoPage::tr("原路径重命名"), IdPhotoPage::tr("指定路径")});
     ParamCard::hugContents(outMode_);
     outMode_->setAccessibleName(IdPhotoPage::tr("输出方式"));
-    // 证件照是逐张保存的交互流程，「输出方式」的分野是要不要弹对话框；
-    // 条目用短词（半栏宽度放不下长条目，详见工具提示）。
-    // 出厂默认「每次询问」= 历史行为
+    // 出厂默认「原路径重命名」：结果落在源图旁边，不要求先选目录（口径同马赛克/批量压缩）。
     outMode_->setToolTip(IdPhotoPage::tr(
-        "结果怎么落盘：\n"
-        "· 每次询问 —— 点「保存成品」弹保存对话框，建议名按规格预填；\n"
-        "· 直接写入 —— 不弹对话框，直接写进输出目录，同名自动加 _2、_3。"));
+        "结果写到哪里：\n"
+        "· 原路径重命名 —— 写在源图所在目录，文件名 = 原名_规格名 + 后缀；\n"
+        "· 指定路径 —— 写到下面选的目录，未选时写到源图旁的「证件照」。"));
     connect(outMode_, &QComboBox::currentIndexChanged, this, [this] {
+        refreshOutDirButton();
         updateOutputHint();
         onParamChanged();
     });
@@ -418,8 +417,7 @@ void IdPhotoPage::buildColorOutputPage()
         const QString dir = ui::pickDirectory(this, IdPhotoPage::tr("选择输出目录"), outputDir());
         if (!dir.isEmpty()) {
             outDir_ = dir;
-            ui::syncDirButton(outDirBtn_, dir, IdPhotoPage::tr("输出目录"),
-                              IdPhotoPage::tr("输出目录：证件照"));
+            refreshOutDirButton();
             updateOutputHint();
             binder_.save();
         }
@@ -431,8 +429,6 @@ void IdPhotoPage::buildColorOutputPage()
     outputHint_->setWordWrap(true);
     cardOut->addWidget(outputHint_);
 
-    cardOut->addHint(IdPhotoPage::tr("「保存成品」输出单张规格照（写入规格 dpi 元数据）；"
-                                    "「排版打印」里可预览、打印并保存整版图。"));
 }
 
 // 操作区：与其他模块同宽（156 单列），只留全流程动作；裁剪相关动作在规格模板卡。
@@ -537,8 +533,7 @@ void IdPhotoPage::loadSettings()
     cols_->setEnabled(!autoFill_->isChecked());
     rows_->setEnabled(!autoFill_->isChecked());
     syncBgButtons();
-    ui::syncDirButton(outDirBtn_, outDir_, IdPhotoPage::tr("输出目录"),
-                      IdPhotoPage::tr("输出目录：证件照"));
+    refreshOutDirButton();
     updateOutputHint();
 }
 
@@ -579,8 +574,26 @@ const IdPhotoPage::Item &IdPhotoPage::item(const QString &path) const
 
 QString IdPhotoPage::outputDir() const
 {
-    // 成品落在源图旁的「证件照」子目录（选过目录则用所选目录；无源图时回退到软件运行目录）
+    // 「原路径重命名」：源图所在目录（口径同马赛克 / 批量压缩）
+    if (outMode() == 0) {
+        const QString base = curPath_.isEmpty() ? files_->currentFolder() : curPath_;
+        return base.isEmpty() ? QDir::currentPath() : QFileInfo(base).absolutePath();
+    }
+    // 「指定路径」：选过则用所选目录，未选时落到源图旁的「证件照」子目录
     return ui::defaultOutputDir(outDir_, curPath_, IdPhotoPage::tr("证件照"));
+}
+
+// 目录按钮的文字 / 可用性随输出方式变：只有「指定路径」需要选目录（口径同批量压缩页）。
+void IdPhotoPage::refreshOutDirButton()
+{
+    const bool pick = outMode() == 1;
+    outDirBtn_->setEnabled(pick);
+    if (pick)
+        ui::syncDirButton(outDirBtn_, outDir_, IdPhotoPage::tr("输出目录"),
+                          IdPhotoPage::tr("输出目录：证件照"));
+    else
+        ui::syncDirButton(outDirBtn_, QString(), IdPhotoPage::tr("输出目录"),
+                          IdPhotoPage::tr("源目录"));
 }
 
 int IdPhotoPage::outMode() const
@@ -888,15 +901,11 @@ void IdPhotoPage::updateOutputHint()
     if (!outputHint_)
         return;
     const QString ext = outFormat_ ? outFormat_->currentText().toLower() : QStringLiteral("jpg");
-    const QString place = outDir_.isEmpty()
-                              ? IdPhotoPage::tr("证件照")
-                              : QFileInfo(outDir_).fileName();
-    const QString name = QStringLiteral("a_%1%2.%3")
-                             .arg(QString::fromUtf8(currentSpec(specId_).name),
-                                  outSuffix_ ? outSuffix_->text() : QString(), ext);
-    outputHint_->setText(outMode() == 1
-        ? IdPhotoPage::tr("直接写入：a.jpg → %1/%2（同名自动加 _2、_3）").arg(place, name)
-        : IdPhotoPage::tr("「保存成品」建议名：a.jpg → %1/%2").arg(place, name));
+    outputHint_->setText(outMode() == 0
+        ? IdPhotoPage::tr("写在源图旁：a.jpg → a_%1%2.%3")
+              .arg(QString::fromUtf8(currentSpec(specId_).name),
+                   outSuffix_ ? outSuffix_->text() : QString(), ext)
+        : IdPhotoPage::tr("写到上面选的目录，原图不动"));
 }
 
 void IdPhotoPage::onParamChanged()
@@ -1006,24 +1015,10 @@ void IdPhotoPage::onSave()
     const QString stem = productStem();
     const int quality = ext == QStringLiteral("jpg") ? quality_->value() : -1;
 
-    if (outMode() == 1) {
-        // 直接写入：不弹对话框，同名自动加 _2、_3（口径同马赛克的「新建文件」档）
-        QString path = QStringLiteral("%1/%2.%3").arg(outputDir(), stem, ext);
-        for (int n = 2; n < 1000 && QFileInfo::exists(path); ++n)
-            path = QStringLiteral("%1/%2_%3.%4").arg(outputDir(), stem).arg(n).arg(ext);
-        if (!algo::saveImage(photo, path, quality))
-            QMessageBox::warning(this, IdPhotoPage::tr("保存失败"), path);
-        files_->setStatusColor(curPath_, QColor(Theme::kSuccess));
-        return;
-    }
-
-    QString suggested = QStringLiteral("%1/%2.%3").arg(outputDir(), stem, ext);
-    suggested = QDir::toNativeSeparators(suggested);
-    const QString path = QFileDialog::getSaveFileName(
-        this, IdPhotoPage::tr("保存成品"), suggested,
-        IdPhotoPage::tr("图片文件 (%1)").arg(algo::supportedReadFilters().join(u' ')));
-    if (path.isEmpty())
-        return;
+    // 两种输出方式都是直接写入（不弹对话框），同名自动加 _2、_3（口径同马赛克的「新建文件」档）
+    QString path = QStringLiteral("%1/%2.%3").arg(outputDir(), stem, ext);
+    for (int n = 2; n < 1000 && QFileInfo::exists(path); ++n)
+        path = QStringLiteral("%1/%2_%3.%4").arg(outputDir(), stem).arg(n).arg(ext);
     if (!algo::saveImage(photo, path, quality))
         QMessageBox::warning(this, IdPhotoPage::tr("保存失败"), path);
     files_->setStatusColor(curPath_, QColor(Theme::kSuccess));
@@ -1080,4 +1075,3 @@ void IdPhotoPage::onSheetDialog()
 
     dialog.exec();
 }
-
