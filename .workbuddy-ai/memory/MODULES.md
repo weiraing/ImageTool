@@ -17,7 +17,11 @@
 - 成对行宽预算：每半 =(卡内宽−6)/2，卡内宽≈卡宽−18。302px 卡→每半 139px 够用；224px 卡→每半 100px，标签最多 2 汉字（「4 汉字+68px 框」=122>100 → 框被推到卡外，右边框线+上下箭头一起消失，Qt 不报错）。
 - 三列行预算：`卡内宽 = 卡宽 − 26`（实测 460 卡 → 内容宽 434，与 `addHint` 的 651 物理/434 逻辑对齐），每列 =(卡内宽−2×gap)/3。139px 列够放「4 汉字标签 + hugContents 下拉(99 物理)」和「☑Deep Zoom 工程(118 逻辑)」。
 - 卡高 = max(操作区, 最高卡)，一行≈29 逻辑像素。⚠️ `QTabWidget` 高取所有页 sizeHint 最大 → 某 Tab 最高的卡会把另一 Tab 一起撑高，改完两个 Tab 都要截。
-- 卡内各行**从顶部紧密排列**（构造 `box_->addStretch(1)` 兜底，`insert*` 插到弹性项前），否则卡被操作区拉高后 Qt 把多出高度摊到各行间。
+- 卡内各行**从顶部紧密排列**（`box_` 末尾一个 `addStretch(1)` 兜底，`insert*` 一律插到 `box_->count()-1`），否则卡被操作区拉高后 Qt 把多出高度摊到各行间。
+  · ⚠️⚠️ **不要改成「上下各一个弹性项」做垂直居中**（2026-10-08 试过、用户当场否掉：「我不要垂直居中……只需要每个卡片里的内容从上到下排列，但是每个模块的卡片高度应该尽可能的低」）。居中还会把底 margin 撑大 → 卡高变大，与「尽可能低」直接冲突。
+  · 验收口径（`docs/_cardcenter.py`）：**同一模块内所有卡片的「顶距」必须一致**（卡高统一 + 内容顶对齐 ⇒ 顶距只由 margins 与边框内衬决定，与卡内有几行无关）。2026-10-08 全站 11 页 34 张卡实测**顶距一律 16 物理像素，极差 0**；卡高 证件照 280 / 文档漂白 228 / 批量压缩 204 / 马赛克 265 / 手写模拟 202 / 超分 207。
+  · 顶距 = 16 的构成：可见边框内缩 9（QSS `QGroupBox{margin-top:7px}` 把边框顶下来）+ padding 4 + `contentsMargins.top()` 5 ≈ 18，实测 16（子像素取整）。想再压卡高只能动 `contentsMargins` 的下边（现 6），**别动 QSS padding**（会连带所有 QGroupBox）。
+  · ⚠️ 卡高比「内容块 + 顶距 + 底 margin」大约还多 9 物理像素，那是 QSS `margin-top:7px` 给标题留的那条 —— **消不掉**，别去追。
 - 行内控件外框总高统一 **24 逻辑像素**。QSS `min-height` 是内容区高，须扣 border+padding：QPushButton 18 / QLineEdit·QSpinBox·QComboBox 22 / QCheckBox·QRadioButton·QSlider 24。
 - 尺寸基调：Tab padding 4px 12px / min-width 42；QGroupBox margin-top 7 / padding 4px 8px 6px 8px；卡内 margins 4/5/4/6 / spacing 5。
 
