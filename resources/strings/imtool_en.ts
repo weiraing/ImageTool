@@ -755,789 +755,774 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="250"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="249"/>
         <source>原图 / 处理基底</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="251"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="250"/>
         <source>漂白结果</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="259"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="258"/>
         <source>在左侧目录树中选择图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="269"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="268"/>
         <source>调整矫正</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="285"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="284"/>
         <source>图像调整</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="286"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="285"/>
         <source>左旋 90°</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="287"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="286"/>
         <source>右旋 90°</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="288"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="287"/>
         <source>反色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="300"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="299"/>
         <source>对比度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="302"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="301"/>
         <source>伽马</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="307"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="306"/>
         <source>整体对比度，负值变柔、正值变硬</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="308"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="307"/>
         <source>伽马值 0.2–5.0，越大中间调越亮</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="310"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="309"/>
         <source>自动色阶</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="310"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="309"/>
         <source>按百分位重新拉伸出黑白场</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="311"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="310"/>
         <source>锐化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="320"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="319"/>
         <source>灰度增强</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="320"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="319"/>
         <source>转灰后做 S 形对比拉伸，灰字更实</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="321"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="320"/>
         <source>降噪</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="321"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="320"/>
         <source>3×3 中值滤波，压掉纸张颗粒噪点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="330"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="329"/>
         <source>灰度增强强度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="331"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="330"/>
         <source>勾选「灰度增强」后才生效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="332"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="331"/>
         <source>降噪强度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="333"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="332"/>
         <source>勾选「降噪」后才生效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="351"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="350"/>
         <source>漂白</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="352"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="351"/>
         <source>启用漂白</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="355"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="354"/>
         <source>黑白</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="355"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="354"/>
         <source>彩色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="356"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="355"/>
         <source>漂白方式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="357"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="356"/>
         <source>彩色模式保留红蓝笔迹与公章</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="364"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="363"/>
         <source>实时</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="364"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="456"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="363"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="455"/>
         <source>快速</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="365"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="364"/>
         <source>自适应</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="366"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="371"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="365"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="370"/>
         <source>算法</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="367"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="366"/>
         <source>实时=均值背景除法，快速=中值背景除法，自适应=局部阈值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="371"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="370"/>
         <source>方式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="374"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="373"/>
         <source>强度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="376"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="375"/>
         <source>背景白化的力度：越大底纹除得越干净，黑白场拉得也越开</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="380"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="379"/>
         <source>深度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="382"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="381"/>
         <source>彩色保留</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="386"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="385"/>
         <source>字迹压黑的力度：越大中间调越暗</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="387"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="386"/>
         <source>彩色方式下，饱和度高于此值的像素保留原色（笔迹、公章）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="390"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="389"/>
         <source>强度预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="391"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="390"/>
         <source>小</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="392"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="391"/>
         <source>中</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="393"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="392"/>
         <source>大</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="396"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="395"/>
         <source>轻度漂白：强度 30 / 深度 30（浅底纹）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="397"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="396"/>
         <source>中度漂白：强度 60 / 深度 60（默认）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="398"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="397"/>
         <source>重度漂白：强度 90 / 深度 90（深底纹、阴影）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="437"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="436"/>
         <source>矫正与裁切</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="438"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1038"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="437"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1034"/>
         <source>四角检测</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="439"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="438"/>
         <source>自动找出纸张四角并画在原图上，之后可手动拖动微调</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="440"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1061"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="439"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1057"/>
         <source>四点校正</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="441"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="440"/>
         <source>按当前四角做透视校正；四角还没定时先点「四角检测」</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="442"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="441"/>
         <source>八点裁切</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="444"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="443"/>
         <source>在原图上拖动 8 个控制点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="445"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="444"/>
         <source>清除选区</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="446"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="445"/>
         <source>清掉已定的四角与裁切点，回到未选区状态</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="452"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="451"/>
         <source>自动检测</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="454"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="453"/>
         <source>处理时若未指定四点则自动检测边界</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="455"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="454"/>
         <source>透视校正</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="455"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="454"/>
         <source>处理时自动做一次透视校正</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="458"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="457"/>
         <source>先把图缩到 480px 再检测，快但精度略低；不勾则用 960px 精检测</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="465"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="464"/>
         <source>切除</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="465"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="464"/>
         <source>留白</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="466"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="479"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="465"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="478"/>
         <source>裁切方式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="467"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="466"/>
         <source>切除 = 输出尺寸变小；留白 = 保持原尺寸，切掉的部位补白</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="472"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="471"/>
         <source>平滑 σ</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="477"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="476"/>
         <source>四角检测前先做平滑（0.5~3.0）：越大越抗纸张纹理与噪点，
 越小越能保留细微边界</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="275"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="274"/>
         <source>后处理与输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="502"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="501"/>
         <source>图像后处理</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="509"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="508"/>
         <source>去麻点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="509"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="508"/>
         <source>抹掉孤立的深色小点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="515"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="514"/>
         <source>去麻点半径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="516"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="515"/>
         <source>多大的点算麻点（1~4），勾选「去麻点」后生效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="519"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="518"/>
         <source>换背景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="519"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="518"/>
         <source>把接近白色的背景替换成指定颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="522"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="521"/>
         <source>背景容差</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="523"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="522"/>
         <source>多大色差还算背景：越大被换掉的越多，太大会吃掉浅色字迹</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="526"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="525"/>
         <source>透明 PNG</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="526"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="525"/>
         <source>把漂白后的白底变成透明</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="532"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="531"/>
         <source>透明阈值</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="533"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="532"/>
         <source>亮于该阈值的像素变为全透明</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="540"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1108"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="539"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1104"/>
         <source>背景颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="541"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="540"/>
         <source>选择替换后的背景颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="546"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="545"/>
         <source>背景色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="549"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="548"/>
         <source>灰度加黑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="553"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="552"/>
         <source>把浅灰字迹压深</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="568"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="567"/>
         <source>输出规格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="572"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="571"/>
         <source>按原图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="572"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="571"/>
         <source>A4 规格化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="573"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="572"/>
         <source>B5 规格化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="574"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="573"/>
         <source>页面规格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="575"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="574"/>
         <source>按原图＝保留原尺寸；A4/B5＝按 DPI 规格化并居中</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="577"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="576"/>
         <source>横向</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="580"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="579"/>
         <source>规格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="590"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="589"/>
         <source>输出 DPI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="593"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="592"/>
         <source>对齐标准 DPI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="594"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="593"/>
         <source>把分辨率吸附到 72/96/150/300/600/1200/1440/2880</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="607"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="606"/>
         <source>输出格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="608"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="607"/>
         <source>规格化输出格式（按原图输出时沿用原扩展名）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="613"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="612"/>
         <source>输出质量</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="614"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="613"/>
         <source>只对 JPG 输出生效；PNG 无损，不受这个滑块影响</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="621"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="620"/>
         <source>格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="626"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="625"/>
         <source>质量</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="651"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="650"/>
         <source>「按原图」保留原尺寸 / DPI / EXIF；
 A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="658"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="657"/>
         <source>文件输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="674"/>
-        <source>（空）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="675"/>
-        <source>文件名前缀</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="676"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1153"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1201"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1391"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="672"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1149"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1196"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1385"/>
         <source>_漂白</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="677"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="673"/>
         <source>文件名后缀</source>
         <translation>Filename suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="678"/>
-        <source>前缀</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="678"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="692"/>
         <source>后缀</source>
         <translation>Suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="696"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="686"/>
         <source>处理后自动保存</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="697"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="687"/>
         <source>勾选后点「开始处理」会顺手写入输出目录（等效于点「保存」）；
 不勾选则「开始处理」只刷新预览，要落盘得单独点「保存」</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="702"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1141"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="698"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1137"/>
         <source>输出目录：漂白输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="703"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1140"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1143"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="699"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1136"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1139"/>
         <source>输出目录</source>
         <translation>Output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="724"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="720"/>
         <source>当前图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="724"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="720"/>
         <source>当前目录全部</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="725"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="721"/>
         <source>处理范围</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="726"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="722"/>
         <source>「当前图片」只处理并预览选中的那张，勾了「处理后自动保存」才写盘；
 「当前目录全部」批量处理并保存目录内的所有图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="738"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="734"/>
         <source>范围</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="748"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="744"/>
         <source>开始处理</source>
         <translation>Start</translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="749"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="745"/>
         <source>按「范围」跑一遍流水线（检测四角 → 透视校正 → 漂白）并刷新预览。
 是否写盘由「范围」和「处理后自动保存」决定。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="755"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1309"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="751"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1304"/>
         <source>打印</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="756"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="752"/>
         <source>居中打印当前漂白结果</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="757"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="753"/>
         <source>保存</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="758"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="754"/>
         <source>把当前图片按当前参数写入输出目录（不检测四角、不刷新预览）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="779"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="775"/>
         <source>把「调整矫正 / 后处理与输出」两页的参数恢复为软件初始值。
 处理范围与输出目录会保留。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="823"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="819"/>
         <source>文档漂白矫正</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="824"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="820"/>
         <source>「调整矫正」与「后处理与输出」两页的参数</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="825"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="821"/>
         <source>处理范围与输出目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="992"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="988"/>
         <source>当前目录 %1 张图片，点击图片开始处理</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="993"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="989"/>
         <source>当前目录没有图片</source>
         <translation>No images in this folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1039"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1035"/>
         <source>未检测到清晰的文档四角，请用四点调整手动指定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1062"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1058"/>
         <source>请先自动检测或手动拖动四角</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1119"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1115"/>
         <source>选择输出目录</source>
         <translation>Choose output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1192"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1194"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1188"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1190"/>
         <source>漂白输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1270"/>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1331"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1265"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1326"/>
         <source>保存失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1309"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1304"/>
         <source>当前没有可打印的结果图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1312"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1307"/>
         <source>打印结果</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1323"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1318"/>
         <source>覆盖原图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1324"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1319"/>
         <source>用当前结果覆盖原文件？
 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1440"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1434"/>
         <source>已停止</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1443"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1437"/>
         <source>批量完成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1444"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1438"/>
         <source>有 %1 张处理失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="231"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="230"/>
         <source>%1未处理 %2已处理 %3已保存</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="945"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="941"/>
         <source>正在读取 %1 …</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="957"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="953"/>
         <source>无法读取该图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="662"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="661"/>
         <source>输出方式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="663"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="662"/>
         <source>子目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="664"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="663"/>
         <source>原路径重命名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="665"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="664"/>
         <source>指定路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="667"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="666"/>
         <source>结果写到哪里：
 · 子目录 —— 写到源图所在目录下的「漂白输出」，原图不动；
 · 原路径重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀（已带该后缀的会被跳过）；
@@ -1545,47 +1530,47 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="704"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="700"/>
         <source>仅「指定路径」可用；未指定时输出到源图旁的「漂白输出」</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1144"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1140"/>
         <source>源目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1157"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1153"/>
         <source>后缀为空 → 会覆盖源文件</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1158"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1154"/>
         <source>写在源图旁：a.jpg → a%1.jpg</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1162"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1158"/>
         <source>先用下面的按钮选择输出目录（未选时写到「漂白输出」）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1163"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1159"/>
         <source>写到上面选的目录，原图不动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1166"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1162"/>
         <source>写在源图旁子目录：a.jpg → 漂白输出/a%1.jpg</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1175"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1171"/>
         <source>后缀为空</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1176"/>
+        <location filename="../../src/features/docclean/ui/DocCleanPage.cpp" line="1172"/>
         <source>「原路径重命名」需要文件名后缀（如 _漂白），否则输出会直接覆盖源文件。
 请在「文件输出」卡里填写后缀，或改用其它输出方式。</source>
         <translation type="unfinished"></translation>

@@ -179,7 +179,6 @@ private:
     QComboBox *outFormat_ = nullptr;
     QSlider *quality_ = nullptr;
     QLabel *qualityValue_ = nullptr;   // 「质量」滑块的当前值（JPEG 质量）
-    QLineEdit *prefix_ = nullptr;
     QLineEdit *suffix_ = nullptr;
     QCheckBox *autoSave_ = nullptr;
     QComboBox *outMode_ = nullptr;      // 输出方式（下标 = outMode() 的三档）

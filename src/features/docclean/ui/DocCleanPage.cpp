@@ -87,7 +87,7 @@ QImage applyItemEdits(const QImage &src, int rotate, bool inverted, const QRectF
 //             规格化输出 → 「透明输出 or 格式选 PNG」为 png，否则 jpg。
 // 同样由单张保存与批量线程共用（以前是两份手抄，且判据一个写 ==0 一个写 !=1）。
 QString buildOutputPath(const QString &dir, const QString &srcPath, const algo::DocParams &p,
-                        bool pngFormat, const QString &prefix, const QString &suffix)
+                        bool pngFormat, const QString &suffix)
 {
     const QFileInfo info(srcPath);
     QString ext;
@@ -100,7 +100,7 @@ QString buildOutputPath(const QString &dir, const QString &srcPath, const algo::
     } else {
         ext = (p.transparentOn || pngFormat) ? QStringLiteral("png") : QStringLiteral("jpg");
     }
-    return dir + QLatin1Char('/') + prefix + info.completeBaseName() + suffix + QLatin1Char('.')
+    return dir + QLatin1Char('/') + info.completeBaseName() + suffix + QLatin1Char('.')
            + ext;
 }
 
@@ -205,7 +205,6 @@ DocCleanPage::DocCleanPage(QWidget *parent)
     binder_.bind("snapDpi", snapDpi_);
     binder_.bind("outFormat", outFormat_);
     binder_.bind("quality", quality_);
-    binder_.bind("prefix", prefix_);
     binder_.bind("suffix", suffix_);
     binder_.bind("autoSave", autoSave_);
     // 输出目录属于「用户选的路径」而不是参数 → 重置时保留
@@ -670,17 +669,8 @@ void DocCleanPage::buildFileCard()
         "· 原路径重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀（已带该后缀的会被跳过）；\n"
         "· 指定路径 —— 写到下面选的目录，未选时按「子目录」处理。"));
 
-    prefix_ = new QLineEdit;
-    prefix_->setPlaceholderText(DocCleanPage::tr("（空）"));
-    prefix_->setAccessibleName(DocCleanPage::tr("文件名前缀"));
     suffix_ = new QLineEdit(DocCleanPage::tr("_漂白"));
     suffix_->setAccessibleName(DocCleanPage::tr("文件名后缀"));
-    card->addPairRow(DocCleanPage::tr("前缀"), prefix_, DocCleanPage::tr("后缀"), suffix_);
-    // 命名只影响保存，不参与预览 → 走防抖，既刷新也落盘；说明行要立即跟着变
-    connect(prefix_, &QLineEdit::textChanged, this, [this] {
-        updateOutputHint();
-        onParamChanged();
-    });
     connect(suffix_, &QLineEdit::textChanged, this, [this] {
         updateOutputHint();
         onParamChanged();
@@ -696,7 +686,13 @@ void DocCleanPage::buildFileCard()
     autoSave_ = new QCheckBox(DocCleanPage::tr("处理后自动保存"));
     autoSave_->setToolTip(DocCleanPage::tr("勾选后点「开始处理」会顺手写入输出目录（等效于点「保存」）；\n"
                                            "不勾选则「开始处理」只刷新预览，要落盘得单独点「保存」"));
-    card->addInlineRow({autoSave_}, 0);
+    // 后缀（命名）与「处理后自动保存」（落盘时机）同类相邻：一行两列各占一半
+    {
+        const auto halves = card->addHalfRow(8);
+        halves.first->addWidget(new QLabel(DocCleanPage::tr("后缀")));
+        halves.first->addWidget(suffix_, 1);
+        halves.second->addWidget(autoSave_);
+    }
 
     outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
                                     DocCleanPage::tr("输出目录：漂白输出"));
@@ -1197,10 +1193,9 @@ QString DocCleanPage::outputDir() const
 
 QString DocCleanPage::outputPath(const Item &it) const
 {
-    const QString prefix = prefix_ ? prefix_->text() : QString();
     const QString suffix = suffix_ ? suffix_->text() : DocCleanPage::tr("_漂白");
     return buildOutputPath(outputDir(), it.path, params_,
-                           outFormat_ && outFormat_->currentIndex() == 0, prefix, suffix);
+                           outFormat_ && outFormat_->currentIndex() == 0, suffix);
 }
 
 void DocCleanPage::setStatus(const QString &path, int status)
@@ -1387,7 +1382,6 @@ void DocCleanPage::onBatchRun()
 
     const algo::DocParams p = params_;
     const QString outDir = outputDir();
-    const QString prefix = prefix_ ? prefix_->text() : QString();
     const QString suffix = suffix_ ? suffix_->text() : DocCleanPage::tr("_漂白");
     const bool normalize = p.paper != algo::PaperSize::Original;
     const bool pngFormat = outFormat_ && outFormat_->currentIndex() == 0;
@@ -1398,7 +1392,7 @@ void DocCleanPage::onBatchRun()
 
     QPointer<DocCleanPage> self(this);
     // 批量任务是「发出去就不管」的（进度靠原子量 + 定时器回读）→ QThreadPool::start
-    QThreadPool::globalInstance()->start([self, snaps, p, outDir, prefix, suffix, pngFormat, dpi, quality] {
+    QThreadPool::globalInstance()->start([self, snaps, p, outDir, suffix, pngFormat, dpi, quality] {
         int done = 0, failed = 0;
         for (int i = 0; i < snaps.size(); ++i) {
             if (!self || self->batchStop_.load())
@@ -1411,7 +1405,7 @@ void DocCleanPage::onBatchRun()
             bool ok = !img.isNull();
             if (ok) {
                 img = algo::runDocPipeline(img, p);
-                const QString outPath = buildOutputPath(outDir, s.path, p, pngFormat, prefix, suffix);
+                const QString outPath = buildOutputPath(outDir, s.path, p, pngFormat, suffix);
                 ok = algo::saveWithDpi(img, outPath, dpi, quality);
             }
             ++done;
