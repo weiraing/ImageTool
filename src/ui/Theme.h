@@ -31,6 +31,14 @@ constexpr const char *kTextMuted = "#9AA0A8";
 constexpr const char *kSuccess = "#12A150";
 constexpr const char *kWarning = "#D97706";
 
+// ---------- 画布自绘区域的颜色（QSS 管不到的地方）----------
+// ⚠️ 只收「界面观感」的颜色。算法输出里的颜色（马赛克镶元边框、证件照排版线、
+//    手写墨色）是产品数据，不归主题管，别往这里搬。
+inline const QColor kCheckerLight("#F2F2F2");        // 透明图棋盘格 · 亮格
+inline const QColor kCheckerDark("#D8D8D8");         // 透明图棋盘格 · 暗格
+inline const QColor kOverlayGrid(16, 18, 22, 165);   // 画布叠加格线（半透明深灰：压得住亮部又不糊暗部）
+inline const QColor kCropShade(20, 23, 28, 96);      // 裁剪框外压暗（主流裁剪的通用做法）
+
 // ---------- 初始化 ----------
 void apply(QApplication *app);
 

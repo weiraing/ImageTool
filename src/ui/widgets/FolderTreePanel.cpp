@@ -7,6 +7,7 @@
 #include "core/util/Format.h"
 
 #include <QApplication>
+#include <QStyle>
 #include <QClipboard>
 #include <QCollator>
 #include <QDesktopServices>
@@ -87,22 +88,29 @@ FolderTreePanel::FolderTreePanel(QWidget *parent)
     pathEdit_->setToolTip(FolderTreePanel::tr("当前目录；直接输入路径回车跳转"));
     pathEdit_->setAccessibleName(FolderTreePanel::tr("当前路径"));
     root->addWidget(pathEdit_);
-    connect(pathEdit_, &QLineEdit::returnPressed, this, [this] {
+    // 「路径不存在」的橙色警示边框：颜色与规则都在 Theme 的 QSS 里
+    // （TreePath[warn]），控件只切语义开关 —— 页面里不再出现任何色值。
+    const auto setPathWarn = [this](bool on) {
+        pathEdit_->setProperty("warn", on);
+        pathEdit_->style()->unpolish(pathEdit_);
+        pathEdit_->style()->polish(pathEdit_);
+        pathEdit_->update();
+    };
+    connect(pathEdit_, &QLineEdit::returnPressed, this, [this, setPathWarn] {
         const QString target = pathEdit_->text().trimmed();
         const QFileInfo info(target);
         if (target.isEmpty() || !info.exists()) {
-            pathEdit_->setStyleSheet(
-                QStringLiteral("QLineEdit#TreePath { border-color: #D97706; }"));
-            QTimer::singleShot(900, this, [this] { pathEdit_->setStyleSheet({}); });
+            setPathWarn(true);
+            QTimer::singleShot(900, this, [this, setPathWarn] { setPathWarn(false); });
             return;
         }
         navigateTo(target);
         pathEdit_->clearFocus();
     });
-    connect(pathEdit_, &QLineEdit::cursorPositionChanged, this, [this] {
-        // 用户一开始输入就清掉可能的错误红框
-        if (!pathEdit_->styleSheet().isEmpty())
-            pathEdit_->setStyleSheet({});
+    connect(pathEdit_, &QLineEdit::cursorPositionChanged, this, [this, setPathWarn] {
+        // 用户一开始输入就清掉警示边框
+        if (pathEdit_->property("warn").toBool())
+            setPathWarn(false);
     });
 
     // ---------- 树 ----------

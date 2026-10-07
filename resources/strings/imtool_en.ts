@@ -24,65 +24,65 @@
 <context>
     <name>FolderTreePanel</name>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="69"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="70"/>
         <source>目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="74"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="75"/>
         <source>向上一级 (Backspace)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="75"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="76"/>
         <source>刷新目录 (F2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="76"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="77"/>
         <source>回到此电脑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="85"/>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="205"/>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="252"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="86"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="213"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="260"/>
         <source>此电脑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="87"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="88"/>
         <source>当前目录；直接输入路径回车跳转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="88"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="89"/>
         <source>当前路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="219"/>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="494"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="227"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="502"/>
         <source>本地磁盘</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="284"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="292"/>
         <source>在资源管理器中显示</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="285"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="293"/>
         <source>在资源管理器中打开</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="286"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="294"/>
         <source>复制完整路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="308"/>
+        <location filename="../../src/ui/widgets/FolderTreePanel.cpp" line="316"/>
         <source>%1
 大小：%2</source>
         <translation type="unfinished"></translation>
@@ -251,7 +251,7 @@
 <context>
     <name>UiUtils</name>
     <message>
-        <location filename="../../src/ui/UiUtils.cpp" line="187"/>
+        <location filename="../../src/ui/UiUtils.cpp" line="189"/>
         <source>%1：%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2330,470 +2330,470 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="103"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="473"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="104"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="474"/>
         <source>证件照制作</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="104"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="105"/>
         <source>规格裁剪 · 一键换底 · 排版打印</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="111"/>
-        <source>&lt;span style='color:#9AA0A8'&gt;选择人像照片目录&lt;/span&gt;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="122"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="123"/>
         <source>原图 · 裁剪</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="123"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="124"/>
         <source>成品</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="145"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="146"/>
         <source> · 背景未抠净（调大容差或换纯色原图）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="179"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="180"/>
         <source>规格与抠图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="182"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="183"/>
         <source>规格模板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="183"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="184"/>
         <source>分类</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="191"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="193"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="192"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="194"/>
         <source>规格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="202"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="203"/>
         <source>智能裁剪</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="203"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="204"/>
         <source>按肤色+头发估计头部位置，自动摆放裁剪框</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="204"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="205"/>
         <source>显示裁剪框</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="209"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="210"/>
         <source>裁剪框按规格锁定比例：拖手柄或用方向键（Shift 大步）让头顶线、眼线对齐模板位置。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="213"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="214"/>
         <source>抠图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="214"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="215"/>
         <source>自动抠图（纯色背景）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="218"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="219"/>
         <source>容差</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="220"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="221"/>
         <source>边缘羽化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="222"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="223"/>
         <source>收缩</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="226"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="227"/>
         <source>边缘收缩：正数把人像边缘往里收，负数扩张</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="227"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="228"/>
         <source>容差越小抠得越保守；背景有阴影/渐变时适当加大。发丝边缘自动去色晕，换底后不带原背景的色边。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="231"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="232"/>
         <source>背景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="232"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="233"/>
         <source>类型</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="233"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="234"/>
         <source>纯色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="233"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="234"/>
         <source>渐变</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="233"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="234"/>
         <source>图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="244"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="245"/>
         <source>底色：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="245"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="246"/>
         <source>底色%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="254"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="255"/>
         <source>自定义…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="255"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="843"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="256"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="844"/>
         <source>背景颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="260"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="261"/>
         <source>浅蓝</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="261"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="853"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="262"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="854"/>
         <source>渐变颜色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="263"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="264"/>
         <source>横向</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="263"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="264"/>
         <source>渐变方向：勾选为横向，否则上下渐变</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="265"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="266"/>
         <source>渐变至</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="265"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="320"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="266"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="321"/>
         <source>方向</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="267"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="268"/>
         <source>选择…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="268"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="271"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="269"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="272"/>
         <source>背景图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="269"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="270"/>
         <source>选择背景图文件（自动等比铺满居中裁切）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="272"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="273"/>
         <source>「图片」背景自动铺满居中裁切，其余背景取「颜色」。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="278"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="279"/>
         <source>色彩与输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="281"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="282"/>
         <source>色彩优化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="282"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="283"/>
         <source>自动白平衡</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="285"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="286"/>
         <source>亮度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="287"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="288"/>
         <source>对比度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="291"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="292"/>
         <source>饱和度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="293"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="294"/>
         <source>色温</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="297"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="298"/>
         <source>磨皮</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="299"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="300"/>
         <source>锐化</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="303"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="304"/>
         <source>磨皮只作用于肤色区域，头发与衣服保持锐利；色彩调整不会染到换上去的纯色背景。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="307"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="308"/>
         <source>排版</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="311"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="312"/>
         <source>六寸相纸</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="317"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="318"/>
         <source>横放</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="317"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="318"/>
         <source>纸张方向：勾选为横放，否则竖放</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="320"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="321"/>
         <source>纸张</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="325"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="326"/>
         <source>列 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="330"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="331"/>
         <source>行 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="334"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="335"/>
         <source>自动排满</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="334"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="335"/>
         <source>按纸面能力铺到最多（忽略下面的行列数）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="340"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="341"/>
         <source>裁切线</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="340"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="341"/>
         <source>打印时在每张照片四周画裁切虚线</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="345"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="346"/>
         <source>间距</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="349"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="350"/>
         <source>证件号码（如 110101199001011234）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="352"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="353"/>
         <source>号码</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="355"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="356"/>
         <source>输出</source>
         <translation>Output</translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="356"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="357"/>
         <source>格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="359"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="360"/>
         <source>质量</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="361"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="362"/>
         <source>「保存成品」输出单张规格照（写入规格 dpi 元数据）；「排版打印」里可预览、打印并保存整版图。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="368"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="774"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="369"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="775"/>
         <source>一键完成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="369"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="370"/>
         <source>智能裁剪 + 自动白平衡 + 抠图换底，按规格一步到位</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="371"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="876"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="885"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="901"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="372"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="877"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="886"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="902"/>
         <source>保存成品</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="372"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="373"/>
         <source>把成品按输出设置保存为图片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="374"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="914"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="928"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="375"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="915"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="929"/>
         <source>排版打印</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="375"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="376"/>
         <source>排版预览、打印与保存整版图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="377"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="378"/>
         <source>全部参数恢复为软件初始值（背景图路径会保留）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="474"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="475"/>
         <source>规格 / 抠图与背景 / 色彩 / 排版输出里的全部参数</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="475"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="476"/>
         <source>背景图路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="504"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="505"/>
         <source>证件照</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="635"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="636"/>
         <source>%1 × %2 mm · %3 × %4 px @%5dpi&lt;br&gt;常用底色：%6</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="642"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="643"/>
         <source>成品 · %1  %2 × %3 px</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="775"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="877"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="915"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="776"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="878"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="916"/>
         <source>请先在左侧选择人像照片</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="864"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="865"/>
         <source>选择背景图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="865"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="902"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="866"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="903"/>
         <source>图片文件 (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="885"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="886"/>
         <source>成品生成失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="907"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="957"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="908"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="958"/>
         <source>保存失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="940"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="941"/>
         <source>打印</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="941"/>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="951"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="942"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="952"/>
         <source>保存排版图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="947"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="948"/>
         <source>打印排版</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="952"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="953"/>
         <source>证件照排版_%1.png</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="953"/>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="954"/>
         <source>PNG 图片 (*.png);;JPG 图片 (*.jpg)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../src/features/idphoto/ui/IdPhotoPage.cpp" line="112"/>
+        <source>&lt;span style='color:%1'&gt;选择人像照片目录&lt;/span&gt;</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3638,7 +3638,7 @@ A4、B5 规格化并居中。</source>
     <name>MosaicPage</name>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="132"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1854"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1856"/>
         <source>马赛克拼图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3664,10 +3664,10 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="234"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1293"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1325"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1444"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1453"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1295"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1327"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1446"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1455"/>
         <source>生成马赛克</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3678,8 +3678,8 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="237"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1474"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1483"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1476"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1485"/>
         <source>保存结果</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3706,7 +3706,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="263"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1406"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1408"/>
         <source>预览</source>
         <translation>Preview</translation>
     </message>
@@ -3803,7 +3803,7 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="570"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1263"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1265"/>
         <source>%1   ·   源图 %2 × %3 px   ·   尚未生成</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3851,7 +3851,8 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="984"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1059"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1060"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1061"/>
         <source>%1 块</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3876,78 +3877,73 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1058"/>
-        <source>&lt;span style='color:#D97706;'&gt;&lt;b&gt;%1 块&lt;/b&gt;&lt;/span&gt;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1065"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1067"/>
         <source>%1 · %2 块</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1070"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1072"/>
         <source>&lt;table cellspacing='0' cellpadding='0'&gt;&lt;tr&gt;&lt;td&gt;上限尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%1 × %2&lt;/td&gt;&lt;td width='26'&gt;&lt;/td&gt;&lt;td&gt;镶元尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%3 × %4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;原始图片&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;镶元样式&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;马赛克图&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%7 × %8&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;镶元合计&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%9 + %10½ + %11¼ = %12 块&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;文件尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;约 %13 MB&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;列表类型&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;列表：%14&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;边框尺寸&amp;nbsp;&amp;nbsp;&lt;/td&gt;&lt;td&gt;%15&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;分&amp;nbsp;&amp;nbsp;辨&amp;nbsp;&amp;nbsp;率&lt;/td&gt;&lt;td&gt;%16 %17&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1104"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1106"/>
         <source>选择素材照片目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1112"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1234"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1834"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1114"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1236"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1836"/>
         <source>素材</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1112"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1235"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1835"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1114"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1237"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1837"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="228"/>
         <source>选择素材目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1197"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1199"/>
         <source>正在载入素材库「%1」…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1230"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1232"/>
         <source>素材库</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1231"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1233"/>
         <source>「%1」里没有找到可用的图片。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1260"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1262"/>
         <source>素材库已载入（%1 张）· 在左侧选一张源图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1294"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1296"/>
         <source>成品位图约需 %1 MB，超过「性能与高级」里的内存上限 %2 MB。
 请降低分辨率或画布尺寸，或调高内存上限。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1316"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1318"/>
         <source>单块镶元 %1 已经不小于整张画布 %2 —— 「镶元尺寸」比画布还大。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1319"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1321"/>
         <source>单块镶元 %1，画布 %2 —— 只排得下 %3 列 × %4 行。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1326"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1328"/>
         <source>当前参数只会排出 %1 × %2 = %3 块镶元，成品和源图几乎一模一样（看起来像「没生成」）。
 
 %4
@@ -3958,247 +3954,247 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1393"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1395"/>
         <source>已停止生成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1403"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1405"/>
         <source>%1   ·   %2 %3 × %4 px   ·   %5 块   ·   用到素材 %6 / %7 张   ·   %8 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1406"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1408"/>
         <source>马赛克</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1414"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1416"/>
         <source>生成失败：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1445"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1447"/>
         <source>请先在左侧目录树里选一张源图。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1450"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1452"/>
         <source>正在载入素材库，完成后自动开始生成…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1454"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1456"/>
         <source>请先在「画布与镶元」里选择素材照片目录。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1475"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1477"/>
         <source>请先选好源图。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1480"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1482"/>
         <source>正在载入素材库，完成后自动全尺寸生成并保存…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1484"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1486"/>
         <source>请先选好源图与素材目录。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1510"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1512"/>
         <source>马赛克输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1531"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1533"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="695"/>
         <source>_马赛克</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1561"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1563"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="872"/>
         <source>排除目录…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1562"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1564"/>
         <source>排除目录（%1）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1564"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1566"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="874"/>
         <source>要跳过的子目录（可多选）。只有「目录模式 = 排除指定」时才生效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1572"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1830"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1574"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1832"/>
         <source>输出</source>
         <translation>Output</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1573"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1831"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1575"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1833"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="681"/>
         <source>输出目录：马赛克输出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1581"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1591"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1596"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1583"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1593"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1598"/>
         <source>保存失败</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1582"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1584"/>
         <source>本机没有能写出 %1 的图像插件。
 请把「文件格式」改成 JPEG / PNG / BMP。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1592"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1594"/>
         <source>无法创建输出目录：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1597"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1599"/>
         <source>无法写入：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1623"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1625"/>
         <source>已保存 %1（%2 × %3 px，%4）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1629"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1631"/>
         <source>   ·   另加 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1629"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1631"/>
         <source>、</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1636"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1638"/>
         <source>马赛克完成</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1637"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1639"/>
         <source>完成！要打开目标文件夹吗？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1690"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1694"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1692"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1696"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="761"/>
         <source>分割马赛克图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1691"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1693"/>
         <source>切成几列？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1695"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1697"/>
         <source>切成几行？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1721"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1723"/>
         <source>分割 %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1742"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1744"/>
         <source>独立镶元 %1 张</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1753"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1755"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="187"/>
         <source>蒙板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1766"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1768"/>
         <source># 镶元列表 —— 每行一张素材的完整路径
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1855"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1857"/>
         <source>尺寸 / 镶元 / 变形 / 匹配 / 颜色 / 输出 / 性能等</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1856"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1858"/>
         <source>素材目录、输出目录与蒙板图路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1920"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1922"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="902"/>
         <source>（选择预设）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1962"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1973"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1964"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1975"/>
         <source>保存参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1963"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1965"/>
         <source>预设名称</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1974"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1976"/>
         <source>预设名称不能只由非法字符组成。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2005"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2010"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2007"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2012"/>
         <source>载入参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2006"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2055"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2008"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2057"/>
         <source>请先在下拉框里选一个预设。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2011"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2013"/>
         <source>预设「%1」已不存在。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2054"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2061"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2067"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2056"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2063"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2069"/>
         <source>删除参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2062"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2064"/>
         <source>「%1」是复刻参考软件的出厂预设，不能删除。
 可以用「另存为…」把它存成自己的副本再改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2068"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2070"/>
         <source>确定删除预设「%1」？</source>
         <translation type="unfinished"></translation>
     </message>

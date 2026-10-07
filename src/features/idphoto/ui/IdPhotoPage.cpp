@@ -90,7 +90,8 @@ QString bgHintChips(const char *hint)
     for (const QString &part : parts) {
         const QString raw = part.trimmed();
         const QRgb rgb = bgPresetByName(raw);
-        const QString color = rgb != 0 ? QColor(rgb).name() : QStringLiteral("#9AA0A8");
+        const QString color = rgb != 0 ? QColor(rgb).name()
+                                       : QColor(Theme::kTextMuted).name();
         chips << QStringLiteral("<span style='color:%1'>■</span>%2")
                      .arg(color, IdPhotoPage::tr(raw.toUtf8().constData()));
     }
@@ -108,8 +109,8 @@ IdPhotoPage::IdPhotoPage(QWidget *parent)
     // ---------- 左：目录树 ----------
     files_ = new FolderTreePanel;
     setFilePanel(files_);
-    files_->setLegend(IdPhotoPage::tr(
-        "<span style='color:#9AA0A8'>选择人像照片目录</span>"));
+    files_->setLegend(IdPhotoPage::tr("<span style='color:%1'>选择人像照片目录</span>")
+                          .arg(QColor(Theme::kTextMuted).name()));
 
     // ---------- 中：画布 ----------
     // 原图不挂标尺：源图分辨率任意，毫米刻度没有物理意义只会密成一团；

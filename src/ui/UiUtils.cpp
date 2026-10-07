@@ -2,6 +2,7 @@
 
 #include "core/config/AppConfig.h"
 #include "core/io/ImageIO.h"
+#include "ui/Theme.h"
 
 #include <QAbstractSpinBox>
 #include <QComboBox>
@@ -135,8 +136,9 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
     //    （`#UnitSuffix` / `QLabel#UnitSuffix` 都不生效），于是颜色被
     //    `QGroupBox QLabel{color:{{text}}}` 按默认深色画出来了（实测像素 #1B1B1B）。
     //    控件级样式表优先级最高，且不受这条规则影响，最稳。
-    label->setStyleSheet(QStringLiteral("color: #9AA0A8; background: transparent;"
-                                        " font-size: 8pt; padding: 0px;"));
+    label->setStyleSheet(QStringLiteral("color: %1; background: transparent;"
+                                        " font-size: 8pt; padding: 0px;")
+                             .arg(QLatin1String(Theme::kTextMuted)));
 
     // 给宿主右侧腾出单位的位置：单位不进控件自己的文字，定宽时自然没把它算进去。
     // hugEditableCombo() / hugSpin() 都用 setFixedWidth 定宽 → 这里读 maximumWidth() 拿基准再加。

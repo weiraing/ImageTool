@@ -258,10 +258,10 @@ void ImageCanvas::paintEvent(QPaintEvent *)
     if (image_.hasAlphaChannel()) {
         static const QPixmap checkerTile = [] {
             QPixmap pm(20, 20);
-            pm.fill(QColor("#F2F2F2"));
+            pm.fill(QColor(Theme::kCheckerLight));
             QPainter t(&pm);
-            t.fillRect(0, 0, 10, 10, QColor("#D8D8D8"));
-            t.fillRect(10, 10, 10, 10, QColor("#D8D8D8"));
+            t.fillRect(0, 0, 10, 10, QColor(Theme::kCheckerDark));
+            t.fillRect(10, 10, 10, 10, QColor(Theme::kCheckerDark));
             t.end();
             return pm;
         }();
@@ -287,7 +287,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
         for (const QLineF &l : overlay_)
             pts << imageToView(l.p1()) << imageToView(l.p2());
         // 半透明深灰：压得住亮部，又不会把暗部糊死
-        p.setPen(QPen(QColor(16, 18, 22, 165), 1.0));
+        p.setPen(QPen(Theme::kOverlayGrid, 1.0));
         p.setBrush(Qt::NoBrush);
         p.drawLines(pts);
         p.restore();
@@ -369,7 +369,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
         // 之前是框内铺浅蓝 tint，对比度弱得多。
         p.setRenderHint(QPainter::Antialiasing, false);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(20, 23, 28, 96));
+        p.setBrush(Theme::kCropShade);
         const double topH = qMax(0.0, cr.top() - ir.top());
         const double leftW = qMax(0.0, cr.left() - ir.left());
         const double rightW = qMax(0.0, ir.right() - cr.right());

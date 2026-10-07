@@ -1055,7 +1055,9 @@ void MosaicPage::updateInfo()
     // 看起来就像「没生成」。这里把它标成警告色，用户不用点「生成马赛克」就能发现。
     const bool tooFewCells = (info.cols <= 1 || info.rows <= 1);
     const QString baseCountHtml = tooFewCells
-        ? MosaicPage::tr("<span style='color:#D97706;'><b>%1 块</b></span>").arg(info.cols * info.rows)
+        ? QStringLiteral("<span style='color:%1;'><b>%2</b></span>")
+              .arg(QColor(Theme::kWarning).name())
+              .arg(MosaicPage::tr("%1 块").arg(info.cols * info.rows))
         : MosaicPage::tr("%1 块").arg(info.cols * info.rows);
 
     // 花式（N横 M竖）：竖版排成竖直条带，块数不是 cols × rows（右边/下边还有收边块），

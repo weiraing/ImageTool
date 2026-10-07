@@ -600,6 +600,10 @@ QLineEdit#TreePath:focus {
     border-color: {{accent}};
     color: {{text}};
 }
+/* 「输入的路径不存在」的警示边框：控件只切 [warn] 属性，颜色集中在主题里 */
+QLineEdit#TreePath[warn="true"] {
+    border-color: {{warning}};
+}
 )CSS";
 
 QString buildStyleSheet()
@@ -619,6 +623,8 @@ QString buildStyleSheet()
         {"{{text}}", Theme::kText},
         {"{{secondary}}", Theme::kTextSecondary},
         {"{{muted}}", Theme::kTextMuted},
+        {"{{warning}}", Theme::kWarning},
+        {"{{success}}", Theme::kSuccess},
     };
     for (const auto &t : tokens)
         s.replace(QLatin1String(t.first), QLatin1String(t.second));
