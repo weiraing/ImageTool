@@ -737,6 +737,15 @@ ParamCard *MosaicPage::buildOutputCard()
     //    「Photoshop (.PSD)」本身就超过半栏 138，并排必被裁字。
     card->addRow(MosaicPage::tr("格式"), fileFormat_);
 
+    // 实时示例说明行（口径同批量压缩页的 outputHint_）：结果写到哪里，用具体文件名写出来
+    outputHint_ = new QLabel;
+    outputHint_->setObjectName(QStringLiteral("Hint"));
+    outputHint_->setWordWrap(true);
+    card->addWidget(outputHint_);
+    connect(subdir_, &QComboBox::currentIndexChanged, this, [this] { updateOutputHint(); });
+    connect(fileNameMode_, &QComboBox::currentIndexChanged, this, [this] { updateOutputHint(); });
+    connect(suffix_, &QLineEdit::textChanged, this, [this] { updateOutputHint(); });
+
     // 提示压成一条两行以内：原来两条 hint 各占 1~2 行，会把这张卡顶得比同排的另两张高一截
     card->addHint(MosaicPage::tr("「生成马赛克」只显示在预览区，「保存结果」才落盘；"
                                  "大批量建议用 JPEG。"));

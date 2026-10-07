@@ -244,43 +244,7 @@ void SuperResPage::buildParamPages()
         colorRow_ = makeParamRow(card, SuperResPage::tr("上色模型"), colorModel_);
     }
 
-    // ==== 卡片 2：输出 ====
-    {
-        auto *card = params()->addCard(SuperResPage::tr("输出"));
-
-        // 「输出方式」三件套（方式下拉 / 目录按钮跟随 / 实时示例说明）照批量压缩页的模板。
-        outMode_ = card->addComboRow(SuperResPage::tr("输出方式"),
-                                     {SuperResPage::tr("源目录重命名"),
-                                      SuperResPage::tr("指定路径")});
-        // 出厂默认「源目录重命名」= 历史行为：结果落在源图旁边，不要求先选目录。
-        outMode_->setToolTip(SuperResPage::tr(
-            "结果写到哪里：\n"
-            "· 源目录重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀（已带该后缀的会被跳过）；\n"
-            "· 指定路径 —— 写到下面选的目录，未选时写到源图旁。"));
-
-        suffix_ = new QLineEdit(defaultSuffix(Mode::Upscale));
-        suffix_->setAccessibleName(SuperResPage::tr("文件名后缀"));
-        suffix_->setToolTip(SuperResPage::tr("追加在输出文件名后：a.png → a_x4.png；输出一律 PNG"));
-        card->addRow(SuperResPage::tr("后缀"), suffix_);
-
-        outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
-                                        SuperResPage::tr("源目录"));
-        outDirBtn_->setAccessibleName(SuperResPage::tr("输出目录"));
-        outDirBtn_->setToolTip(SuperResPage::tr("仅「指定路径」可用；未指定时输出到源目录"));
-        card->addRow(SuperResPage::tr("输出目录"), outDirBtn_);
-
-        skipExisting_ = new QCheckBox(SuperResPage::tr("跳过已存在的产物"));
-        skipExisting_->setToolTip(SuperResPage::tr("中断续跑：产物已存在的图片直接跳过"));
-        card->addRow(QString(), skipExisting_);
-
-        // 实时说明行：两种方式各写一句、用具体文件名（口径同批量压缩页）
-        outputHint_ = new QLabel;
-        outputHint_->setObjectName(QStringLiteral("Hint"));
-        outputHint_->setWordWrap(true);
-        card->addWidget(outputHint_);
-    }
-
-    // ==== 卡片 3：引擎与性能 ====
+    // ==== 卡片 2：引擎与性能 ====
     {
         auto *card = params()->addCard(SuperResPage::tr("引擎与性能"));
 
@@ -337,6 +301,42 @@ void SuperResPage::buildParamPages()
         // 显隐跟随超分模式：两半各自隐藏，整行随之塌掉（updateModeUi）
         tileRow_ = halves.first->parentWidget();
         paddingRow_ = halves.second->parentWidget();
+    }
+
+    // ==== 卡片 3：输出（放最后：参数区的口径是「先决定做什么,再决定写到哪」） ====
+    {
+        auto *card = params()->addCard(SuperResPage::tr("输出"));
+
+        // 「输出方式」三件套（方式下拉 / 目录按钮跟随 / 实时示例说明）照批量压缩页的模板。
+        outMode_ = card->addComboRow(SuperResPage::tr("输出方式"),
+                                     {SuperResPage::tr("源目录重命名"),
+                                      SuperResPage::tr("指定路径")});
+        // 出厂默认「源目录重命名」= 历史行为：结果落在源图旁边，不要求先选目录。
+        outMode_->setToolTip(SuperResPage::tr(
+            "结果写到哪里：\n"
+            "· 源目录重命名 —— 写在源图所在目录，文件名 = 原名 + 后缀（已带该后缀的会被跳过）；\n"
+            "· 指定路径 —— 写到下面选的目录，未选时写到源图旁。"));
+
+        suffix_ = new QLineEdit(defaultSuffix(Mode::Upscale));
+        suffix_->setAccessibleName(SuperResPage::tr("文件名后缀"));
+        suffix_->setToolTip(SuperResPage::tr("追加在输出文件名后：a.png → a_x4.png；输出一律 PNG"));
+        card->addRow(SuperResPage::tr("后缀"), suffix_);
+
+        outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
+                                        SuperResPage::tr("源目录"));
+        outDirBtn_->setAccessibleName(SuperResPage::tr("输出目录"));
+        outDirBtn_->setToolTip(SuperResPage::tr("仅「指定路径」可用；未指定时输出到源目录"));
+        card->addRow(SuperResPage::tr("输出目录"), outDirBtn_);
+
+        skipExisting_ = new QCheckBox(SuperResPage::tr("跳过已存在的产物"));
+        skipExisting_->setToolTip(SuperResPage::tr("中断续跑：产物已存在的图片直接跳过"));
+        card->addRow(QString(), skipExisting_);
+
+        // 实时说明行：两种方式各写一句、用具体文件名（口径同批量压缩页）
+        outputHint_ = new QLabel;
+        outputHint_->setObjectName(QStringLiteral("Hint"));
+        outputHint_->setWordWrap(true);
+        card->addWidget(outputHint_);
     }
 }
 

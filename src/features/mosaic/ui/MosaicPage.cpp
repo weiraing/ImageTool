@@ -1572,6 +1572,7 @@ void MosaicPage::setOutDir(const QString &dir)
     outDir_ = dir;
     ui::syncDirButton(outDirBtn_, dir, MosaicPage::tr("输出"),
                       MosaicPage::tr("输出目录：马赛克输出"));
+    updateOutputHint();
     saveSettings();
 }
 
@@ -1811,6 +1812,34 @@ void MosaicPage::syncLiveToggle()
     liveToggle_->setChecked(livePreview_);
 }
 
+// 「输出位置与格式」卡底部的实时示例：结果写到哪里，用**具体文件名**写出来
+// （口径同批量压缩页的 outputHint_）。直接读控件当前值而不是 params_ ——
+// 控件信号触发时 applyParamsFromUi 可能还没把 params_ 刷新过来。
+void MosaicPage::updateOutputHint()
+{
+    if (!outputHint_)
+        return;
+    const QString sfx = suffix_->text().isEmpty() ? MosaicPage::tr("_马赛克") : suffix_->text();
+    const bool picked = !outDir_.isEmpty();
+    QString text;
+    switch (algo::SubdirMode(subdir_->currentIndex())) {
+    case algo::SubdirMode::Create:
+        text = picked ? MosaicPage::tr("写入所选目录的子目录：a.jpg → a/a%1.jpg").arg(sfx)
+                      : MosaicPage::tr("写入源图同名子目录：a.jpg → a/a%1.jpg").arg(sfx);
+        break;
+    case algo::SubdirMode::New:
+        text = MosaicPage::tr("每次新建子目录：a.jpg → a_2/a%1.jpg（同名目录自动加序号）").arg(sfx);
+        break;
+    default:
+        text = picked ? MosaicPage::tr("写入所选目录：a.jpg → a%1.jpg").arg(sfx)
+                      : MosaicPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx);
+        break;
+    }
+    if (fileNameMode_->currentIndex() == int(algo::FileNameMode::New))
+        text += MosaicPage::tr("；同名文件自动加 _2、_3");
+    outputHint_->setText(text);
+}
+
 void MosaicPage::loadSettings()
 {
     // 先读 ini（缺键回退到出厂默认值），顺带刷新 ParamBinder 内部的路径表
@@ -1838,6 +1867,7 @@ void MosaicPage::loadSettings()
         loadMask();
 
     refreshPresets();
+    updateOutputHint();
 }
 
 void MosaicPage::saveSettings()

@@ -282,6 +282,9 @@ private:
     QVector<algo::MosaicPlacement> placements_;
     // 最近一次落盘路径 —— saveXxx(dir) 的签名里只有目录，附加产物要靠它拼文件名
     QString lastSavedPath_;
+    // 「输出位置与格式」卡底部的实时示例说明（子目录 / 文件名模式 / 后缀变了都跟着变）
+    QLabel *outputHint_ = nullptr;
+    void updateOutputHint();
 
     QSize libTileSize_;            // 素材库当前按哪个镶元尺寸载入的
 

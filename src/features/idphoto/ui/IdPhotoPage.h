@@ -88,7 +88,9 @@ private:
     void bindParams();
 
     void applyCurrentToCanvas();
-    void updateSpecUi();          // 规格信息、裁剪比例、辅助线、纸张行列上限
+    void updateSpecUi();
+    // 「输出」卡底部的实时示例：「保存成品」对话框会预填的文件名，提前写在卡片上
+    void updateOutputHint();          // 规格信息、裁剪比例、辅助线、纸张行列上限
     void updateGuides();          // 头顶线/眼线叠加（跟随裁剪框）
     void ensureDefaultCrop();     // 没有裁剪框时给一个居中默认框
     void syncRowColLimits();
@@ -153,6 +155,7 @@ private:
     QCheckBox *cutLines_ = nullptr;
     QLineEdit *caption_ = nullptr;
     QComboBox *outFormat_ = nullptr;
+    QLabel *outputHint_ = nullptr;   // 实时示例说明（随规格 / 格式变）
     QSlider *quality_ = nullptr;
 
     // 裁剪框显示开关在规格模板卡里（原为操作区的「裁剪」按钮）

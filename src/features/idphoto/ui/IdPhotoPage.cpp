@@ -355,9 +355,19 @@ void IdPhotoPage::buildColorOutputPage()
     auto *cardOut = params()->addCard(IdPhotoPage::tr("输出"), 300);
     outFormat_ = cardOut->addComboRow(IdPhotoPage::tr("格式"),
                                       {QStringLiteral("JPG"), QStringLiteral("PNG")});
-    connect(outFormat_, &QComboBox::currentIndexChanged, this, &IdPhotoPage::onParamChanged);
+    connect(outFormat_, &QComboBox::currentIndexChanged, this, [this] {
+        updateOutputHint();
+        onParamChanged();
+    });
     quality_ = cardOut->addSlider(IdPhotoPage::tr("质量"), 60, 100, 92,
                                   [this](int) { onParamChanged(); }).slider;
+
+    // 实时示例说明行（口径同批量压缩页）：「保存成品」对话框预填的建议名，提前写在卡片上
+    outputHint_ = new QLabel;
+    outputHint_->setObjectName(QStringLiteral("Hint"));
+    outputHint_->setWordWrap(true);
+    cardOut->addWidget(outputHint_);
+
     cardOut->addHint(IdPhotoPage::tr("「保存成品」输出单张规格照（写入规格 dpi 元数据）；"
                                     "「排版打印」里可预览、打印并保存整版图。"));
 }
@@ -461,6 +471,7 @@ void IdPhotoPage::loadSettings()
     cols_->setEnabled(!autoFill_->isChecked());
     rows_->setEnabled(!autoFill_->isChecked());
     syncBgButtons();
+    updateOutputHint();
 }
 
 void IdPhotoPage::saveSettings()
@@ -649,6 +660,7 @@ void IdPhotoPage::updateSpecUi()
         srcCanvas_->setCropAspect(double(px.width()) / px.height());
     resCanvas_->setDpi(spec.dpi);
     syncRowColLimits();
+    updateOutputHint();   // 建议文件名里带着规格名，换规格要跟着变
 }
 
 void IdPhotoPage::onCategoryChanged()
@@ -788,6 +800,17 @@ void IdPhotoPage::onOneClick()
 }
 
 // ---------------------------------------------------------------- 参数变化与预览
+
+// 「输出」卡底部的实时示例：把「保存成品」对话框会预填的建议名提前写在卡片上
+// （口径同批量压缩页的 outputHint_）。规格名与格式一变就要重算。
+void IdPhotoPage::updateOutputHint()
+{
+    if (!outputHint_)
+        return;
+    const QString ext = outFormat_ ? outFormat_->currentText().toLower() : QStringLiteral("jpg");
+    outputHint_->setText(IdPhotoPage::tr("「保存成品」建议名：a.jpg → 证件照/a_%1.%2")
+                             .arg(QString::fromUtf8(currentSpec(specId_).name), ext));
+}
 
 void IdPhotoPage::onParamChanged()
 {
