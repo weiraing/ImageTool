@@ -1,0 +1,28 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{c,cc,cpp,h,hpp}]
+max_line_length = 100
+
+# 界面脚本按 Windows PowerShell 的习惯走：CRLF + 带 BOM 的 UTF-8，
+# 否则中文提示词在 5.1 里会读成乱码。
+[*.{ps1,psm1}]
+end_of_line = crlf
+charset = utf-8-bom
+
+[*.ini]
+charset = utf-8
+trim_trailing_whitespace = false
+
+[*.{json,yml,yaml,toml}]
+indent_size = 2
+
+[Makefile]
+indent_style = tab

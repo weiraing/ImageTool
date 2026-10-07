@@ -1,0 +1,111 @@
+"""模型体积优化（FP16 半精度，质量影响在数值误差级别）。
+
+三个能力:
+1. fp16-onnx: 把现有 .onnx 转成纯 FP16 图（I/O 也是 fp16；DirectML 对
+   keep_io_types 混合精度图有边界 bug，纯 fp16 图 GPU 执行正常）。
+   si_core 的 TileUpscaler / Colorizer 会按模型声明自动适配 fp16 I/O。
+2. ddcolor-onnx: 把 DDColor 权重导出为 ONNX 并转 FP16（同时摆脱推理时对
+   torch 的依赖）。预处理/后处理（Lab 管线）由 si_core.colorization 复现。
+3. fp16-pth: 把 .pth 权重存成 FP16（torch.load + load_state_dict 会自动
+   转回 fp32，face_enhance 无需改动）。
+
+用法:
+  python tools/superres/optimize_models.py fp16-onnx   in.onnx out.onnx
+  python tools/optimize_models.py ddcolor-onnx models/ddcolor/ddcolor_modelscope.bin models/ddcolor/ddcolor_modelscope.onnx
+  python tools/optimize_models.py fp16-pth    in.pth out.pth
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]          # 仓库根
+sys.path.insert(0, str(ROOT / "superres" / "engine" / "src"))
+
+
+def convert_fp16_onnx(input_path: str, output_path: str) -> None:
+    import onnx
+    from onnxconverter_common import float16
+
+    model = onnx.load(input_path)
+    model = float16.convert_float_to_float16(model, keep_io_types=False)
+    onnx.save(model, output_path)
+    print(f"saved: {output_path} ({Path(input_path).stat().st_size/1e6:.0f}MB -> "
+          f"{Path(output_path).stat().st_size/1e6:.0f}MB)")
+
+
+def export_ddcolor_onnx(input_path: str, output_path: str, input_size: int = 512) -> None:
+    import numpy as np
+    import torch
+
+    from si_core._vendor import ensure_ddcolor
+    ensure_ddcolor()
+    from ddcolor import DDColor, build_ddcolor_model
+
+    model = build_ddcolor_model(
+        DDColor, model_path=input_path, input_size=input_size,
+        model_size="large" if "tiny" not in Path(input_path).name else "tiny",
+        device=torch.device("cpu"))
+    dummy = torch.rand(1, 3, input_size, input_size)
+    tmp = output_path + ".fp32.onnx"
+    with torch.no_grad():
+        torch.onnx.export(
+            model, dummy, tmp, opset_version=17, dynamo=False,
+            input_names=["input"], output_names=["output"])
+    print(f"exported fp32: {tmp}")
+
+    # 数值对齐校验后再做 fp16（fp16 输入）
+    import onnxruntime as ort
+    sess = ort.InferenceSession(tmp, providers=["CPUExecutionProvider"])
+    x = np.random.rand(1, 3, input_size, input_size).astype(np.float32)
+    with torch.no_grad():
+        ref = model(torch.from_numpy(x)).numpy()
+    got = sess.run(None, {"input": x})[0]
+    err = float(np.abs(ref - got).max())
+    rel = err / max(1.0, float(np.abs(ref).max()))
+    print(f"  io shape: {x.shape} -> {got.shape}, max abs diff: {err:.2e}, relative: {rel:.2e}")
+    if rel > 1e-4:
+        raise SystemExit("ONNX output does not match PyTorch reference")
+    convert_fp16_onnx(tmp, output_path)
+    Path(tmp).unlink()
+
+
+def convert_fp16_pth(input_path: str, output_path: str) -> None:
+    import torch
+
+    state = torch.load(input_path, map_location="cpu", weights_only=True)
+    if isinstance(state, dict) and "params_ema" in state:
+        state["params_ema"] = {k: v.half() if v.is_floating_point() else v for k, v in state["params_ema"].items()}
+    elif isinstance(state, dict) and "params" in state:
+        state["params"] = {k: v.half() if v.is_floating_point() else v for k, v in state["params"].items()}
+    else:
+        state = {k: v.half() if v.is_floating_point() else v for k, v in state.items()}
+    torch.save(state, output_path)
+    print(f"saved: {output_path} ({Path(input_path).stat().st_size/1e6:.0f}MB -> "
+          f"{Path(output_path).stat().st_size/1e6:.0f}MB)")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p1 = sub.add_parser("fp16-onnx", help="ONNX 权重转 FP16（IO 保持 fp32）")
+    p1.add_argument("input"); p1.add_argument("output")
+    p2 = sub.add_parser("ddcolor-onnx", help="DDColor 权重 -> ONNX FP16")
+    p2.add_argument("input"); p2.add_argument("output")
+    p2.add_argument("--input-size", type=int, default=512)
+    p3 = sub.add_parser("fp16-pth", help="PTH 权重转 FP16 存储")
+    p3.add_argument("input"); p3.add_argument("output")
+    args = ap.parse_args()
+    if args.cmd == "fp16-onnx":
+        convert_fp16_onnx(args.input, args.output)
+    elif args.cmd == "ddcolor-onnx":
+        export_ddcolor_onnx(args.input, args.output, args.input_size)
+    else:
+        convert_fp16_pth(args.input, args.output)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

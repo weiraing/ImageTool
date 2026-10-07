@@ -1,0 +1,20 @@
+# ===== 构建产物 =====
+/build/
+cmake-build-*/
+
+# ===== 运行时目录(config/data/cache/i18n 都生成在 exe 目录旁,bin/ 是模型导出草稿区)=====
+/bin/
+
+# ===== 大体积依赖,均可重建 =====
+# 模型(FP16 ~0.8GB):tools/superres/download_models.sh 按 checksums 重建
+/superres/models/
+# ONNX Runtime SDK(DirectML):解压 ort.zip 即得,见 docs/superres/
+/third_party/
+
+# ===== 测试 / 验收输出(coretest、uishot.ps1 随时重建)=====
+/docs/algotest/
+/docs/_*.png
+/docs/_*.txt
+
+# ===== IDE =====
+.idea/
