@@ -3687,7 +3687,7 @@ A4、B5 规格化并居中。</source>
     <name>MosaicPage</name>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="132"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1885"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1883"/>
         <source>马赛克拼图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3938,14 +3938,14 @@ A4、B5 规格化并居中。</source>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1113"/>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1235"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1864"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1862"/>
         <source>素材</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1113"/>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1236"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1865"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1863"/>
         <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="228"/>
         <source>选择素材目录</source>
         <translation type="unfinished"></translation>
@@ -4055,13 +4055,13 @@ A4、B5 规格化并居中。</source>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1532"/>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1822"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="695"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="691"/>
         <source>_马赛克</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1562"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="881"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="887"/>
         <source>排除目录…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4072,20 +4072,20 @@ A4、B5 规格化并居中。</source>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1565"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="883"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="889"/>
         <source>要跳过的子目录（可多选）。只有「目录模式 = 排除指定」时才生效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1573"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1860"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1858"/>
         <source>输出</source>
         <translation>Output</translation>
     </message>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1574"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1861"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="681"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1859"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="745"/>
         <source>输出目录：马赛克输出</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4140,7 +4140,7 @@ A4、B5 规格化并居中。</source>
     <message>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1692"/>
         <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1696"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="770"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="776"/>
         <source>分割马赛克图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4177,69 +4177,69 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1886"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1884"/>
         <source>尺寸 / 镶元 / 变形 / 匹配 / 颜色 / 输出 / 性能等</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1887"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1885"/>
         <source>素材目录、输出目录与蒙板图路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1951"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="911"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1949"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="917"/>
         <source>（选择预设）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1993"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2004"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1991"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2002"/>
         <source>保存参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1994"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1992"/>
         <source>预设名称</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2005"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2003"/>
         <source>预设名称不能只由非法字符组成。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2036"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2041"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2034"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2039"/>
         <source>载入参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2037"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2086"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2035"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2084"/>
         <source>请先在下拉框里选一个预设。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2042"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2040"/>
         <source>预设「%1」已不存在。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2085"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2092"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2098"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2083"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2090"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2096"/>
         <source>删除参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2093"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2091"/>
         <source>「%1」是复刻参考软件的出厂预设，不能删除。
 可以用「另存为…」把它存成自己的副本再改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2099"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="2097"/>
         <source>确定删除预设「%1」？</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4866,320 +4866,315 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="682"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="746"/>
         <source>输出目录</source>
         <translation>Output folder</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="683"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="747"/>
         <source>成品与附加文件的存放目录（默认在源图同级的「马赛克输出」）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="687"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="732"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="683"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="728"/>
         <source>子目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="688"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="684"/>
         <source>不建 = 直接写进输出目录；按源图 = 每张源图一个同名子目录；
 每次新建 = 每次生成新建一层，不覆盖上次的成品</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="692"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="688"/>
         <source>文件名模式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="693"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="689"/>
         <source>新建文件 = 同名时自动加序号，不覆盖旧成品；覆盖已有 = 始终用同一个文件名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="696"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="692"/>
         <source>文件名后缀</source>
         <translation>Filename suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="697"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="693"/>
         <source>追加在输出文件名后：a.jpg → a_马赛克.jpg</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="717"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="713"/>
         <source>文件格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="724"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="735"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="720"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="731"/>
         <source>结束动作</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="725"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="721"/>
         <source>成品保存完之后做什么：什么都不做、给出提示，或打开输出目录。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="733"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="729"/>
         <source>文件名</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="734"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="730"/>
         <source>后缀</source>
         <translation>Suffix</translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="738"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="734"/>
         <source>格式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="750"/>
-        <source>「生成马赛克」只显示在预览区，「保存结果」才落盘；大批量建议用 JPEG。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="764"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="770"/>
         <source>附加产物</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="767"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="773"/>
         <source>保存独立镶元</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="768"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="774"/>
         <source>把本次用到的每张素材单独复制一份到「镶元」子目录，方便打印后手工拼贴</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="770"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="776"/>
         <source>保存时把成品切成多张小图，文件名形如 名称_01x01.jpg</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="771"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="777"/>
         <source>生成蒙板</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="771"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="777"/>
         <source>额外生成一张灰度蒙板图，可用图像软件修饰后当模板用</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="776"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="804"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="782"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="810"/>
         <source>分割单位</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="777"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="783"/>
         <source>像素 = 每片指定像素尺寸；镶元数 = 每片含多少块镶元；
 行列数 = 总共切几列几行（各片等大）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="784"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="829"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="790"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="835"/>
         <source>自动</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="790"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="805"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="796"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="811"/>
         <source>分割宽</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="791"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="797"/>
         <source>原版 Split Mosaic 的宽；0 = 按高自动推算</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="792"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="806"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="798"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="812"/>
         <source>分割高</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="793"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="799"/>
         <source>原版 Split Mosaic 的高；0 = 按宽自动推算</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="809"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="815"/>
         <source>以上都只在「保存结果」时生效。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="824"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="830"/>
         <source>性能</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="831"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="855"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="837"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="861"/>
         <source>进程数</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="832"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="838"/>
         <source>载入素材时并行解码的线程数，0 = 按 CPU 核心数。
 改动后下次重新载入素材才生效。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="842"/>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="854"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="848"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="860"/>
         <source>内存上限</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="843"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="849"/>
         <source>成品位图允许占用的内存上限。超过时全尺寸生成会被拦下，
 请降低分辨率或纸张尺寸。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="847"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="853"/>
         <source>进程优先级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="848"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="854"/>
         <source>生成过程的 CPU 优先级；想让它在后台跑就选「最低」。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="856"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="862"/>
         <source>优先级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="858"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="864"/>
         <source>「进程数」只影响载入素材的速度，不影响成品。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="872"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="878"/>
         <source>素材与预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="878"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="884"/>
         <source>素材目录模式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="879"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="885"/>
         <source>含子目录 = 素材目录及其全部子目录；仅本目录 = 不进子目录；
 排除指定 = 含子目录，但跳过「排除目录」里的路径</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="882"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="888"/>
         <source>排除目录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="887"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="893"/>
         <source>目录模式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="890"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="896"/>
         <source>载入镶元列表</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="891"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="897"/>
         <source>只用素材目录下「镶元列表.txt」里记过的素材（没有这个文件时此项无效）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="893"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="899"/>
         <source>保存镶元列表</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="894"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="900"/>
         <source>全尺寸生成后，把本次用到的素材清单写成素材目录下的「镶元列表.txt」</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="901"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="907"/>
         <source>参数预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="913"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="919"/>
         <source>记住上次设置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="915"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="921"/>
         <source>关掉后每次启动都回到出厂默认值（预设不受影响，仍可随时载入）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="918"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="924"/>
         <source>预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="920"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="926"/>
         <source>另存为…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="921"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="927"/>
         <source>保存预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="922"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="928"/>
         <source>把当前全部参数（含素材目录、蒙板图）存成一个命名预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="923"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="929"/>
         <source>载入</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="924"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="930"/>
         <source>载入预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="925"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="931"/>
         <source>把下拉里选中的预设套用到界面上</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="926"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="932"/>
         <source>删除</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="927"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="933"/>
         <source>删除预设</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="928"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="934"/>
         <source>删掉下拉里选中的预设（出厂预设不可删除）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="942"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="948"/>
         <source>预设存整套参数，载入后界面整体被替换；
 复刻参考软件的出厂预设只读，可用「另存为…」存副本。</source>
         <translation type="unfinished"></translation>
@@ -5208,14 +5203,7 @@ A4、B5 规格化并居中。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="718"/>
-        <source>输出文件格式。默认「高品质 (.JPG 95%)」。
-TIFF / PSD 是 8 位无损、不分层，留着后续修图用；
-WebP 同画质最小，但有些看图软件打不开。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="902"/>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="908"/>
         <source>整套参数。出厂预设随软件分发、只读；
 「另存为…」存的预设放在 data/mosaic/presets/user。</source>
         <translation type="unfinished"></translation>
@@ -5251,8 +5239,10 @@ WebP 同画质最小，但有些看图软件打不开。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../src/features/mosaic/ui/MosaicPage.cpp" line="1839"/>
-        <source>；同名文件自动加 _2、_3</source>
+        <location filename="../../src/features/mosaic/ui/MosaicPageCards.cpp" line="714"/>
+        <source>输出文件格式。默认「高品质 (.JPG 95%)」。
+TIFF / PSD 是 8 位无损、不分层，留着后续修图用；
+WebP 同画质最小，但有些看图软件打不开。大批量建议用 JPEG。</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -1835,8 +1835,6 @@ void MosaicPage::updateOutputHint()
                       : MosaicPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx);
         break;
     }
-    if (fileNameMode_->currentIndex() == int(algo::FileNameMode::New))
-        text += MosaicPage::tr("；同名文件自动加 _2、_3");
     outputHint_->setText(text);
 }
 

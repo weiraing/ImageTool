@@ -677,12 +677,8 @@ ParamCard *MosaicPage::buildOutputCard()
 {
     auto *card = params()->addCard(MosaicPage::tr("输出位置与格式"));
 
-    outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
-                                    MosaicPage::tr("输出目录：马赛克输出"));
-    outDirBtn_->setAccessibleName(MosaicPage::tr("输出目录"));
-    outDirBtn_->setToolTip(MosaicPage::tr("成品与附加文件的存放目录（默认在源图同级的「马赛克输出」）"));
-    card->addWidget(outDirBtn_);
-
+    // 行序与批量压缩的「输出」卡同构：方式（子目录 / 文件名）→ 命名（后缀 | 结束动作）
+    // → 格式 → 目录按钮 → 一行实时示例。
     subdir_ = rangeCombo(3, [](int i) { return algo::subdirModeName(algo::SubdirMode(i)); });
     subdir_->setAccessibleName(MosaicPage::tr("子目录"));
     subdir_->setToolTip(MosaicPage::tr("不建 = 直接写进输出目录；按源图 = 每张源图一个同名子目录；\n"
@@ -717,7 +713,7 @@ ParamCard *MosaicPage::buildOutputCard()
     fileFormat_->setAccessibleName(MosaicPage::tr("文件格式"));
     fileFormat_->setToolTip(MosaicPage::tr("输出文件格式。默认「高品质 (.JPG 95%)」。\n"
                                            "TIFF / PSD 是 8 位无损、不分层，留着后续修图用；\n"
-                                           "WebP 同画质最小，但有些看图软件打不开。"));
+                                           "WebP 同画质最小，但有些看图软件打不开。大批量建议用 JPEG。"));
 
     // 结束动作（原「完成后」卡片）
     finalAction_ = rangeCombo(3, [](int i) { return algo::finalActionName(algo::FinalAction(i)); });
@@ -743,12 +739,22 @@ ParamCard *MosaicPage::buildOutputCard()
     outputHint_->setWordWrap(true);
     card->addWidget(outputHint_);
     connect(subdir_, &QComboBox::currentIndexChanged, this, [this] { updateOutputHint(); });
-    connect(fileNameMode_, &QComboBox::currentIndexChanged, this, [this] { updateOutputHint(); });
     connect(suffix_, &QLineEdit::textChanged, this, [this] { updateOutputHint(); });
 
-    // 提示压成一条两行以内：原来两条 hint 各占 1~2 行，会把这张卡顶得比同排的另两张高一截
-    card->addHint(MosaicPage::tr("「生成马赛克」只显示在预览区，「保存结果」才落盘；"
-                                 "大批量建议用 JPEG。"));
+    outDirBtn_ = Theme::glyphButton(QStringLiteral("folder"),
+                                    MosaicPage::tr("输出目录：马赛克输出"));
+    outDirBtn_->setAccessibleName(MosaicPage::tr("输出目录"));
+    outDirBtn_->setToolTip(MosaicPage::tr("成品与附加文件的存放目录（默认在源图同级的「马赛克输出」）"));
+    card->addWidget(outDirBtn_);
+
+    // 只留一行实时示例（「只预览 vs 落盘」已在「生成 / 保存」按钮的提示里说清；
+    // 「大批量建议用 JPEG」并进「格式」的提示）—— 两条静态 hint 会让这张卡比同排的高一截
+    outputHint_ = new QLabel;
+    outputHint_->setObjectName(QStringLiteral("Hint"));
+    outputHint_->setWordWrap(true);
+    card->addWidget(outputHint_);
+    connect(subdir_, &QComboBox::currentIndexChanged, this, [this] { updateOutputHint(); });
+    connect(suffix_, &QLineEdit::textChanged, this, [this] { updateOutputHint(); });
 
     binder_.bind("subdir", subdir_);
     binder_.bind("fileNameMode", fileNameMode_);
