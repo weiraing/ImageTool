@@ -19,11 +19,17 @@
 - 卡高 = max(操作区, 最高卡)，一行≈29 逻辑像素。⚠️ `QTabWidget` 高取所有页 sizeHint 最大 → 某 Tab 最高的卡会把另一 Tab 一起撑高，改完两个 Tab 都要截。
 - 卡内各行**从顶部紧密排列**（`box_` 末尾一个 `addStretch(1)` 兜底，`insert*` 一律插到 `box_->count()-1`），否则卡被操作区拉高后 Qt 把多出高度摊到各行间。
   · ⚠️⚠️ **不要改成「上下各一个弹性项」做垂直居中**（2026-10-08 试过、用户当场否掉：「我不要垂直居中……只需要每个卡片里的内容从上到下排列，但是每个模块的卡片高度应该尽可能的低」）。居中还会把底 margin 撑大 → 卡高变大，与「尽可能低」直接冲突。
-  · 验收口径（`docs/_cardcenter.py`）：**同一模块内所有卡片的「顶距」必须一致**（卡高统一 + 内容顶对齐 ⇒ 顶距只由 margins 与边框内衬决定，与卡内有几行无关）。2026-10-08 全站 11 页 34 张卡实测**顶距一律 16 物理像素，极差 0**；卡高 证件照 280 / 文档漂白 228 / 批量压缩 204 / 马赛克 265 / 手写模拟 202 / 超分 207。
-  · 顶距 = 16 的构成：可见边框内缩 9（QSS `QGroupBox{margin-top:7px}` 把边框顶下来）+ padding 4 + `contentsMargins.top()` 5 ≈ 18，实测 16（子像素取整）。想再压卡高只能动 `contentsMargins` 的下边（现 6），**别动 QSS padding**（会连带所有 QGroupBox）。
-  · ⚠️ 卡高比「内容块 + 顶距 + 底 margin」大约还多 9 物理像素，那是 QSS `margin-top:7px` 给标题留的那条 —— **消不掉**，别去追。
+  · 验收口径（`docs/_cardcenter.py`）：**同一模块内所有卡片的「顶距」必须一致**（卡高统一 + 内容顶对齐 ⇒ 顶距只由 margins 与边框内衬决定，与卡内有几行无关）。2026-10-08 全站 11 页 34 张卡实测**顶距一律 10 物理像素，极差 0**；卡高 证件照 177 / 文档漂白 152 / 批量压缩 128 / 马赛克 169 / 手写模拟 122 / 超分 130。
+  · 顶距 = 10 的构成（**显示缩放 1.0**）：`contentsMargins.top()=5` + QSS `ParamCard{padding-top:4}` + 边框 1 ≈ 10。可见边框在 widget `y+7`（QSS `QGroupBox{margin-top:7px}` **只作用顶部、无 margin-bottom**；1.5 缩放下则上下各内缩 9/4）。
+  · ⚠️ 卡高比「内容块 + 顶距 + 底 margin」还多约 7 物理像素，那是 QSS `margin-top:7px` 给标题留的那条 —— **消不掉**，别去追。
+- **顶留白必须 = 底留白**（用户 2026-10-08 要求：某卡「第一行离顶部近、最后一行离底部远，想让两处一样小」）。底留白有三个来源，缺一不可：
+  1. **布局底 margin**：`box_->setContentsMargins(4,5,4,0)` —— 下边原为 6，是纯多余项，改成 0。
+  2. **QSS padding**：全局 `QGroupBox{padding:4px 8px 6px 8px}` 底下多 2px（历史遗留）→ 卡片单独压成 `ParamCard{padding:4px 8px 4px 8px}`。
+  3. **卡片内末行勾选框行高**：全局 `QCheckBox{min-height:24px}` 的**墨迹只有 16px**（上下各 4px 空气），而数字框/下拉/按钮墨迹本身就是 24 → **末行是勾选框的卡片凭空多 4px 底留白**。修法：`ParamCard QCheckBox{min-height:18px}`（只作用卡片内；侧栏导航高 32 与画布标题行仍用全局 24）。
+  实测「字距与行距」卡（缩放 1.0）：改前 **顶 9 / 底 15**、卡高 129；改后 **顶 9 / 底 11**、卡高 122（无内容被裁）。
+  · ⚠️ **第二种成因：卡片被行高拉伸**。右侧操作区比卡片高时（文档漂白面板 4 行按钮撑到 152，卡自然高只有 132），多余高度全落底部弹性项 → 底留白凭空变大（18）。根治 = 让卡片按自身 sizeHint 定高、底边参差，属设计取舍，**未改代码，须先问用户**。
 - 行内控件外框总高统一 **24 逻辑像素**。QSS `min-height` 是内容区高，须扣 border+padding：QPushButton 18 / QLineEdit·QSpinBox·QComboBox 22 / QCheckBox·QRadioButton·QSlider 24。
-- 尺寸基调：Tab padding 4px 12px / min-width 42；QGroupBox margin-top 7 / padding 4px 8px 6px 8px；卡内 margins 4/5/4/6 / spacing 5。
+- 尺寸基调：Tab padding 4px 12px / min-width 42；QGroupBox margin-top 7 / padding 4px 8px 6px 8px；**卡内 margins 4/5/4/0 / spacing 5**；**ParamCard 单独 `padding:4px 8px 4px 8px`、`ParamCard QCheckBox{min-height:18px}`**（见 `resources/theme/style.qss`）。
 
 ### 行 helper
 - 短设置塞一行：`addSliderWith` / `addInlineRow` / `addPairRow` / `addSliderPair` / `appendSlider` / `addHalfRow` / `addEvenRow` / `addEvenLabeledRow`。
@@ -699,7 +705,7 @@ presets/system/  4 个出厂预设 .txt（华阳体 A4本子 / 华阳体 A4白�
 - ⚠️ **宽度账（改这张页的布局前必须重算）**：`w = qBound(下限, 可用宽/列数, 380)`。
   默认窗口（`kShellWidth` 1320 逻辑宽）下**两个 Tab 的卡片一样宽**：**每张 226 逻辑像素**（内容区 199）。
   窗口压到最小宽度（1310）时卡片 222（内容区 195）—— 刚好还是两列行的下限，见下一条。
-  卡内内容区 = 卡宽 − 26.7（1px 边框 + QSS `padding 4px 8px` + 布局 `contentsMargins(4,5,4,6)`，左右各一份）。
+  卡内内容区 = 卡宽 − 26.7（1px 边框 + QSS `padding 4px 8px` + 布局 `contentsMargins(4,…)`，左右各一份）。
   实测（`docs/_dump.ps1`，物理像素 ÷1.5）：字号波动/水平位移/竖直位移 `48+4+63=115`；
   「字距」`24+4+70=98`、「波动」`24+4+63=91`（两列 98+6+91=195）；「上」`12+4+77=93`（两列 192）；
   墨色 `24+4+66+4+24=122`（贴边）；「选择字体…」按钮 97；「输出…」按钮 97。
