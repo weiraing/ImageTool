@@ -1,5 +1,3 @@
-#include <cstdio>
-
 #include "app/MainWindow.h"
 
 #include "core/config/AppConfig.h"

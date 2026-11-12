@@ -1,4 +1,3 @@
-#include <QCoreApplication>
 
 #include "features/compress/Compress.h"
 #include "core/io/ImageIO.h"
@@ -328,14 +327,14 @@ CompressResult compressFile(const QString &srcPath, const QString &outDir,
 
     const QImage img = loadImage(srcPath);
     if (img.isNull()) {
-        res.error = QCoreApplication::translate("Compress", "无法读取图片");
+        res.error = "无法读取图片";
         return res;
     }
     const QString srcSuffix = QFileInfo(srcPath).suffix().toLower();
     // 覆盖原图片时**强制保持原格式**：写回同一个路径，扩展名不能变，
     // 会被兜底编码成 PNG 写回原路径，这类源文件直接报错跳过。
     if (overwritesSource(params.outputMode) && !suffixOverwriteSafe(srcSuffix)) {
-        res.error = QCoreApplication::translate("Compress", "覆盖原图片不支持 %1 格式").arg(srcSuffix);
+        res.error = QString::fromUtf8("覆盖原图片不支持 %1 格式").arg(srcSuffix);
         return res;
     }
     const OutFormat target = (overwritesSource(params.outputMode) || params.format == OutFormat::Keep)
@@ -345,7 +344,7 @@ CompressResult compressFile(const QString &srcPath, const QString &outDir,
     const QImage prepared = prepareForFormat(img, target, params);
     const QByteArray bytes = encodeToBytes(prepared, target, params);
     if (bytes.isEmpty()) {
-        res.error = QCoreApplication::translate("Compress", "编码失败");
+        res.error = "编码失败";
         return res;
     }
     res.outWidth = prepared.width();
@@ -355,13 +354,13 @@ CompressResult compressFile(const QString &srcPath, const QString &outDir,
     QDir().mkpath(QFileInfo(res.outPath).absolutePath());
     QSaveFile file(res.outPath);
     if (!file.open(QIODevice::WriteOnly)) {
-        res.error = QCoreApplication::translate("Compress", "无法写入输出文件");
+        res.error = "无法写入输出文件";
         res.outPath.clear();
         return res;
     }
     file.write(bytes);
     if (!file.commit()) {
-        res.error = QCoreApplication::translate("Compress", "无法写入输出文件");
+        res.error = "无法写入输出文件";
         res.outPath.clear();
         return res;
     }

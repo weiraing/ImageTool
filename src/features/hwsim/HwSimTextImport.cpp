@@ -5,7 +5,6 @@
 // 升级 Qt 若编译失败按新头微调即可 —— QZipReader(fileName)/exists()/fileData() 十几年没变过。
 #include <QtCore/private/qzipreader_p.h>
 
-#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -118,15 +117,13 @@ QString hwsimLoadTextFromFile(const QString &path, QString *error)
         QZipReader reader(path);
         if (!reader.exists()) {
             if (error)
-                *error = QCoreApplication::translate(
-                    "HwSimPage", "不是有效的 docx 文件（或无法读取）。\n%1").arg(path);
+                *error = QString::fromUtf8("不是有效的 docx 文件（或无法读取）。\n%1").arg(path);
             return {};
         }
         const QByteArray xmlBytes = reader.fileData(QStringLiteral("word/document.xml"));
         if (xmlBytes.isEmpty()) {
             if (error)
-                *error = QCoreApplication::translate(
-                    "HwSimPage", "docx 里没有 word/document.xml（不是 Word 正文文档）。\n%1").arg(path);
+                *error = QString::fromUtf8("docx 里没有 word/document.xml（不是 Word 正文文档）。\n%1").arg(path);
             return {};
         }
         return hwsimDocxXmlToText(QString::fromUtf8(xmlBytes));
@@ -135,7 +132,7 @@ QString hwsimLoadTextFromFile(const QString &path, QString *error)
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
         if (error)
-            *error = QCoreApplication::translate("HwSimPage", "读不了这个文件：\n%1").arg(path);
+            *error = QString::fromUtf8("读不了这个文件：\n%1").arg(path);
         return {};
     }
     return hwsimDecodeTextBytes(f.readAll());

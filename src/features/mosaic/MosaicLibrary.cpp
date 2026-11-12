@@ -2,7 +2,6 @@
 #include "features/mosaic/MosaicInternal.h"
 #include "core/io/FileScan.h"
 #include "core/io/ImageIO.h"
-#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>

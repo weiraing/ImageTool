@@ -1,6 +1,5 @@
 #include "features/hwsim/HwSimPreset.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QLatin1Char>
@@ -86,7 +85,7 @@ QVector<HwSimPresetEntry> hwsimPresetEntries(const QString &userDir,
     for (const QString &f : userFiles)
         entries.append({QFileInfo(f).completeBaseName(), QDir(userDir).absoluteFilePath(f)});
     for (const QString &f : factoryFiles)
-        entries.append({QCoreApplication::translate("HwSimPage", "%1（出厂）")
+        entries.append({QString::fromUtf8("%1（出厂）")
                             .arg(QFileInfo(f).completeBaseName()),
                         QDir(factoryDir).absoluteFilePath(f)});
     return entries;

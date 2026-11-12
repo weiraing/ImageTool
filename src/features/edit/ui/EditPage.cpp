@@ -58,11 +58,11 @@ QWidget *EditPage::buildToolBar()
     // ⚠️ 文字、顺序、无障碍名、Tool 枚举值都不能动 —— 自动化脚本按无障碍名定位。
     struct TabDef { Tool tool; const char *glyph; const char *text; };
     const TabDef tabs[] = {
-        {Tool::Crop,   "tabCrop",   QT_TRANSLATE_NOOP("EditPage", "裁剪")},
-        {Tool::Remove, "tabRemove", QT_TRANSLATE_NOOP("EditPage", "抹除")},
-        {Tool::Draw,   "tabDraw",   QT_TRANSLATE_NOOP("EditPage", "绘制")},
-        {Tool::Filter, "tabFilter", QT_TRANSLATE_NOOP("EditPage", "滤镜")},
-        {Tool::Text,   "tabText",   QT_TRANSLATE_NOOP("EditPage", "文字")},
+        {Tool::Crop,   "tabCrop",   "裁剪"},
+        {Tool::Remove, "tabRemove", "抹除"},
+        {Tool::Draw,   "tabDraw",   "绘制"},
+        {Tool::Filter, "tabFilter", "滤镜"},
+        {Tool::Text,   "tabText",   "文字"},
     };
 
     toolGroup_ = new QButtonGroup(toolBar_);
@@ -144,32 +144,30 @@ QWidget *EditPage::buildCanvasArea()
         return b;
     };
 
-    // 徽标按钮的文字先经 QT_TRANSLATE_NOOP 登记（tr() 传变量扫描器看不见），再统一 tr() 一次。
     // ⚠️ 不能用 "move"：它的 path 与 text.svg 是同一个「T」形，渲染出来是字母 T。
-    miniMove_   = addMini("moveAll", QT_TRANSLATE_NOOP("EditPage", "拖动平移；按住空格或中键也可拖动"),
-                                    QT_TRANSLATE_NOOP("EditPage", "移动"),
+    miniMove_   = addMini("moveAll", "拖动平移；按住空格或中键也可拖动",
+                                    "移动",
                                     QColor(Theme::kAccentHover));
-    miniRotL_   = addMini("rotateL", QT_TRANSLATE_NOOP("EditPage", "逆时针旋转 90°"),
-                                    QT_TRANSLATE_NOOP("EditPage", "左转 90°"));
-    miniRotR_   = addMini("rotateR", QT_TRANSLATE_NOOP("EditPage", "顺时针旋转 90°"),
-                                    QT_TRANSLATE_NOOP("EditPage", "右转 90°"));
-    miniFlipH_  = addMini("flipH",   QT_TRANSLATE_NOOP("EditPage", "左右镜像"),
-                                    QT_TRANSLATE_NOOP("EditPage", "水平翻转"));
-    miniFlipV_  = addMini("flipV",   QT_TRANSLATE_NOOP("EditPage", "上下镜像"),
-                                    QT_TRANSLATE_NOOP("EditPage", "垂直翻转"));
+    miniRotL_   = addMini("rotateL", "逆时针旋转 90°",
+                                    "左转 90°");
+    miniRotR_   = addMini("rotateR", "顺时针旋转 90°",
+                                    "右转 90°");
+    miniFlipH_  = addMini("flipH",   "左右镜像",
+                                    "水平翻转");
+    miniFlipV_  = addMini("flipV",   "上下镜像",
+                                    "垂直翻转");
     miniRow->addSpacing(6);
     // ⚠️ 撤销/重做必须用带弧度的 undoArc/redoArc：undo2 是直箭头、redo 像时钟，观感不对。
-    miniUndo_   = addMini("undoArc", QT_TRANSLATE_NOOP("EditPage", "撤销上一步操作"),
-                                    QT_TRANSLATE_NOOP("EditPage", "撤销"));
-    miniRedo_   = addMini("redoArc", QT_TRANSLATE_NOOP("EditPage", "重做被撤销的操作"),
-                                    QT_TRANSLATE_NOOP("EditPage", "重做"));
+    miniUndo_   = addMini("undoArc", "撤销上一步操作",
+                                    "撤销");
+    miniRedo_   = addMini("redoArc", "重做被撤销的操作",
+                                    "重做");
 
     miniRow->addStretch(1);
 
     // 缩放栏（右端常驻）：适应窗口 / 1:1 / 滑杆 / 百分比。
     // ⚠️ 无障碍名（「适应窗口」/「1:1」）保持不变 —— 自动化脚本按它定位控件。
     miniFit_      = makeMini("fitFrame", tr("把整张图缩放到刚好放进画布"), tr("适应窗口"));
-    // 「1:1」是语言中立的，不进翻译清单（沿用原来的 QStringLiteral 口径）
     miniOneToOne_ = makeMini("actualSize", tr("按原始像素显示"), QStringLiteral("1:1"));
 
     zoomSlider_ = new QSlider(Qt::Horizontal);

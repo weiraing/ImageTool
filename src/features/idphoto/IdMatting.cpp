@@ -446,16 +446,15 @@ QRectF estimateHeadCrop(const QImage &src, const QSize &outPx, int facePx, int h
 
 QStringList aiMatteMissing()
 {
-    // 词条用 QT_TRANSLATE_NOOP（本文件无 Q_OBJECT 类，tr 语境固定 "IdMatting"）
     static const char *kMissingRuntime =
-        QT_TRANSLATE_NOOP("IdMatting", "缺少 AI 抠图运行时（onnxruntime.dll / DirectML.dll，应在程序目录内）");
+        "缺少 AI 抠图运行时（onnxruntime.dll / DirectML.dll，应在程序目录内）";
     static const char *kMissingModel =
-        QT_TRANSLATE_NOOP("IdMatting", "缺少 AI 抠图模型（models/matting/u2net_human_seg.onnx）");
+        "缺少 AI 抠图模型（models/matting/u2net_human_seg.onnx）";
     QStringList missing;
     const QString exeDir = QCoreApplication::applicationDirPath();
     if (!QFileInfo::exists(exeDir + QStringLiteral("/onnxruntime.dll"))
         || !QFileInfo::exists(exeDir + QStringLiteral("/DirectML.dll")))
-        missing << QCoreApplication::translate("IdMatting", kMissingRuntime);
+        missing << kMissingRuntime;
     bool haveModel = false;
     for (const QString &root : superres::defaultModelRoots()) {
         if (QFileInfo::exists(root + QStringLiteral("/matting/u2net_human_seg.onnx"))) {
@@ -464,7 +463,7 @@ QStringList aiMatteMissing()
         }
     }
     if (!haveModel)
-        missing << QCoreApplication::translate("IdMatting", kMissingModel);
+        missing << kMissingModel;
     return missing;
 }
 

@@ -783,8 +783,7 @@ if(BUILD_CORE_TEST)
 
     # 马赛克「蒙板」纯逻辑层的门禁（阶段 5 · M4）：把 MosaicPage.cpp 的蒙板尺寸分析
     # （色块数 + 最大色块）、两条缓存判据（按路径重读 / 按画布尺寸重算）、以及蒙板按钮的
-    # 文案+提示组装抽成 algo::mosaicMask*。按钮文案跟着搬 ⇒ 用显式
-    # QCoreApplication::translate("MosaicPage", …) 保住 .ts 上下文（裁决见 ADR 二十四次更新）。
+    # 文案+提示组装抽成 algo::mosaicMask*。按钮文案跟着搬。
     # 夹具用**合成蒙板图**（白底 + 若干纯色方块）造确定性区域数，不碰磁盘。
     # 只链 imtool_algo ⇒ 完全可移植。
     qt_add_executable(mosaicmaskgate tools/mosaicmaskgate.cpp)
@@ -939,7 +938,7 @@ if(WIN32)
 
     # 随软件分发的只读素材（手写字体 / 纸张底图 / presets/system 出厂预设）→ <exe>/data/<模块>。
     # 只拷 resources/ 下的一级子目录，跳过 IMTOOL_RESOURCE_BUILD_ONLY 里那两类构建期输入 ——
-    # 否则 66 个 .svg 和 200 多 KB 的 .ts 会被打进分发包，而运行时根本不看它们。
+    # 否则 icons/、theme/ 两类构建期输入会被打进分发包，而运行时根本不看它们。
     # 拷进 data/ 只新增与覆盖同名素材，不动用户自己写的东西（presets/user、config、cache、output）。
     # copy_directory 内部按「大小 + 时间戳」跳过未变化的文件，首次之后基本是空操作。
     # ⚠️ resources/ 的一级只放目录：散文件不在下面的枚举里，不会被同步。

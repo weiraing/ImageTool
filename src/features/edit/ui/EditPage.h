@@ -114,7 +114,6 @@ private:
     void onFilterPreview();
     void clearFilterPreview();
     void onFilterApply();
-    void onAutoEnhance();
     void onTextApply();
     void onUndo();
     void onRedo();

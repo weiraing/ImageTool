@@ -173,7 +173,7 @@ void syncDirButton(QPushButton *btn, const QString &dir, const QString &prefix,
         return;
     }
 
-    btn->setText(QCoreApplication::translate("UiUtils", "%1：%2").arg(prefix, name));
+    btn->setText(QString::fromUtf8("%1：%2").arg(prefix, name));
     btn->setToolTip(dir);
 }
 

@@ -82,11 +82,11 @@ struct BgPreset {
 };
 
 const BgPreset kBgPresets[] = {
-    {QT_TRANSLATE_NOOP("IdPhotoPage", "白"),   qRgb(255, 255, 255)},
-    {QT_TRANSLATE_NOOP("IdPhotoPage", "蓝"),   qRgb(0x43, 0x8E, 0xDB)},
-    {QT_TRANSLATE_NOOP("IdPhotoPage", "红"),   qRgb(0xBE, 0x00, 0x11)},
-    {QT_TRANSLATE_NOOP("IdPhotoPage", "深蓝"), qRgb(0x2C, 0x4A, 0x80)},
-    {QT_TRANSLATE_NOOP("IdPhotoPage", "灰"),   qRgb(0xDC, 0xDC, 0xDC)},
+    {"白",   qRgb(255, 255, 255)},
+    {"蓝",   qRgb(0x43, 0x8E, 0xDB)},
+    {"红",   qRgb(0xBE, 0x00, 0x11)},
+    {"深蓝", qRgb(0x2C, 0x4A, 0x80)},
+    {"灰",   qRgb(0xDC, 0xDC, 0xDC)},
 };
 
 QString bgPresetDisplayName(const BgPreset &p)

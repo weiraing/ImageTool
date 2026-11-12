@@ -20,7 +20,6 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QEvent>
@@ -57,20 +56,20 @@ inline constexpr int kMiniBarHeight = 37;
 struct RemoveModeDef { algo::RemoveMode mode; const char *tip; const char *name; };
 inline constexpr RemoveModeDef kRemoveModeDefs[] = {
     {algo::RemoveMode::Smooth,
-     QT_TRANSLATE_NOOP("EditPage", "适合纯色/渐变背景上的水印"),
-     QT_TRANSLATE_NOOP("EditPage", "平滑填充")},
+     "适合纯色/渐变背景上的水印",
+     "平滑填充"},
     {algo::RemoveMode::Edge,
-     QT_TRANSLATE_NOOP("EditPage", "边界向内扩散，边缘结构最直"),
-     QT_TRANSLATE_NOOP("EditPage", "边缘填充")},
+     "边界向内扩散，边缘结构最直",
+     "边缘填充"},
     {algo::RemoveMode::Texture,
-     QT_TRANSLATE_NOOP("EditPage", "适合有纹理的背景，效果最稳"),
-     QT_TRANSLATE_NOOP("EditPage", "纹理修补")},
+     "适合有纹理的背景，效果最稳",
+     "纹理修补"},
     {algo::RemoveMode::Ai,
-     QT_TRANSLATE_NOOP("EditPage", "过渡最自然，也最慢"),
-     QT_TRANSLATE_NOOP("EditPage", "AI 修补")},
+     "过渡最自然，也最慢",
+     "AI 修补"},
     {algo::RemoveMode::Texture2,
-     QT_TRANSLATE_NOOP("EditPage", "与上一档相互独立的算法，可对比选用"),
-     QT_TRANSLATE_NOOP("EditPage", "纹理修补(2)")},
+     "与上一档相互独立的算法，可对比选用",
+     "纹理修补(2)"},
 };
 inline constexpr int kRemoveModes = int(algo::RemoveMode::Count);
 inline constexpr int kDefaultRemoveMode = int(algo::RemoveMode::Texture);
@@ -111,30 +110,30 @@ inline constexpr int kDrawLine = 0, kDrawFreeLine = 1, kDrawRect = 2,
 // 裁剪比例档位（复刻参考软件 CropType，它的隐藏值写在注释里）
 struct CropRatio { const char *text; double value; };
 inline constexpr CropRatio kCropRatios[] = {
-    {QT_TRANSLATE_NOOP("EditPage", "自定义"),        -1.0},
-    {QT_TRANSLATE_NOOP("EditPage", "保持原始比例"),   0.0},
-    {QT_TRANSLATE_NOOP("EditPage", "1:1 正方形"),     1.0},
-    {QT_TRANSLATE_NOOP("EditPage", "3:2 横幅"),       1.5},
-    {QT_TRANSLATE_NOOP("EditPage", "4:3 横幅"),       1.3333333},
-    {QT_TRANSLATE_NOOP("EditPage", "6:4 横幅"),       1.5},
-    {QT_TRANSLATE_NOOP("EditPage", "5:4 横幅"),       1.25},
-    {QT_TRANSLATE_NOOP("EditPage", "7:5 横幅"),       1.4},
-    {QT_TRANSLATE_NOOP("EditPage", "16:9 宽屏"),      1.7777778},
-    {QT_TRANSLATE_NOOP("EditPage", "9:16 竖屏"),      0.5625},
+    {"自定义",        -1.0},
+    {"保持原始比例",   0.0},
+    {"1:1 正方形",     1.0},
+    {"3:2 横幅",       1.5},
+    {"4:3 横幅",       1.3333333},
+    {"6:4 横幅",       1.5},
+    {"5:4 横幅",       1.25},
+    {"7:5 横幅",       1.4},
+    {"16:9 宽屏",      1.7777778},
+    {"9:16 竖屏",      0.5625},
 };
 inline constexpr int kCropRatioCount = int(sizeof(kCropRatios) / sizeof(kCropRatios[0]));
 
 // 绘制 / 文字共用的预设色（第一项给「自定义…」留位）
 struct PresetColor { const char *text; const char *hex; };
 inline constexpr PresetColor kPresetColors[] = {
-    {QT_TRANSLATE_NOOP("EditPage", "红色"),   "#E61E1E"},
-    {QT_TRANSLATE_NOOP("EditPage", "橙色"),   "#F0862B"},
-    {QT_TRANSLATE_NOOP("EditPage", "黄色"),   "#F2C200"},
-    {QT_TRANSLATE_NOOP("EditPage", "绿色"),   "#12A150"},
-    {QT_TRANSLATE_NOOP("EditPage", "蓝色"),   "#2F6FEB"},
-    {QT_TRANSLATE_NOOP("EditPage", "紫色"),   "#7C4DFF"},
-    {QT_TRANSLATE_NOOP("EditPage", "黑色"),   "#16181C"},
-    {QT_TRANSLATE_NOOP("EditPage", "白色"),   "#FFFFFF"},
+    {"红色",   "#E61E1E"},
+    {"橙色",   "#F0862B"},
+    {"黄色",   "#F2C200"},
+    {"绿色",   "#12A150"},
+    {"蓝色",   "#2F6FEB"},
+    {"紫色",   "#7C4DFF"},
+    {"黑色",   "#16181C"},
+    {"白色",   "#FFFFFF"},
 };
 inline constexpr int kPresetColorCount = int(sizeof(kPresetColors) / sizeof(kPresetColors[0]));
 

@@ -1,6 +1,5 @@
 #include "features/idphoto/IdSpecs.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -55,7 +54,7 @@ QString trimmed(const QString &s)
 } // namespace
 
 // 内置「常用规格」= 原软件 size.mdb 表 112 的 18 条出厂规格（逐字，见 mdb_specs.txt）。
-// 规格名是数据（不是可翻译文案）：直接写中文字面量不进 tr()，显示走 specDisplayName()（原样返回），导出文件名也用它。
+// 规格名是数据（不是文案）：中文字面量，显示走 specDisplayName()（原样返回），导出文件名也用它。
 const QVector<IdSpec> &allSpecs()
 {
     static const QVector<IdSpec> kSpecs = [] {
@@ -100,7 +99,7 @@ const QVector<IdCategory> &idCategories()
 {
     // 原软件只有一个「常用规格」列表（TFRM_SIZE 的 ListBox_Size）——
     static const QVector<IdCategory> kCats = {
-        {"common", QT_TRANSLATE_NOOP("IdSpecs", "常用规格")},
+        {"common", "常用规格"},
     };
     return kCats;
 }
@@ -268,12 +267,6 @@ QString specDisplayName(const IdSpec &spec)
 {
     return spec.name;
 }
-
-QString categoryDisplayName(const IdCategory &cat)
-{
-    return QCoreApplication::translate("IdSpecs", cat.name);
-}
-
 
 namespace {
 

@@ -175,11 +175,10 @@ bool Engine::processOne(int index)
                 const QString ddPath = env_.modelsRoot + QStringLiteral("/ddcolor/") + ddFile;
                 if (!QFileInfo::exists(ddPath)) {
                     ok = false;
-                    error = QCoreApplication::translate("superres::Engine",
-                              params_.colorLarge
+                    error = params_.colorLarge
                                   ? "缺少上色模型 models/ddcolor/ddcolor_modelscope.onnx"
                                   : "缺少上色 tiny 模型 models/ddcolor/ddcolor_tiny.onnx，"
-                                    "请执行 FULL=1 bash tools/superres/download_models.sh 下载");
+                                    "请执行 FULL=1 bash tools/superres/download_models.sh 下载";
                     break;
                 }
                 ok = colorize(ddPath, algo::loadImage(input), output_image, params_.device, error);
@@ -189,23 +188,23 @@ bool Engine::processOne(int index)
         }();
     } catch (const std::bad_alloc &) {
         ok = false;
-        error = QCoreApplication::translate("superres::Engine", "内存不足：图像或参数过大");
+        error = "内存不足：图像或参数过大";
     } catch (const std::exception &e) {
         ok = false;
-        error = QCoreApplication::translate("superres::Engine", "处理失败: %1").arg(QString::fromUtf8(e.what()));
+        error = QString::fromUtf8("处理失败: %1").arg(QString::fromUtf8(e.what()));
     } catch (...) {
         ok = false;
-        error = QCoreApplication::translate("superres::Engine", "处理失败: 未知异常");
+        error = "处理失败: 未知异常";
     }
 
     if (ok) {
         if (saveOutput_)
             ok = output_image.save(output);
         if (!ok)
-            error = QCoreApplication::translate("superres::Engine", "写入输出文件失败: %1").arg(output);
+            error = QString::fromUtf8("写入输出文件失败: %1").arg(output);
     }
-    lastMessage_ = ok ? QCoreApplication::translate("superres::Engine", "完成")
-                      : (cancel_ ? QCoreApplication::translate("superres::Engine", "已取消")
+    lastMessage_ = ok ? "完成"
+                      : (cancel_ ? "已取消"
                                  : error);
     // 不保存也算成功：ok 单独记账，别再从 outPath 反推（不保存时 outPath 为空是正常的）。
     lastOk_ = ok;

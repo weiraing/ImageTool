@@ -39,13 +39,13 @@ MosaicMaskButtonView mosaicMaskButtonView(const QString &maskPath, bool hasImage
 {
     MosaicMaskButtonView view;
     if (maskPath.isEmpty() || !hasImage) {
-        view.text = QCoreApplication::translate("MosaicPage", "选择蒙板图…");
+        view.text = "选择蒙板图…";
         view.tooltip = idleTip;
         return view;
     }
-    view.text = QCoreApplication::translate("MosaicPage", "蒙板：%1")
+    view.text = QString::fromUtf8("蒙板：%1")
                     .arg(QFileInfo(maskPath).fileName());
-    view.tooltip = QCoreApplication::translate("MosaicPage", "%1\n%2 × %3 像素，%4 块色块")
+    view.tooltip = QString::fromUtf8("%1\n%2 × %3 像素，%4 块色块")
                        .arg(maskPath)
                        .arg(maskSize.width())
                        .arg(maskSize.height())

@@ -128,13 +128,13 @@ ParamCard *EditPage::makeRemoveCard()
     // ⚠️ 不要复用 brush/eraser/square 字形（另有用途），也别按名字猜形状（字形见 Theme）。
     //    无障碍名（画笔/橡皮/矩形/多边形/套索）一律不变 —— 自动化脚本按它定位。
     const SelDef selDefs[] = {
-        {"selPen",     QT_TRANSLATE_NOOP("EditPage", "涂抹选出要抹掉的地方"),       QT_TRANSLATE_NOOP("EditPage", "画笔")},
-        {"selEraser",  QT_TRANSLATE_NOOP("EditPage", "从选区里擦掉画错的部分"),     QT_TRANSLATE_NOOP("EditPage", "橡皮")},
-        {"selRect",    QT_TRANSLATE_NOOP("EditPage", "拉一个矩形选区"),             QT_TRANSLATE_NOOP("EditPage", "矩形")},
-        {"selPolygon", QT_TRANSLATE_NOOP("EditPage", "逐点点击画多边形，双击闭合"), QT_TRANSLATE_NOOP("EditPage", "多边形")},
-        {"selLasso",   QT_TRANSLATE_NOOP("EditPage", "按住拖出自由选区"),           QT_TRANSLATE_NOOP("EditPage", "套索")},
+        {"selPen",     "涂抹选出要抹掉的地方",       "画笔"},
+        {"selEraser",  "从选区里擦掉画错的部分",     "橡皮"},
+        {"selRect",    "拉一个矩形选区",             "矩形"},
+        {"selPolygon", "逐点点击画多边形，双击闭合", "多边形"},
+        {"selLasso",   "按住拖出自由选区",           "套索"},
         // ⚠️ 无障碍名「智能笔」是自动化定位的锚点，别改。
-        {"selSmartPen", QT_TRANSLATE_NOOP("EditPage", "在主体上点一下自动圈出选区；右键点要去掉的地方"), QT_TRANSLATE_NOOP("EditPage", "智能笔")},
+        {"selSmartPen", "在主体上点一下自动圈出选区；右键点要去掉的地方", "智能笔"},
     };
     // 22px：与 QSS 的 toolPick { min-height: 22px } 对齐，按钮高度不用另调。
     constexpr int kSelectIconPx = 22;
@@ -231,11 +231,11 @@ ParamCard *EditPage::makeDrawCard()
     card->addWidget(new QLabel(tr("形状")));
     struct ShapeDef { const char *glyph; const char *name; const char *tip; };
     const ShapeDef defs[] = {
-        {"line",      QT_TRANSLATE_NOOP("EditPage", "直线"), QT_TRANSLATE_NOOP("EditPage", "拖一条直线")},
-        {"squiggle",  QT_TRANSLATE_NOOP("EditPage", "曲线"), QT_TRANSLATE_NOOP("EditPage", "按住自由画线")},
-        {"square",    QT_TRANSLATE_NOOP("EditPage", "矩形"), QT_TRANSLATE_NOOP("EditPage", "拖一个空心矩形")},
-        {"circle",    QT_TRANSLATE_NOOP("EditPage", "椭圆"), QT_TRANSLATE_NOOP("EditPage", "拖一个空心椭圆")},
-        {"arrowRight",QT_TRANSLATE_NOOP("EditPage", "箭头"), QT_TRANSLATE_NOOP("EditPage", "拖一个带箭头的指示线")},
+        {"line",      "直线", "拖一条直线"},
+        {"squiggle",  "曲线", "按住自由画线"},
+        {"square",    "矩形", "拖一个空心矩形"},
+        {"circle",    "椭圆", "拖一个空心椭圆"},
+        {"arrowRight","箭头", "拖一个带箭头的指示线"},
     };
     constexpr int defCount = int(sizeof(defs) / sizeof(defs[0]));
 
@@ -308,10 +308,8 @@ ParamCard *EditPage::makeFilterCard()
     auto *card = new ParamCard(tr("滤镜"));
 
     filterCombo_ = new QComboBox;
-    // 算法层给的是原文（原名就是中文，见 Filters.cpp 的 QT_TRANSLATE_NOOP 登记），
-    // 界面层按上下文再翻一次：tr() 传变量时扫描器看不见，所以套一层 QCoreApplication。
     for (const algo::FilterInfo &f : algo::filters())
-        filterCombo_->addItem(QCoreApplication::translate("EditPage", f.name.toUtf8().constData()),
+        filterCombo_->addItem(f.name,
                               f.id);
     filterCombo_->setCurrentIndex(0);
     filterCombo_->setAccessibleName(tr("滤镜"));

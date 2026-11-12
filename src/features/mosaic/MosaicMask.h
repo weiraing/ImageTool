@@ -3,7 +3,6 @@
 // 马赛克「蒙板」的**纯逻辑**层 —— 尺寸分析 / 缓存判据 / 按钮文案。放算法层（不含 QWidget）。
 // 选图与三个缓存成员、套回控件留在页面。
 
-#include <QCoreApplication>
 #include <QImage>
 #include <QSize>
 #include <QString>

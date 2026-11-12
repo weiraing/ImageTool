@@ -3,7 +3,6 @@
 #include "core/io/FileScan.h"
 #include "core/io/ImageIO.h"
 #include <QColor>
-#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
@@ -580,11 +579,11 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
 {
     MosaicResult res;
     if (source.isNull()) {
-        res.error = QCoreApplication::translate("Mosaic", "源图为空");
+        res.error = "源图为空";
         return res;
     }
     if (lib.count() <= 0) {
-        res.error = QCoreApplication::translate("Mosaic", "素材库为空");
+        res.error = "素材库为空";
         return res;
     }
 
@@ -593,7 +592,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
     if (maskMode && maskImg.isNull() && !params.maskPath.isEmpty())
         maskImg = algo::loadImage(params.maskPath);
     if (maskMode && maskImg.isNull()) {
-        res.error = QCoreApplication::translate("Mosaic", "蒙板图为空，请先在「画布尺寸」里选择蒙板图");
+        res.error = "蒙板图为空，请先在「画布尺寸」里选择蒙板图";
         return res;
     }
 
@@ -601,7 +600,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
     // 几何一律由**当前参数**推导，不用 lib.tileSize()：库的镶元尺寸只是「载入时预缩到多大」，
     const QSize tile = params.tilePixelSize();
     if (out.isEmpty() || tile.isEmpty()) {
-        res.error = QCoreApplication::translate("Mosaic", "尺寸参数无效");
+        res.error = "尺寸参数无效";
         return res;
     }
 
@@ -613,18 +612,18 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
         const qint64 estCols = std::ceil(out.width() / double(tile.width()));
         const qint64 estRows = std::ceil(out.height() / double(tile.height()));
         if (estCols * estRows > kMaxOverlayCells) {
-            res.error = QCoreApplication::translate("Mosaic", "色块数量超出上限（%1 块），请加大镶元尺寸或缩小画布")
+            res.error = QString::fromUtf8("色块数量超出上限（%1 块），请加大镶元尺寸或缩小画布")
                             .arg(kMaxOverlayCells);
             return res;
         }
     }
     QVector<Cell> cells = planCellList(params, out, maskImg);
     if (maskMode && cells.isEmpty()) {
-        res.error = QCoreApplication::translate("Mosaic", "蒙板里没有可用的色块（全白或全黑？）");
+        res.error = "蒙板里没有可用的色块（全白或全黑？）";
         return res;
     }
     if (qint64(cells.size()) > kMaxOverlayCells) {
-        res.error = QCoreApplication::translate("Mosaic", "色块数量超出上限（%1 块），请加大镶元尺寸或缩小画布")
+        res.error = QString::fromUtf8("色块数量超出上限（%1 块），请加大镶元尺寸或缩小画布")
                         .arg(kMaxOverlayCells);
         return res;
     }
@@ -683,7 +682,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
     // 上限守卫只挡参数，分配仍可能失败（内存不足）：null 画布会让 QPainter 起不来，
     // 循环照样逐格 scaled() 白跑几小时，最后两处收尾分支都进不去、界面零反馈。
     if (canvas.isNull()) {
-        res.error = QCoreApplication::translate("Mosaic", "画布内存分配失败，请缩小输出尺寸");
+        res.error = "画布内存分配失败，请缩小输出尺寸";
         return res;
     }
     // 蒙板模式下白色区域 = 背景，不铺镶元，成品里由「边框颜色」填上（原版手册：the white will be
@@ -853,7 +852,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
         QVector<float> scarcity(cells.size(), 0.f);
         for (int ci = 0; ci < int(cells.size()); ++ci) {
             if (cancel && cancel()) {
-                res.error = QCoreApplication::translate("Mosaic", "已取消");
+                res.error = "已取消";
                 break;
             }
             float cavg[3];
@@ -862,7 +861,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
             scarcity[ci] = idealScoreOf(ci, cellFeat[ci], cavg, cellShort[ci]);
             if (progress && (ci % 32 == 0 || ci == int(cells.size()) - 1)) {
                 if (!progress(ci + 1, int(cells.size()) * 2)) {
-                    res.error = QCoreApplication::translate("Mosaic", "已取消");
+                    res.error = "已取消";
                     break;
                 }
             }
@@ -875,7 +874,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
     for (int oi = 0; oi < int(cellOrder.size()); ++oi) {
         const int ci = cellOrder[oi];
         if (cancel && cancel()) {
-            res.error = QCoreApplication::translate("Mosaic", "已取消");
+            res.error = "已取消";
             break;
         }
         const QRect cell = cells[ci].r;
@@ -1049,7 +1048,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
         if (progress && (oi % 32 == 0 || oi == int(cells.size()) - 1)) {
             const int done = int(cells.size()) + oi + 1;
             if (!progress(done, int(cells.size()) * 2)) {
-                res.error = QCoreApplication::translate("Mosaic", "已取消");
+                res.error = "已取消";
                 break;
             }
         }
@@ -1116,7 +1115,7 @@ MosaicInfo mosaicInfo(const MosaicParams &params, int libraryCount)
     const QSize out = info.outputSize;
 
     if (params.sizeUnit == LenUnit::MaskFile) {
-        info.patternName = QCoreApplication::translate("Mosaic", "蒙板");
+        info.patternName = "蒙板";
         info.cols = 0;
         info.rows = 0;
         info.baseCells = params.maskRegions;

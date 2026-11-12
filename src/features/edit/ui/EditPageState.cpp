@@ -179,11 +179,11 @@ void EditPage::refreshControlTitle()
 {
     // ⚠️ 下标 = int(tool()) —— 必须与 Tool 枚举逐项对齐，否则标题与当前工具串页。
     static const char *const defs[] = {
-        QT_TRANSLATE_NOOP("EditPage", "裁剪"),
-        QT_TRANSLATE_NOOP("EditPage", "抹除"),
-        QT_TRANSLATE_NOOP("EditPage", "绘制"),
-        QT_TRANSLATE_NOOP("EditPage", "滤镜"),
-        QT_TRANSLATE_NOOP("EditPage", "文字"),
+        "裁剪",
+        "抹除",
+        "绘制",
+        "滤镜",
+        "文字",
     };
     const int idx = int(tool());
     if (idx < 0 || idx >= int(sizeof(defs) / sizeof(defs[0])))

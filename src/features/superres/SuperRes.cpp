@@ -80,23 +80,22 @@ EngineEnv detectEngine(const QString &modelsRoot)
     const QString exeDir = QCoreApplication::applicationDirPath();
     if (!QFileInfo::exists(exeDir + QStringLiteral("/onnxruntime.dll"))
         || !QFileInfo::exists(exeDir + QStringLiteral("/DirectML.dll")))
-        env.missing << QCoreApplication::translate(
-            "SuperRes", "缺少 onnxruntime.dll / DirectML.dll（应在程序目录内）");
+        env.missing << "缺少 onnxruntime.dll / DirectML.dll（应在程序目录内）";
 
     if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/matting/u2netp.onnx")))
-        env.missing << QCoreApplication::translate("SuperRes", "缺少抠图模型 models/matting/u2netp.onnx");
+        env.missing << "缺少抠图模型 models/matting/u2netp.onnx";
     if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/face/GFPGANv1.4.onnx")))
-        env.missing << QCoreApplication::translate("SuperRes", "缺少人像增强模型 models/face/GFPGANv1.4.onnx");
+        env.missing << "缺少人像增强模型 models/face/GFPGANv1.4.onnx";
     if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/face/parsing_parsenet.onnx")))
-        env.missing << QCoreApplication::translate("SuperRes", "缺少人脸解析模型 models/face/parsing_parsenet.onnx");
+        env.missing << "缺少人脸解析模型 models/face/parsing_parsenet.onnx";
     if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/face/detection_Resnet50_Final.onnx")))
-        env.missing << QCoreApplication::translate("SuperRes", "缺少人脸检测模型 models/face/detection_Resnet50_Final.onnx");
+        env.missing << "缺少人脸检测模型 models/face/detection_Resnet50_Final.onnx";
     if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/ddcolor/ddcolor_modelscope.onnx")))
-        env.missing << QCoreApplication::translate("SuperRes", "缺少上色模型 models/ddcolor/ddcolor_modelscope.onnx");
+        env.missing << "缺少上色模型 models/ddcolor/ddcolor_modelscope.onnx";
     const auto models = upscaleModels();
     for (const ModelSpec &m : models)
         if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/upscale/") + QLatin1String(m.file)))
-            env.missing << QCoreApplication::translate("SuperRes", "缺少超分模型 models/upscale/%1").arg(QLatin1String(m.file));
+            env.missing << QString::fromUtf8("缺少超分模型 models/upscale/%1").arg(QLatin1String(m.file));
 
     return env;
 }

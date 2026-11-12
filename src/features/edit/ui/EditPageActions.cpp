@@ -190,14 +190,14 @@ void EditPage::onSmartPromptChanged()
                 return;
             if (mask.isNull()) {
                 guard->canvasBar_->setInfo(
-                    QCoreApplication::translate("EditPage", "智能笔没算出来：%1").arg(why));
+                    QString::fromUtf8("智能笔没算出来：%1").arg(why));
                 return;
             }
             guard->canvas_->setMask(mask);
             guard->pushSelectionStep();
             guard->refreshRemoveEnabled();
             guard->canvasBar_->setInfo(
-                QCoreApplication::translate("EditPage", "智能笔已圈出选区  ·  用时 %1 ms").arg(ms));
+                QString::fromUtf8("智能笔已圈出选区  ·  用时 %1 ms").arg(ms));
             guard->maybeAutoRemove();
         }, Qt::QueuedConnection);
     });
@@ -252,8 +252,7 @@ void EditPage::onFilterApply()
     const int intensity = filterIntensity_->value();
     QString label = enhance ? tr("自动优化") : QString();
     if (hasFilter) {
-        const QString name = QCoreApplication::translate(
-            "EditPage", algo::filterName(id).toUtf8().constData());
+        const QString name = algo::filterName(id);
         label = label.isEmpty() ? name : QStringLiteral("%1 + %2").arg(label, name);
     }
 
@@ -297,10 +296,6 @@ void EditPage::onFilterApply()
             guard->refreshHistoryState();
         });
     });
-}
-void EditPage::onAutoEnhance()
-{
-    onFilterPreview();
 }
 void EditPage::onTextApply()
 {

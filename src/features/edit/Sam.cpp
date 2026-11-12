@@ -13,11 +13,6 @@ namespace edit {
 
 namespace {
 
-QString trSam(const char *s)
-{
-    return QCoreApplication::translate("SamEngine", s);
-}
-
 constexpr int kEmbedChannels = 256;    // 编码器输出通道数
 constexpr int kEmbedSpatial = 64;
 constexpr int kLowRes = 256;
@@ -134,7 +129,7 @@ bool SamEngine::load(const QString &modelDir)
     const QString prePath = modelDir + QStringLiteral("/mobile_sam_preprocess.onnx");
     const QString decPath = modelDir + QStringLiteral("/mobile_sam.onnx");
     if (!QFileInfo::exists(prePath) || !QFileInfo::exists(decPath)) {
-        error_ = trSam("缺少智能笔模型 mobile_sam_preprocess.onnx / mobile_sam.onnx");
+        error_ = QString::fromUtf8("缺少智能笔模型 mobile_sam_preprocess.onnx / mobile_sam.onnx");
         return false;
     }
 
@@ -164,11 +159,11 @@ bool SamEngine::setImage(const QImage &img)
 {
     error_.clear();
     if (img.isNull()) {
-        error_ = trSam("图像为空");
+        error_ = QString::fromUtf8("图像为空");
         return false;
     }
     if (!ready()) {
-        error_ = trSam("智能笔模型未加载");
+        error_ = QString::fromUtf8("智能笔模型未加载");
         return false;
     }
 
@@ -184,7 +179,7 @@ bool SamEngine::setImage(const QImage &img)
     resizeBilinearU8(rgb.constBits(), int(rgb.bytesPerLine()), rgb.width(), rgb.height(), 3,
                      small, kModelW, kModelH);
     if (small.size() < size_t(3) * kModelW * kModelH) {
-        error_ = trSam("图像缩放失败");
+        error_ = QString::fromUtf8("图像缩放失败");
         return false;
     }
 
@@ -213,7 +208,7 @@ bool SamEngine::setImage(const QImage &img)
     embedding_ = std::move(outs[0]);
     const size_t want = size_t(kEmbedChannels) * kEmbedSpatial * kEmbedSpatial;
     if (embedding_.size() < want) {
-        error_ = trSam("编码器输出尺寸异常（%1，期望 %2）")
+        error_ = QString::fromUtf8("编码器输出尺寸异常（%1，期望 %2）")
                      .arg(embedding_.size()).arg(want);
         embedding_.clear();
         return false;
@@ -231,11 +226,11 @@ QImage SamEngine::segment(const QVector<QPoint> &pts, const QVector<int> &labels
 {
     error_.clear();
     if (embedding_.empty() || srcSize_.isEmpty()) {
-        error_ = trSam("还没有为当前图像建立特征");
+        error_ = QString::fromUtf8("还没有为当前图像建立特征");
         return QImage();
     }
     if (pts.isEmpty() || pts.size() != labels.size()) {
-        error_ = trSam("至少需要一个提示点");
+        error_ = QString::fromUtf8("至少需要一个提示点");
         return QImage();
     }
 
@@ -273,7 +268,7 @@ QImage SamEngine::segment(const QVector<QPoint> &pts, const QVector<int> &labels
     const std::vector<float> &masks = outs[0];
     const size_t plane = size_t(kModelH) * kModelW;
     if (masks.size() < plane) {
-        error_ = trSam("解码器输出尺寸异常");
+        error_ = QString::fromUtf8("解码器输出尺寸异常");
         return QImage();
     }
 
@@ -283,7 +278,7 @@ QImage SamEngine::segment(const QVector<QPoint> &pts, const QVector<int> &labels
     resizeFloatBilinear(masks.data(), kModelW, kModelH, up,
                         srcSize_.width(), srcSize_.height());
     if (up.size() < size_t(srcSize_.width()) * size_t(srcSize_.height())) {
-        error_ = trSam("掩码放大失败");
+        error_ = QString::fromUtf8("掩码放大失败");
         return QImage();
     }
     QImage out(srcSize_, QImage::Format_Grayscale8);

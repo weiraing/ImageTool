@@ -1,6 +1,5 @@
 #include "features/seal/Seal.h"
 
-#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
@@ -754,25 +753,25 @@ QImage renderPersonal(const PersonalParams &pp, const QFont &baseFont, const QCo
 QString validate(const Params &p)
 {
     if (p.width < 50 || p.height < 50)
-        return QCoreApplication::translate("Seal", "印章尺寸太小（最小 50×50）。");
+        return "印章尺寸太小（最小 50×50）。";
     if (p.width > 4096 || p.height > 4096)
-        return QCoreApplication::translate("Seal", "印章尺寸太大（最大 4096×4096）。");
+        return "印章尺寸太大（最大 4096×4096）。";
     if (p.color.alpha() == 0)
-        return QCoreApplication::translate("Seal", "印章颜色是全透明的，导出会什么都看不到。");
+        return "印章颜色是全透明的，导出会什么都看不到。";
     switch (p.shape) {
     case Shape::Round:
         if (p.round.center == CenterPattern::Image && !p.round.imagePath.isEmpty()
             && !QFileInfo::exists(p.round.imagePath))
-            return QCoreApplication::translate("Seal", "中心图片读不到：\n%1").arg(p.round.imagePath);
+            return QString::fromUtf8("中心图片读不到：\n%1").arg(p.round.imagePath);
         if (p.round.mainText.trimmed().isEmpty() && p.round.rider1.trimmed().isEmpty()
             && p.round.rider2.trimmed().isEmpty() && p.round.rider3.trimmed().isEmpty()
             && p.round.bottomText.trimmed().isEmpty() && p.round.innerText.trimmed().isEmpty()
             && !(p.round.center == CenterPattern::Preset && p.round.centerPreset < 24))
-            return QCoreApplication::translate("Seal", "没有任何文字或图案，至少填一个。");
+            return "没有任何文字或图案，至少填一个。";
         break;
     case Shape::Square:
         if (p.square.text.trimmed().isEmpty())
-            return QCoreApplication::translate("Seal", "方形章正文是空的。");
+            return "方形章正文是空的。";
         break;
     case Shape::Ellipse:
         if (p.ellipse.company.trimmed().isEmpty() && p.ellipse.stampName.trimmed().isEmpty()
@@ -780,13 +779,13 @@ QString validate(const Params &p)
             && (p.ellipse.centerType == EllipseCenter::None
                 || (p.ellipse.centerType == EllipseCenter::Text
                     && p.ellipse.centerText.trimmed().isEmpty())))
-            return QCoreApplication::translate("Seal", "没有任何文字或图案，至少填一个。");
+            return "没有任何文字或图案，至少填一个。";
         break;
     case Shape::Personal:
         if (p.personal.text.trimmed().isEmpty())
-            return QCoreApplication::translate("Seal", "私章文字是空的。");
+            return "私章文字是空的。";
         if (p.personal.text.size() > 4)
-            return QCoreApplication::translate("Seal", "私章文字最多 4 个字（站方口径，超出会被拒）。");
+            return "私章文字最多 4 个字（站方口径，超出会被拒）。";
         break;
     }
     return {};
@@ -832,7 +831,7 @@ Result render(const Params &p)
         break;
     }
     if (r.image.isNull()) {
-        r.error = QCoreApplication::translate("Seal", "渲染过程发生异常");
+        r.error = "渲染过程发生异常";
         return r;
     }
     // DPI 写进 PNG 的 pHYs 块：Word/WPS 里按物理尺寸插入时用得上（米/像素 = DPI/0.0254）。

@@ -3,7 +3,6 @@
 #include "core/io/ImageIO.h"
 #include "features/idphoto/IdMatting.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 
@@ -27,23 +26,23 @@ QString normalized(const QString &path)
 QVector<BackgroundPreset> defaultBackgroundPresets()
 {
     return {
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "白")), 0, tcolor(0x00FFFFFF), {}},
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "蓝")), 0, tcolor(0x00FF0000), {}},
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "标准蓝")), 0, tcolor(14388803), {}},
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "红")), 0, tcolor(0x000000FF), {}},
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "青")), 0, tcolor(0x00FFFF00), {}},
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "背景图 1")), 1, qRgb(0, 0, 0),
+        {QString::fromUtf8("白"), 0, tcolor(0x00FFFFFF), {}},
+        {QString::fromUtf8("蓝"), 0, tcolor(0x00FF0000), {}},
+        {QString::fromUtf8("标准蓝"), 0, tcolor(14388803), {}},
+        {QString::fromUtf8("红"), 0, tcolor(0x000000FF), {}},
+        {QString::fromUtf8("青"), 0, tcolor(0x00FFFF00), {}},
+        {QString::fromUtf8("背景图 1"), 1, qRgb(0, 0, 0),
          QStringLiteral("6")},
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "背景图 2")), 1, qRgb(0, 0, 0),
+        {QString::fromUtf8("背景图 2"), 1, qRgb(0, 0, 0),
          QStringLiteral("7")},
-        {QString::fromUtf8(QT_TRANSLATE_NOOP("IdBackset", "背景图 3")), 1, qRgb(0, 0, 0),
+        {QString::fromUtf8("背景图 3"), 1, qRgb(0, 0, 0),
          QStringLiteral("8")},
     };
 }
 
 QString backgroundPresetDisplayName(const BackgroundPreset &p)
 {
-    return QCoreApplication::translate("IdBackset", p.name.toUtf8().constData());
+    return p.name;
 }
 
 QString resolveBackgroundImage(const QString &specsDir, const QString &imageName)

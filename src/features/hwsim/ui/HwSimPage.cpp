@@ -23,7 +23,6 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -96,7 +95,6 @@ const QString kSampleText = QStringLiteral(
     "有些字写得轻快，有些字却匆匆带过。看着这些不太工整的笔画，反而让人觉得亲切。\n\n"
     "不一定每一行都得整齐划一，写得自然一点，留住纸面上真实的温度。");
 
-// ⚠️ 名字用 QT_TRANSLATE_NOOP 而非 tr()（tr 要求字面量参数）；取值用 QCoreApplication::translate，lupdate 能扫到。
 struct InkPreset
 {
     const char *name;
@@ -104,18 +102,18 @@ struct InkPreset
 };
 
 const InkPreset kInkPresets[] = {
-    {QT_TRANSLATE_NOOP("HwSimPage", "纯黑"),   0,   0,   0},
-    {QT_TRANSLATE_NOOP("HwSimPage", "蓝黑"),  27,  42,  82},
-    {QT_TRANSLATE_NOOP("HwSimPage", "蓝色"),  31,  78, 156},
-    {QT_TRANSLATE_NOOP("HwSimPage", "深灰"),  60,  60,  60},
-    {QT_TRANSLATE_NOOP("HwSimPage", "墨绿"),  30,  91,  58},
-    {QT_TRANSLATE_NOOP("HwSimPage", "棕色"),  90,  58,  34},
-    {QT_TRANSLATE_NOOP("HwSimPage", "红色"), 178,  34,  34},
+    {"纯黑",   0,   0,   0},
+    {"蓝黑",  27,  42,  82},
+    {"蓝色",  31,  78, 156},
+    {"深灰",  60,  60,  60},
+    {"墨绿",  30,  91,  58},
+    {"棕色",  90,  58,  34},
+    {"红色", 178,  34,  34},
 };
 constexpr int kInkPresetCount = int(sizeof(kInkPresets) / sizeof(kInkPresets[0]));
 
 // 末项「自定义…」的 userData 是无效 QColor —— 用「有效/无效」区分常见墨色与自定义（表里加减颜色不用改判断）。
-constexpr const char *kInkCustomLabel = QT_TRANSLATE_NOOP("HwSimPage", "自定义…");
+constexpr const char *kInkCustomLabel = "自定义…";
 
 // 本页两个 Tab 的卡片宽度下限（每张卡都按它设 setPageCardMinWidth）。
 // ⚠️ 卡内布局按最窄情况算：卡宽 148 → 内容区 122，每行「标签+4+控件」必须 ≤122 否则被边框静默裁掉；改布局前把窗口缩到最小量一遍。
@@ -198,10 +196,10 @@ void HwSimPage::buildParamPages()
         inkCombo_->setToolTip(HwSimPage::tr("精确取色选「自定义…」，或点右边色块"));
         for (int i = 0; i < kInkPresetCount; ++i) {
             const InkPreset &ip = kInkPresets[i];
-            inkCombo_->addItem(QCoreApplication::translate("HwSimPage", ip.name),
+            inkCombo_->addItem(ip.name,
                                QVariant::fromValue(QColor(ip.r, ip.g, ip.b)));
         }
-        inkCombo_->addItem(QCoreApplication::translate("HwSimPage", kInkCustomLabel),
+        inkCombo_->addItem(kInkCustomLabel,
                            QVariant::fromValue(QColor()));
         // 窄卡里标签+色块已占 80，下拉只剩 42 连 2 字墨色名都显示不全 ⇒ 标签用「墨色」；无障碍名仍是「字体颜色」（自动化契约）。
         makeComboCompact(inkCombo_, 64);

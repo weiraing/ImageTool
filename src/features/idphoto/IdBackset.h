@@ -21,7 +21,7 @@ struct BackgroundPreset {
 // ⚠️ Delphi 的 TColor 是 0x00BBGGRR（低字节是红）⇒ 14388803 = 0x00DB9B43 = RGB(67,155,219)。
 QVector<BackgroundPreset> defaultBackgroundPresets();
 
-// 预设显示名（QT_TRANSLATE_NOOP 存中文原文，这里按 "IdBackset" 上下文翻译）。
+// 预设显示名（中文原文）。
 QString backgroundPresetDisplayName(const BackgroundPreset &p);
 
 QString resolveBackgroundImage(const QString &specsDir, const QString &imageName);

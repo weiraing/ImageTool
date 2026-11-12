@@ -1,7 +1,6 @@
 #include "features/mosaic/MosaicInfoFormat.h"
 
 #include <QColor>
-#include <QCoreApplication>
 
 #include <cmath>
 
@@ -11,16 +10,16 @@ QString mosaicFmtLen(int px, LenUnit unit, int dpi, int tilePixelWidth)
 {
     const int d = qMax(1, dpi);
     if (unit == LenUnit::Pixel)
-        return QCoreApplication::translate("MosaicPage", "%1 像素").arg(px);
+        return QString::fromUtf8("%1 像素").arg(px);
     // 「块镶元」= 这段长度相当于多少个镶元宽（原版信息面板的第 4 个口径）
     if (unit == LenUnit::Tiles) {
         const int t = qMax(1, tilePixelWidth);
-        return QCoreApplication::translate("MosaicPage", "%1 块")
+        return QString::fromUtf8("%1 块")
             .arg(double(px) / t, 0, 'f', 2);
     }
     const QString unitName = unit == LenUnit::Inch
-        ? QCoreApplication::translate("MosaicPage", "英寸")
-        : QCoreApplication::translate("MosaicPage", "厘米");
+        ? "英寸"
+        : "厘米";
     return QStringLiteral("%1 %2").arg(pixelToLen(px, unit, d), 0, 'f', 2).arg(unitName);
 }
 
@@ -52,14 +51,14 @@ QString mosaicInfoHtml(const MosaicInfo &info, const MosaicParams &params,
 
     // 原版「List」行报的是「多少张横/方图 + 多少张竖图」，用来判断该选什么样式
     const QString tiles = view.hasLibrary
-        ? QCoreApplication::translate("MosaicPage", "横/方 %1 + 竖 %2%3")
+        ? QString::fromUtf8("横/方 %1 + 竖 %2%3")
               .arg(view.landCount)
               .arg(view.portCount)
               .arg(view.skippedCount > 0
-                       ? QCoreApplication::translate("MosaicPage", "（跳过 %1）")
+                       ? QString::fromUtf8("（跳过 %1）")
                              .arg(view.skippedCount)
                        : QString())
-        : QCoreApplication::translate("MosaicPage", "未载入");
+        : "未载入";
 
     const int borderPx = int(std::lround(
         params.borderSize * (params.borderUnit == LenUnit::Pixel
@@ -70,9 +69,7 @@ QString mosaicInfoHtml(const MosaicInfo &info, const MosaicParams &params,
 
     // 蒙板模式（原版手册 pp.）：行列/镶元尺寸/细分都没有意义，换成色块数与蒙板尺寸。
     if (params.sizeUnit == LenUnit::MaskFile) {
-        const QString html = QCoreApplication::translate(
-            "MosaicPage",
-            "<table cellspacing='0' cellpadding='0'>"
+        const QString html = QString::fromUtf8("<table cellspacing='0' cellpadding='0'>"
             "<tr><td>蒙板尺寸&nbsp;&nbsp;</td><td>%1 × %2</td>"
             "<td width='26'></td><td>色&nbsp;&nbsp;&nbsp;&nbsp;块&nbsp;&nbsp;</td><td>%3 块</td></tr>"
             "<tr><td>原始图片&nbsp;&nbsp;</td><td>%4</td>"
@@ -102,19 +99,17 @@ QString mosaicInfoHtml(const MosaicInfo &info, const MosaicParams &params,
     const QString baseCountHtml = tooFewCells
         ? QStringLiteral("<span style='color:%1;'><b>%2</b></span>")
               .arg(QColor(view.warnColorHex).name())
-              .arg(QCoreApplication::translate("MosaicPage", "%1 块").arg(totalCells))
-        : QCoreApplication::translate("MosaicPage", "%1 块").arg(totalCells);
+              .arg(QString::fromUtf8("%1 块").arg(totalCells))
+        : QString::fromUtf8("%1 块").arg(totalCells);
 
     const QString styleCell = patternIsParquet(params.pattern)
-        ? QCoreApplication::translate("MosaicPage", "%1 · %2 块")
+        ? QString::fromUtf8("%1 · %2 块")
               .arg(info.patternName).arg(info.baseCells)
         : QStringLiteral("%1 · %2 × %3 = %4")
               .arg(info.patternName).arg(info.cols).arg(info.rows).arg(baseCountHtml);
 
     // 两列 × 5 行，条目对齐原版「马赛克图信息」面板
-    const QString html = QCoreApplication::translate(
-        "MosaicPage",
-        "<table cellspacing='0' cellpadding='0'>"
+    const QString html = QString::fromUtf8("<table cellspacing='0' cellpadding='0'>"
         "<tr><td>上限尺寸&nbsp;&nbsp;</td><td>%1 × %2</td>"
         "<td width='26'></td><td>镶元尺寸&nbsp;&nbsp;</td><td>%3 × %4</td></tr>"
         "<tr><td>原始图片&nbsp;&nbsp;</td><td>%5</td>"

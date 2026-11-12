@@ -7,7 +7,6 @@
 #include "features/hwsim/HwSim.h"
 
 // 手写模拟：素材下拉的 tooltip 与「派生提示」文案组装（纯文本，无 I/O / 无控件引用）。
-// ⚠️ tr() 一律写显式上下文 QCoreApplication::translate("HwSimPage", …)：裸 tr() 会被按新文件名推断上下文 ⇒ 词条缺失、旧译文被删。
 namespace hwsim {
 
 QString hwsimFontComboTip(const QString &currentText);

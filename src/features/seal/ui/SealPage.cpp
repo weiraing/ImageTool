@@ -49,37 +49,37 @@ constexpr ColorPreset kColorPresets[] = {
     {"红", "#E60012"}, {"蓝", "#0070C0"}, {"绿", "#00B050"}, {"紫", "#7030A0"},
 };
 constexpr int kColorPresetCount = 4;
-constexpr const char *kColorCustomLabel = QT_TRANSLATE_NOOP("SealPage", "自定义…");
+constexpr const char *kColorCustomLabel = "自定义…";
 
 // 中心图案预设名（贴图从原工具 ImageList 提取，resources/seal/patterns/p00..p24）。
 // ⚠️ 顺序即贴图索引即 ini 契约（= 原工具下拉顺序，已用原软件逐项选中截图核对），只许在表尾追加。
 // 0 号 = 实心五角星（原工具出厂默认），24 号 = 空白贴图（即「无图案」）。
 constexpr const char *kPatternNames[] = {
-    QT_TRANSLATE_NOOP("SealPage", "五角星·实心"),
-    QT_TRANSLATE_NOOP("SealPage", "圆形徽章·一"),
-    QT_TRANSLATE_NOOP("SealPage", "圆形徽章·二"),
-    QT_TRANSLATE_NOOP("SealPage", "圆形徽章·三"),
-    QT_TRANSLATE_NOOP("SealPage", "花环徽·一"),
-    QT_TRANSLATE_NOOP("SealPage", "齿轮徽"),
-    QT_TRANSLATE_NOOP("SealPage", "花环徽·二"),
-    QT_TRANSLATE_NOOP("SealPage", "中国地图"),
-    QT_TRANSLATE_NOOP("SealPage", "圆环徽·一"),
-    QT_TRANSLATE_NOOP("SealPage", "圆环徽·二"),
-    QT_TRANSLATE_NOOP("SealPage", "五角星·描边"),
-    QT_TRANSLATE_NOOP("SealPage", "翼形徽"),
-    QT_TRANSLATE_NOOP("SealPage", "星形徽·一"),
-    QT_TRANSLATE_NOOP("SealPage", "星形徽·二"),
-    QT_TRANSLATE_NOOP("SealPage", "圆形徽章·四"),
-    QT_TRANSLATE_NOOP("SealPage", "圆形徽章·五"),
-    QT_TRANSLATE_NOOP("SealPage", "团花徽·一"),
-    QT_TRANSLATE_NOOP("SealPage", "团花徽·二"),
-    QT_TRANSLATE_NOOP("SealPage", "团花徽·三"),
-    QT_TRANSLATE_NOOP("SealPage", "镰刀锤子·一"),
-    QT_TRANSLATE_NOOP("SealPage", "镰刀锤子·二"),
-    QT_TRANSLATE_NOOP("SealPage", "镰刀锤子·三"),
-    QT_TRANSLATE_NOOP("SealPage", "镰刀锤子·四"),
-    QT_TRANSLATE_NOOP("SealPage", "镰刀锤子·五"),
-    QT_TRANSLATE_NOOP("SealPage", "无图案"),
+    "五角星·实心",
+    "圆形徽章·一",
+    "圆形徽章·二",
+    "圆形徽章·三",
+    "花环徽·一",
+    "齿轮徽",
+    "花环徽·二",
+    "中国地图",
+    "圆环徽·一",
+    "圆环徽·二",
+    "五角星·描边",
+    "翼形徽",
+    "星形徽·一",
+    "星形徽·二",
+    "圆形徽章·四",
+    "圆形徽章·五",
+    "团花徽·一",
+    "团花徽·二",
+    "团花徽·三",
+    "镰刀锤子·一",
+    "镰刀锤子·二",
+    "镰刀锤子·三",
+    "镰刀锤子·四",
+    "镰刀锤子·五",
+    "无图案",
 };
 constexpr int kPatternCount = 25;
 constexpr int kPatternBlank = 24;            // 空白贴图 = 「无图案」
@@ -683,12 +683,12 @@ void SealPage::buildPersonalCards()
         // 印面模板：4×3 缩略钮阵列（站方同款矩形预览选块，非长条下拉）。
         // ⚠️ 按钮 id 0..11 = 模板号 1..12 = shapes/s01..s12.png（ini 键 pTemplate 语义不变），只许尾部追加。
         static constexpr const char *kTemplateNames[] = {
-            QT_TRANSLATE_NOOP("SealPage", "001 随形白文"), QT_TRANSLATE_NOOP("SealPage", "002 八角单框"),
-            QT_TRANSLATE_NOOP("SealPage", "003 随形单框"), QT_TRANSLATE_NOOP("SealPage", "004 窄身随形"),
-            QT_TRANSLATE_NOOP("SealPage", "005 整面白文"), QT_TRANSLATE_NOOP("SealPage", "006 四格白文"),
-            QT_TRANSLATE_NOOP("SealPage", "007 单框朱文"), QT_TRANSLATE_NOOP("SealPage", "008 双框四格"),
-            QT_TRANSLATE_NOOP("SealPage", "009 椭圆白文"), QT_TRANSLATE_NOOP("SealPage", "010 随形云纹"),
-            QT_TRANSLATE_NOOP("SealPage", "011 长条叶形"), QT_TRANSLATE_NOOP("SealPage", "012 圆环朱文"),
+            "001 随形白文", "002 八角单框",
+            "003 随形单框", "004 窄身随形",
+            "005 整面白文", "006 四格白文",
+            "007 单框朱文", "008 双框四格",
+            "009 椭圆白文", "010 随形云纹",
+            "011 长条叶形", "012 圆环朱文",
         };
         auto *gridWrap = new QWidget;
         gridWrap->setObjectName(QStringLiteral("ActionRow"));   // 裸容器别吃全局灰底

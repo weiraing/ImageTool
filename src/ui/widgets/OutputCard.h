@@ -17,7 +17,7 @@ class ParamTabs;
 namespace ui {
 
 // 输出卡（「结果写到哪里」）—— 五个功能页共用的深模块：装配 + 刷按钮/示例行 + 目录口径全在此；
-// 档位表与措辞是数据由页面经 OutputSpec 传入（措辞由页面 tr() —— .ts 按类名组织，挪入会作废词条 ⇒ 本模块无可翻译文字）；输出方式按下拉下标理解。
+// 档位表与措辞是数据由页面经 OutputSpec 传入（本模块不含文案）；输出方式按下拉下标理解。
 
 struct OutputMode {
     QString text;

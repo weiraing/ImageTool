@@ -1,4 +1,3 @@
-#include <QCoreApplication>
 
 #include "app/ParamBinder.h"
 
@@ -253,14 +252,14 @@ bool ParamBinder::reset(QWidget *parent, const QString &moduleTitle,
                         const QString &resets, const QString &keeps)
 {
     // 两个从句各带自己的句号，不靠「；\n」「。」这种标点胶水拼接 ——
-    QString text = QCoreApplication::translate("ParamBinder", "确定把「%1」的全部参数恢复为软件初始值吗？\n\n")
+    QString text = QString::fromUtf8("确定把「%1」的全部参数恢复为软件初始值吗？\n\n")
                        .arg(moduleTitle);
     if (!resets.isEmpty())
-        text += QCoreApplication::translate("ParamBinder", "%1都会重置。").arg(resets);
+        text += QString::fromUtf8("%1都会重置。").arg(resets);
     if (!keeps.isEmpty())
-        text += QCoreApplication::translate("ParamBinder", "%1会保留。").arg(keeps);
+        text += QString::fromUtf8("%1会保留。").arg(keeps);
 
-    if (QMessageBox::question(parent, QCoreApplication::translate("ParamBinder", "参数重置"), text,
+    if (QMessageBox::question(parent, "参数重置", text,
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes)
         return false;

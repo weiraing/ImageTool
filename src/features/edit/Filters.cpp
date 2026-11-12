@@ -112,32 +112,32 @@ std::array<quint8, 256> makeLut(const std::function<double(double)> &f)
 } // namespace
 
 namespace {
-// 滤镜显示名登记表：算法层不依赖 tr()，这里用 QT_TRANSLATE_NOOP 登记原文（lupdate 能扫到），
+// 滤镜显示名表：算法层只认 id，显示名（中文原文）由界面层直接取用，
 const char *const kFilterIds[] = {
     "none", "bright", "fresh", "warm", "cool", "vintage", "bw",
     "film", "soft", "vivid", "fade", "sharp", "sketch",
 };
 const char *const kFilterNames[] = {
-    QT_TRANSLATE_NOOP("EditPage", "无滤镜"),
-    QT_TRANSLATE_NOOP("EditPage", "明亮"),
-    QT_TRANSLATE_NOOP("EditPage", "清新"),
-    QT_TRANSLATE_NOOP("EditPage", "暖阳"),
-    QT_TRANSLATE_NOOP("EditPage", "冷调"),
-    QT_TRANSLATE_NOOP("EditPage", "复古"),
-    QT_TRANSLATE_NOOP("EditPage", "黑白"),
-    QT_TRANSLATE_NOOP("EditPage", "胶片"),
-    QT_TRANSLATE_NOOP("EditPage", "柔焦"),
-    QT_TRANSLATE_NOOP("EditPage", "鲜艳"),
-    QT_TRANSLATE_NOOP("EditPage", "褪色"),
-    QT_TRANSLATE_NOOP("EditPage", "锐化"),
-    QT_TRANSLATE_NOOP("EditPage", "素描"),
+    "无滤镜",
+    "明亮",
+    "清新",
+    "暖阳",
+    "冷调",
+    "复古",
+    "黑白",
+    "胶片",
+    "柔焦",
+    "鲜艳",
+    "褪色",
+    "锐化",
+    "素描",
 };
 constexpr int kFilterCount = int(sizeof(kFilterIds) / sizeof(kFilterIds[0]));
 } // namespace
 
 const QVector<FilterInfo> &filters()
 {
-    // 顺序即界面顺序。id 用小写英文（存 ini），name 是原文 —— 界面层用 tr() 显示。
+    // 顺序即界面顺序。id 用小写英文（存 ini），name 是中文原文，界面直接显示。
     static const QVector<FilterInfo> kList = [] {
         QVector<FilterInfo> v;
         v.reserve(kFilterCount);

@@ -723,9 +723,7 @@ void SuperResPage::startDeviceProbe()
                 item.detail = session.error();
             } else if (!item.ok) {
                 item.detail = session.dmlError().isEmpty()
-                                  ? QCoreApplication::translate(
-                                        "SuperResPage",
-                                        "DirectML 会话创建后回退到了 CPU（显卡不支持或显存不足）")
+                                  ? "DirectML 会话创建后回退到了 CPU（显卡不支持或显存不足）"
                                   : session.dmlError();
             }
             result->items.append(item);

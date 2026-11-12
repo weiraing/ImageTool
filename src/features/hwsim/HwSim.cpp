@@ -1,4 +1,3 @@
-#include <QCoreApplication>
 
 #include "features/hwsim/HwSim.h"
 
@@ -381,48 +380,46 @@ void drawStrokes(QImage &canvas, const QVector<Stroke> &strokes, const Params &p
 QString validate(const QImage &background, const QFont &font, const Params &p)
 {
     if (background.isNull())
-        return QCoreApplication::translate("HwSim", "背景图无效或读取失败");
+        return "背景图无效或读取失败";
     if (background.width() > kMaxInt16 || background.height() > kMaxInt16)
-        return QCoreApplication::translate("HwSim", "背景图尺寸超过 %1 像素，无法处理").arg(kMaxInt16);
+        return QString::fromUtf8("背景图尺寸超过 %1 像素，无法处理").arg(kMaxInt16);
     if (font.family().isEmpty())
-        return QCoreApplication::translate("HwSim", "字体无效或加载失败");
+        return "字体无效或加载失败";
 
     const int lineSpacing = p.lineGap + p.fontSize;
     // ⚠️ 竖版把两个轴对调了，检查的边也必须跟着换：「装不下一行」→「装不下一列」。
     if (p.layout == TextLayout::Horizontal) {
         if (background.height() < p.marginUp + lineSpacing + p.marginDown)
-            return QCoreApplication::translate("HwSim", "纸张高度不够：需要 ≥ 上边距 + 行距 + 下边距 = %1 像素")
+            return QString::fromUtf8("纸张高度不够：需要 ≥ 上边距 + 行距 + 下边距 = %1 像素")
                 .arg(p.marginUp + lineSpacing + p.marginDown);
         if (p.fontSize > lineSpacing)
-            return QCoreApplication::translate("HwSim", "字号不能大于行距（行距 = 字竖直间距 + 字号）");
+            return "字号不能大于行距（行距 = 字竖直间距 + 字号）";
         if (background.width() < p.marginLeft + p.fontSize + p.marginRight)
-            return QCoreApplication::translate("HwSim", "纸张宽度不够：需要 ≥ 左边距 + 字号 + 右边距 = %1 像素")
+            return QString::fromUtf8("纸张宽度不够：需要 ≥ 左边距 + 字号 + 右边距 = %1 像素")
                 .arg(p.marginLeft + p.fontSize + p.marginRight);
     } else {
         if (background.width() < p.marginLeft + lineSpacing + p.marginRight)
-            return QCoreApplication::translate("HwSim", "纸张宽度不够：竖版需要 ≥ 左边距 + 列距 + 右边距 = %1 像素")
+            return QString::fromUtf8("纸张宽度不够：竖版需要 ≥ 左边距 + 列距 + 右边距 = %1 像素")
                 .arg(p.marginLeft + lineSpacing + p.marginRight);
         if (p.fontSize > lineSpacing)
-            return QCoreApplication::translate("HwSim", "字号不能大于列距（列距 = 行距设置 + 字号）");
+            return "字号不能大于列距（列距 = 行距设置 + 字号）";
         if (background.height() < p.marginUp + p.fontSize + p.marginDown)
-            return QCoreApplication::translate("HwSim", "纸张高度不够：竖版每列至少要放下一个字（≥ 上边距 + 字号 + 下边距 = %1 像素）")
+            return QString::fromUtf8("纸张高度不够：竖版每列至少要放下一个字（≥ 上边距 + 字号 + 下边距 = %1 像素）")
                 .arg(p.marginUp + p.fontSize + p.marginDown);
     }
     if (p.wordSpacing <= pyFloorDiv(-p.fontSize, 2))
-        return QCoreApplication::translate("HwSim", "字水平间距过小（不能 ≤ 负半个字号）");
+        return "字水平间距过小（不能 ≤ 负半个字号）";
 
     // 段落缩进把每段首行整体推后，缩进大到首行放不下一个字时整行被跳过（不报错、首行凭空消失）—— 提前拦下。
     // 缩进为 0 时这两条不参与，出厂默认行为与参考软件完全一致。
     if (p.paragraphIndent > 0) {
         if (p.layout == TextLayout::Horizontal) {
             if (background.width() < p.marginLeft + p.paragraphIndent + p.fontSize + p.marginRight)
-                return QCoreApplication::translate(
-                           "HwSim", "段落缩进太大：纸张宽度需要 ≥ 左边距 + 缩进 + 字号 + 右边距 = %1 像素")
+                return QString::fromUtf8("段落缩进太大：纸张宽度需要 ≥ 左边距 + 缩进 + 字号 + 右边距 = %1 像素")
                     .arg(p.marginLeft + p.paragraphIndent + p.fontSize + p.marginRight);
         } else {
             if (background.height() < p.marginUp + p.paragraphIndent + p.fontSize + p.marginDown)
-                return QCoreApplication::translate(
-                           "HwSim", "段落缩进太大：纸张高度需要 ≥ 上边距 + 缩进 + 字号 + 下边距 = %1 像素")
+                return QString::fromUtf8("段落缩进太大：纸张高度需要 ≥ 上边距 + 缩进 + 字号 + 下边距 = %1 像素")
                     .arg(p.marginUp + p.paragraphIndent + p.fontSize + p.marginDown);
         }
     }
@@ -440,7 +437,7 @@ Result render(const QString &text, const QImage &background, const QFont &font,
         return res;
     }
     if (text.isEmpty()) {
-        res.error = QCoreApplication::translate("HwSim", "还没有输入文字");
+        res.error = "还没有输入文字";
         return res;
     }
 
@@ -467,7 +464,7 @@ Result render(const QString &text, const QImage &background, const QFont &font,
         res.pages.append(canvas);
 
         if (next <= start) {
-            res.error = QCoreApplication::translate("HwSim", "这一页排不下任何文字，请调小字号/边距或换更大的纸张");
+            res.error = "这一页排不下任何文字，请调小字号/边距或换更大的纸张";
             return res;
         }
         start = next;

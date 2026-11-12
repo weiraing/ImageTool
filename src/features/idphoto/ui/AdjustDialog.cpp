@@ -118,14 +118,14 @@ void AdjustDialog::buildUi()
         int value;
         QSlider **slot;
     } rows[3] = {
-        {QT_TRANSLATE_NOOP("AdjustDialog", "青色"), "Lbl_Cyan",
-         QT_TRANSLATE_NOOP("AdjustDialog", "红色"), "Lbl_Red",
+        {"青色", "Lbl_Cyan",
+         "红色", "Lbl_Red",
          "TB_R", p_.balanceR, &balR_},
-        {QT_TRANSLATE_NOOP("AdjustDialog", "洋红"), "Lbl_Magenta",
-         QT_TRANSLATE_NOOP("AdjustDialog", "绿色"), "Lbl_Green",
+        {"洋红", "Lbl_Magenta",
+         "绿色", "Lbl_Green",
          "TB_G", p_.balanceG, &balG_},
-        {QT_TRANSLATE_NOOP("AdjustDialog", "黄色"), "Lbl_Yellow",
-         QT_TRANSLATE_NOOP("AdjustDialog", "蓝色"), "Lbl_Blue",
+        {"黄色", "Lbl_Yellow",
+         "蓝色", "Lbl_Blue",
          "TB_B", p_.balanceB, &balB_},
     };
     for (const auto &r : rows) {

@@ -33,9 +33,8 @@ struct IdCategory {
 };
 
 // 规格名取显示名。⚠️ 规格名是**数据**（来自 size.mdb / warehouse.tsv 的原文），
-// 不是可翻译文案 —— 它同时是导出文件名的一部分，换语言不该改名。故原样返回。
+// 不是文案 —— 它同时是导出文件名的一部分，故原样返回。
 QString specDisplayName(const IdSpec &spec);
-QString categoryDisplayName(const IdCategory &cat);
 
 const QVector<IdSpec> &allSpecs();
 const QVector<IdCategory> &idCategories();

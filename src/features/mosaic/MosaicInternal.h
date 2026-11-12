@@ -24,7 +24,7 @@ inline constexpr int kMaxWorkEdge = 2400;
 // 等函数访问；界面只按下标存设置，这里的结构不影响已存的参数。
 struct PatternDef {
     MosaicPattern p;
-    const char *name;     // 中文原文（原版 UI 文案），显示前一律过 patternName() 翻译
+    const char *name;     // 中文原文（原版 UI 文案），显示经 patternName()
     double aspect;
     int rowSpan;
     int kind;

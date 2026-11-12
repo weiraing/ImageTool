@@ -1,4 +1,3 @@
-#include <QCoreApplication>
 
 #include "core/io/ImageIO.h"
 
@@ -278,8 +277,8 @@ QStringList supportedReadFilters()
     QStringList patterns;
     for (const QString &f : formats)
         patterns << QStringLiteral("*.") + f;
-    return {QCoreApplication::translate("ImageIO", "图片文件 (%1)").arg(patterns.join(QLatin1Char(' '))),
-            QCoreApplication::translate("ImageIO", "所有文件 (*)")};
+    return {QString::fromUtf8("图片文件 (%1)").arg(patterns.join(QLatin1Char(' '))),
+            "所有文件 (*)"};
 }
 
 }
