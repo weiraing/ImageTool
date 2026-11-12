@@ -272,7 +272,7 @@ ClothDialog::ClothDialog(const QImage &image, const QString &rootDir, QWidget *p
     const QStringList nudgeHints{ClothDialog::tr("服装上移"), ClothDialog::tr("服装下移"),
                                  ClothDialog::tr("服装左移"), ClothDialog::tr("服装右移"),
                                  ClothDialog::tr("服装放大"), ClothDialog::tr("服装缩小")};
-    // ⚠️ 按钮屏幕顺序（↑↓←→ + −）与 algo::ClothNudge 枚举顺序不同 —— 必须显式映射，
+    // ⚠️ 按钮屏幕顺序（↑↓←→ + −）与 algo::ClothNudge 枚举顺序不同 —— 必须显式映射。
     const algo::ClothNudge nudgeOps[6] = {algo::ClothNudge::Up,     algo::ClothNudge::Down,
                                           algo::ClothNudge::Left,   algo::ClothNudge::Right,
                                           algo::ClothNudge::ZoomIn, algo::ClothNudge::ZoomOut};

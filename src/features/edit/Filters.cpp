@@ -112,7 +112,7 @@ std::array<quint8, 256> makeLut(const std::function<double(double)> &f)
 } // namespace
 
 namespace {
-// 滤镜显示名表：算法层只认 id，显示名（中文原文）由界面层直接取用，
+// 滤镜显示名表：算法层只认 id，显示名（中文原文）由界面层直接取用。
 const char *const kFilterIds[] = {
     "none", "bright", "fresh", "warm", "cool", "vintage", "bw",
     "film", "soft", "vivid", "fade", "sharp", "sketch",

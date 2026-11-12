@@ -29,7 +29,7 @@ struct RemoveOptions {
 
 QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &opt = {});
 
-// 「纹理修补」(RemoveMode::Texture) 在**洞外也会改动一圈**像素 —— 这是原版引擎的
+// 「纹理修补」(RemoveMode::Texture) 在**洞外也会改动一圈**像素 —— 这是原版引擎的行为。
 int textureOutsideBand(int w, int h);
 
 QImage makeMask(const QSize &size);

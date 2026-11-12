@@ -84,7 +84,7 @@ private:
     void refreshButtons();
     void refreshPreview();
     void setTipForRubberFun();
-    // 竖长图左右不再空出一大片浅灰。
+    // 竖长图避免左右空出一大片浅灰。
     void fitPhotoArea();
     void syncStatus();
     void invalidateResult(bool backToOrig);

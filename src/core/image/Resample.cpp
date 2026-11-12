@@ -152,7 +152,7 @@ QImage resampleImage(const QImage &src, const QSize &target, ScaleAlgo algo)
         return src;
     dst.fill(Qt::transparent);
 
-    // 先横后纵。横向结果按行缓存（只留核跨度内的源行），峰值内存 ≈ 核跨度 × 目标宽度，
+    // 先横后纵。横向结果按行缓存（只留核跨度内的源行），峰值内存 ≈ 核跨度 × 目标宽度。
     std::map<int, std::vector<float>> rows;
 
     const auto filterRow = [&](int y) {

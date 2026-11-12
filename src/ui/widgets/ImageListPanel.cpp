@@ -109,7 +109,7 @@ ImageListPanel::ImageListPanel(QWidget *parent)
     // 高度钉到 Theme::kHeadButtonHeight，否则 QSS 的 min-height 会把整行撑高。
     auto *title = new QLabel(ImageListPanel::tr("图片列表"));
     title->setObjectName(QStringLiteral("PanelTitle"));
-    // 与 CanvasPane 同一条口径：行高 = 行内最高项，标题自己也钉到 kHeadButtonHeight，
+    // 与 CanvasPane 同一条口径：行高 = 行内最高项，标题自己也钉到 kHeadButtonHeight。
     title->setFixedHeight(Theme::kHeadButtonHeight);
 
     // ⚠️ 宽度账：标题+标签+下拉+视图按钮+间隙 ≈ 192，挤不下时 Qt 静默裁掉最右端的「切换视图」，加东西前先按式子算。
@@ -124,7 +124,7 @@ ImageListPanel::ImageListPanel(QWidget *parent)
     scope_->setToolTip(ImageListPanel::tr("运行时处理哪些图片"));
     ParamCard::hugContents(scope_);
     {
-        // 译文变长时不许撑破标题行（超出就画省略号，绝不把右边的「切换视图」挤出去）
+        // 条目文字过长时不许撑破标题行（超出就画省略号，绝不把右边的「切换视图」挤出去）
         const QFontMetrics fm(scope_->font());
         int w = 0;
         for (int i = 0; i < scope_->count(); ++i)
@@ -137,9 +137,9 @@ ImageListPanel::ImageListPanel(QWidget *parent)
     viewBtn_ = Theme::iconButton(QStringLiteral("grid"),
                                  ImageListPanel::tr("切换为网格视图"), 26);
     viewBtn_->setFixedHeight(Theme::kHeadButtonHeight);
-    // ⚠️ inHead 才是真正钉死高度的：光 setFixedHeight 会被基础规则 min-height 改回 20，
+    // ⚠️ inHead 才是真正钉死高度的：光 setFixedHeight 会被基础规则 min-height 改回 20。
     viewBtn_->setProperty("inHead", true);
-    // ⚠️ accessibleName 固定成「切换视图」，不能让它跟着 tip 走（iconButton 默认拿 tip 当名字）：
+    // ⚠️ accessibleName 固定成「切换视图」，不能让它跟着 tip 走（iconButton 默认拿 tip 当名字）。
     viewBtn_->setAccessibleName(ImageListPanel::tr("切换视图"));
 
     auto *head = new QHBoxLayout;
@@ -223,8 +223,7 @@ ImageListPanel::ImageListPanel(QWidget *parent)
 
         const QAction *chosen = menu.exec(list_->viewport()->mapToGlobal(pos));
         if (chosen == revealAct) {
-            QProcess::startDetached(QStringLiteral("explorer.exe"),
-                                    {QStringLiteral("/select,") + nativeFile(path)});
+            ui::revealInExplorer(path);
         } else if (chosen == copyAct) {
             QApplication::clipboard()->setText(nativeFile(path));
         } else if (chosen == removeAct) {
@@ -450,16 +449,16 @@ void ImageListPanel::applyViewMode()
     // ⚠️ setViewMode(IconMode) 会把 Movement 改成 Free（图标可以拖着摆位）。
     //    本列表的条目顺序就是工作集顺序，不能被拖乱 —— 显式按回 Static。
     list_->setMovement(QListView::Static);
-    // ⚠️ 网格能否成两列的关键：静态网格布局 itemsInRow = wrap ? max(1, 视口宽/gridWidth) : 1，
+    // ⚠️ 网格能否成两列的关键：静态网格布局 itemsInRow = wrap ? max(1, 视口宽/gridWidth) : 1。
     list_->setWrapping(grid);
-    // ⚠️ resizeMode 默认 Fixed = 只排一次版（构造时按默认 640×480 算），落到真实分栏宽度也不重排，
+    // ⚠️ resizeMode 默认 Fixed = 只排一次版（构造时按默认 640×480 算），落到真实分栏宽度也不重排，故要显式设 Adjust。
     list_->setResizeMode(QListView::Adjust);
     // 图标只是**显示尺寸**：缓存里那份位图由 QIcon 自己缩，不用重建条目。
     list_->setIconSize(grid ? kGridIcon : kRowIcon);
     list_->setWordWrap(grid);
-    // 省略模式必须跟着换：ElideMiddle 时 QCommonStyle 走省略分支、不看 WrapText 标志，
+    // 省略模式必须跟着换：ElideMiddle 时 QCommonStyle 走省略分支、不看 WrapText 标志。
     list_->setTextElideMode(grid ? Qt::ElideNone : Qt::ElideMiddle);
-    // 网格：文件名居中、贴着缩略图下沿；列表：左对齐垂直居中（与原来一致）。
+    // 网格：文件名居中、贴着缩略图下沿；列表：左对齐垂直居中。
     list_->setItemAlignment(grid ? (Qt::AlignHCenter | Qt::AlignTop)
                                  : (Qt::AlignLeft | Qt::AlignVCenter));
     list_->setGridSize(grid ? kGridCell : QSize());

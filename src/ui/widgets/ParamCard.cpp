@@ -98,8 +98,7 @@ void ParamCard::hugSpin(QAbstractSpinBox *spin)
 {
     if (!spin)
         return;
-    // 注意用 spin->font()：主题字体是 QApplication::setFont() 设的，
-    // 构造期就已经生效，所以这里量到的 metrics 和运行时一致。
+    // 注意用 spin->font()：主题字体是 QApplication::setFont() 设的，构造期就已经生效，所以这里量到的 metrics 和运行时一致。
     spin->setFixedWidth(longestSpinWidth(spin) + kSpinChrome);
 }
 
@@ -348,8 +347,7 @@ void ParamCard::addInlineRow(const QList<QWidget *> &widgets, int spacing)
 void ParamCard::addPairRow(const QString &nameA, QWidget *a, const QString &nameB, QWidget *b,
                            int labelWidth, int spacing)
 {
-    // 每半栏 = 「名称 + 控件」。**控件紧贴名称**（见 canGrowHorizontally 的说明）：
-    // 只有能长大的控件才吃 stretch，固定宽度的控件后面补一个弹性项把余量甩到半栏末尾。
+    // 每半栏 = 「名称 + 控件」。**控件紧贴名称**（见 canGrowHorizontally）：能长大的吃 stretch，定宽控件后面补弹性项把余量甩到半栏末尾。
     const auto put = [](QHBoxLayout *half, const QString &name, QWidget *w, int labelWidth) {
         auto *label = new QLabel(name);
         if (labelWidth > 0)
@@ -398,8 +396,7 @@ void ParamCard::addPairRowContent(const QString &nameA, QWidget *a,
 
 void ParamCard::alignPairColumns()
 {
-    // 第一列宽度 = 本卡所有「按内容分宽的双列行」第一组的最大宽度（用 Qt 自己算的
-    // sizeHint，不自己量字体）。必须在全部 addPairRowContent() 之后调用。
+    // 第一列宽度 = 本卡所有「按内容分宽的双列行」第一组的最大宽度（用 Qt 的 sizeHint，不自己量字体）；必须在全部 addPairRowContent() 之后调用。
     int w = 0;
     for (const QWidget *c : contentRows_)
         w = qMax(w, c->sizeHint().width());

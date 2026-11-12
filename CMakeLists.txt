@@ -279,9 +279,6 @@ if(BUILD_CORE_TEST)
     target_link_libraries(paramgate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
     imagetool_strict_warnings(paramgate)
 
-
-    # QML 页面加载门禁（Phase 1）：登记在 pages 表里的页面逐个真加载（离屏），漏登记 = 页没人验。
-
     # 图像编辑页参数契约门禁（2026-10-18「图像编辑模块相应设置也要落在对应文件中」）：
     # 三段一次冻住 —— A 键表（键 = 出厂默认）、B 接线（每个绑定控件改一次都要点着落盘防抖）、
     # C 往返（apply → flushParams 写盘 → 读盘逐键比对 → 再构造第二个页面读回来）。

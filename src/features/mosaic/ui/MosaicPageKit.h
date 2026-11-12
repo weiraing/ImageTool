@@ -6,7 +6,7 @@
 #include "features/mosaic/ui/MosaicPage.h"
 #include "ui/Theme.h"
 #include "ui/widgets/ParamCard.h"
-// ⚠️ ParamTabs.h **不是**死 include：`params()` 来自基类 WorkbenchPage、返回 `ParamTabs *`，
+// ⚠️ ParamTabs.h **不是**死 include：`params()` 来自基类 WorkbenchPage、返回 `ParamTabs *`。
 #include "ui/widgets/ParamTabs.h"
 
 #include <QAbstractItemView>
@@ -41,7 +41,7 @@ struct NumItem {
     int unit = -1;   // 档位自带的单位（只有「分辨率」用；-1 = 不带单位）
 };
 
-// ⚠️ 可编辑下拉框**不能**用 hugContents 定宽：AdjustToContents 按「当前文字 + 内边距」估宽，
+// ⚠️ 可编辑下拉框**不能**用 hugContents 定宽：AdjustToContents 按「当前文字 + 内边距」估宽，会随内容飘。
 inline void hugEditableCombo(QComboBox *c)
 {
     const QFontMetrics fm(c->font());
@@ -118,7 +118,7 @@ inline void setNumComboValue(QComboBox *c, int v, const QString &unit)
     c->setEditText(QStringLiteral("%1%2").arg(v).arg(unit));
 }
 
-// 「分辨率」档位的写值：数值 **和** 单位都要对上。⚠️ 不能直接用 setNumComboValue：
+// 「分辨率」档位的写值：数值 **和** 单位都要对上。⚠️ 不能直接用 setNumComboValue，单位要单独对。
 inline void setResCombo(QComboBox *c, int v, algo::ResUnit u)
 {
     if (!c || v < 0)

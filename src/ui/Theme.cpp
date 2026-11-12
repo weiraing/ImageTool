@@ -32,7 +32,7 @@ QString iconResource(const QString &name)
         {"superres", "regular/superres"},
         {"add", "regular/add"},             {"folder", "regular/folder"},
         {"remove", "regular/remove"},
-        // close = 取消/放弃语义的「叉」：字形就是 Phosphor X（复用 winClose 的资源，
+        // close = 取消/放弃语义的「叉」：字形就是 Phosphor X（复用 winClose 的资源，不另开条目）。
         {"close", "regular/winClose"},
         {"clear", "regular/clear"},
         {"rotateR", "regular/rotateR"},     {"rotateL", "regular/rotateL"},
@@ -78,8 +78,8 @@ QString iconResource(const QString &name)
         // 印章页类型标签（circle/square 同源风格新画）：ellipse = 横椭圆环；sealScript = 方框 + 篆划。
         {"ellipse", "regular/ellipse"},     {"sealScript", "regular/sealScript"},
         {"redo", "regular/redo"},           {"undo2", "regular/undo2"},
-        // ⚠️ 撤销/重做有两套字形，别混用：
-        //   undo2/redo = 直/圆圈箭头（工具栏「选择」语义）；undoArc/redoArc = 带弧度回转箭头（小工具条「撤销/重做」）。
+        // ⚠️ 撤销/重做有两套字形，别混用：undo2/redo = 直/圆圈箭头（工具栏「选择」语义）；
+        //   undoArc/redoArc = 带弧度回转箭头（小工具条「撤销/重做」）。
         {"undoArc", "regular/undoArc"},     {"redoArc", "regular/redoArc"},
         {"zoomin", "regular/zoomin"},       {"zoomout", "regular/zoomout"},
         {"fitSize", "regular/fitSize"},     {"oneToOne", "regular/oneToOne"},
@@ -290,8 +290,7 @@ QString buildStyleSheet()
     const QColor arrowColor(Theme::kTextSecondary);
     s.replace(QLatin1String("{{arrowDown}}"), arrowUrl(QStringLiteral("chevronDown"), arrowColor, 10));
     s.replace(QLatin1String("{{arrowUp}}"), arrowUrl(QStringLiteral("chevronUp"), arrowColor, 8));
-    // 勾选框的选中对勾：accent 底上的白 check（原生样式在 QSS 接管下画不出勾选态，
-    // 见 style.qss indicator 段注释；同箭头机制现画 + 落盘缓存）
+    // 勾选框的选中对勾：accent 底上的白 check（原生样式在 QSS 接管下画不出勾选态，见 style.qss indicator 段注释；同箭头机制现画 + 落盘缓存）
     s.replace(QLatin1String("{{checkMark}}"),
               arrowUrl(QStringLiteral("check"), QColor(Theme::kSurface), 11));
     // 禁用+勾选：45% 透明对勾（iconDual 禁用态同口径）
@@ -307,8 +306,7 @@ QString buildStyleSheet()
 
 QIcon Theme::icon(const QString &name, int px, const QColor &color)
 {
-    // color 无效 = 自动取色（autoIconColor，未登记回退墨色）。
-    // ⚠️ 缓存键必须用解析后的颜色：无效 QColor 的 name() 是 #000000，会跟显式黑色撞键。
+    // color 无效 = 自动取色（autoIconColor，未登记回退墨色）；⚠️ 缓存键必须用解析后的颜色：无效 QColor 的 name() 是 #000000，会跟显式黑色撞键。
     const QColor sema = autoIconColor(name);
     const QColor ink = color.isValid() ? color
                                        : (sema.isValid() ? sema : QColor(kText));
@@ -367,7 +365,7 @@ QPushButton *Theme::glyphButton(const QString &glyph, const QString &text, const
 QPushButton *Theme::accentButton(const QString &glyph, const QString &text, const QString &tip)
 {
     auto *b = new QPushButton(text);
-    // 强调底上的图标必须是白色；但禁用态底色会变成浅灰，白图标会「消失」，
+    // 强调底上的图标必须是白色；但禁用态底色会变成浅灰，白图标会「消失」，禁用态要换灰。
     QIcon ic;
     ic.addPixmap(glyphPixmap(glyph, 15, QColor(Qt::white)), QIcon::Normal);
     ic.addPixmap(glyphPixmap(glyph, 15, QColor(kTextMuted)), QIcon::Disabled);
@@ -396,14 +394,19 @@ void Theme::apply(QApplication *app)
 }
 
 namespace {
+// strict=false（全局默认）：有焦点的控件自己处理滚轮；不在滚动区里也不拦。
+// strict=true（印章页口径）：有焦点也拦、滚动区外也吞 —— 页面要求一律不靠滚轮换值。
 class WheelGuard : public QObject {
+public:
+    explicit WheelGuard(bool strict = false) : strict_(strict) {}
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
         if (event->type() != QEvent::Wheel)
             return false;
         auto *w = qobject_cast<QWidget *>(watched);
-        if (!w || w->hasFocus())
+        if (!w || (!strict_ && w->hasFocus()))
             return false;
         for (QWidget *p = w->parentWidget(); p; p = p->parentWidget()) {
             if (auto *area = qobject_cast<QAbstractScrollArea *>(p)) {
@@ -412,10 +415,14 @@ protected:
                 return true;
             }
         }
-        return false;
+        return strict_;
     }
+
+private:
+    bool strict_;
 };
 WheelGuard g_wheelGuard;
+WheelGuard g_strictWheelGuard{true};
 }
 
 void Theme::applyWheelGuard(QWidget *root)
@@ -424,4 +431,10 @@ void Theme::applyWheelGuard(QWidget *root)
         box->installEventFilter(&g_wheelGuard);
     for (QAbstractSpinBox *spin : root->findChildren<QAbstractSpinBox *>())
         spin->installEventFilter(&g_wheelGuard);
+}
+
+void Theme::applyStrictComboWheelGuard(QWidget *root)
+{
+    for (QComboBox *box : root->findChildren<QComboBox *>())
+        box->installEventFilter(&g_strictWheelGuard);
 }

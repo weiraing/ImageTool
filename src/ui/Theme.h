@@ -47,6 +47,9 @@ void apply(QApplication *app);
 
 void applyWheelGuard(QWidget *root);
 
+// 印章页口径：下拉一律不靠滚轮换项（有焦点也不放行、不在滚动区里也吞掉），只装组合框。
+void applyStrictComboWheelGuard(QWidget *root);
+
 // color 无效（默认）= 自动取色：按语义色表上色（Theme.cpp 的 autoIconColor，未登记回退墨色）。
 // ⚠️ 窗口控制键、强调底白图标、取色色块等场景必须显式传色，别依赖默认值。
 QIcon icon(const QString &name, int px = 16, const QColor &color = QColor());

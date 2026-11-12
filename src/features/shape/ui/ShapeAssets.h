@@ -11,13 +11,13 @@ class ParamBinder;
 
 namespace shapeui {
 
-// 形状页里**来自页面之外**的资源：两种颜色、两张图（背景照片 / 订制形状）、文字参数（字体/粗斜体/字距/竖排）。
-// 漏抄一句没有东西会响）、ini 键散在 buildParamPages 里与状态隔 100 行。
+// 形状页里**来自页面之外**的资源：两种颜色、两张图（背景照片 / 订制形状）、文字参数（字体/粗斜体/字距/竖排）——
+// 从前散在页面各 picker 里（漏抄一句没有东西会响）、ini 键与状态隔 100 行，收进本类 + Hooks。
 // ⚠️ **本类不含任何用户可见文案**：文案一律留在页面组装。
 class ShapeAssets
 {
 public:
-    // 变更之后的通知。与 `ShapeAnimPlayback::Hooks` 同一套做法：页面在构造期注入，
+    // 变更之后的通知。与 `ShapeAnimPlayback::Hooks` 同一套做法：页面在构造期注入。
     struct Hooks {
         std::function<void()> onAppearanceChanged;
         std::function<void()> onCustomShapeChanged;
@@ -26,7 +26,7 @@ public:
 
     void setHooks(Hooks h) { hooks_ = std::move(h); }
 
-    // 把本类这 9 个 ini 键登记进 binder。⚠️ 键名/键类型一字不差（bindValue 挂成员、两张图走 bindPath）——
+    // 把本类这 9 个 ini 键登记进 binder。⚠️ 键名/键类型一字不差（bindValue 挂成员、两张图走 bindPath）。
     void bindInto(ParamBinder &binder);
 
     QColor bgColor() const { return bgColor_; }
@@ -48,7 +48,7 @@ public:
     void setBgPhoto(const QString &path);
     void setCustomShape(const QString &path);
     void setTextShape(const TextShape &t);
-    // 「参数重置」用：文字参数回出厂，**静默**（不喊 Hooks）—— 页面紧接着的 applyState() 自己会刷，
+    // 「参数重置」用：文字参数回出厂，**静默**（不喊 Hooks）—— 页面紧接着的 applyState() 自己会刷。
     void resetTextShape() { text_ = TextShape(); }
 
     // 「外观 · 预览」背景色块的颜色：颜色 → 用户背景色；透明 → 240 灰；照片 → 210 灰。

@@ -121,7 +121,7 @@ void ParamTabs::relayoutPage(PageInfo &p)
     const int cols = qMax(n, p.colSlots);
 
     const QMargins m = p.row->contentsMargins();
-    // 注意：resizeEvent 里子控件的几何尚未更新（布局是延迟激活的），
+    // 注意：resizeEvent 里子控件的几何尚未更新（布局是延迟激活的）。
     const int pageW = width() - 4;
 
     int sideW = 0;

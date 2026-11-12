@@ -3,6 +3,7 @@
 #include "core/config/AppConfig.h"
 #include "ui/ImageCanvas.h"
 #include "ui/Theme.h"
+#include "ui/UiUtils.h"
 #include "ui/widgets/CanvasPane.h"
 #include "ui/widgets/ParamCard.h"
 #include "ui/widgets/ParamTabs.h"
@@ -33,8 +34,7 @@
 namespace {
 
 constexpr int kAutoPreviewMs = 500;
-// 右侧参数区固定宽（同 EditPage 的控制区思路：固定宽不让预览被挤）。
-// 360 而非 EditPage 的 300：本页参数多是成对 spinbox 同行，取原分栏初始宽度。
+// 右侧参数区固定宽（同 EditPage 的控制区思路：固定宽不让预览被挤）；360 而非 EditPage 的 300：本页参数多是成对 spinbox 同行，取原分栏初始宽度。
 constexpr int kControlWidth = 360;
 constexpr int kCardMinWidth = 280;   // 卡片最小宽 = 控制区宽 - 区块左右边距，兜住最挤的成对行
 
@@ -51,9 +51,8 @@ constexpr ColorPreset kColorPresets[] = {
 constexpr int kColorPresetCount = 4;
 constexpr const char *kColorCustomLabel = "自定义…";
 
-// 中心图案预设名（贴图从原工具 ImageList 提取，resources/seal/patterns/p00..p24）。
-// ⚠️ 顺序即贴图索引即 ini 契约（= 原工具下拉顺序，已用原软件逐项选中截图核对），只许在表尾追加。
-// 0 号 = 实心五角星（原工具出厂默认），24 号 = 空白贴图（即「无图案」）。
+// 中心图案预设名（贴图从原工具 ImageList 提取，resources/seal/patterns/p00..p24）；0 号 = 实心五角星（原工具出厂默认），
+// 24 号 = 空白贴图（即「无图案」）。⚠️ 顺序即贴图索引即 ini 契约（= 原工具下拉顺序，已用原软件逐项选中截图核对），只许在表尾追加。
 constexpr const char *kPatternNames[] = {
     "五角星·实心",
     "圆形徽章·一",
@@ -87,49 +86,14 @@ constexpr int kPatternImageSentinel = 100;   // 「自定义图片」项的 comb
 
 // ── 控件构建辅助 ──────────────────────────────────────────
 
-// 首项「默认字体」= 空族名（走应用默认字体）。⚠️ 出厂默认必须钉在这项：字体枚举随机器/
-// 平台变化（offscreen 下 families() 可能只有 1 项甚至名字是乱码），按枚举结果选默认会让
-// paramgate 契约不稳定；宋体等留给用户自选并持久化。
+// 首项「默认字体」= 空族名（走应用默认字体）。⚠️ 出厂默认必须钉在这项：字体枚举随机器/平台变化
+// （offscreen 下 families() 可能只有 1 项甚至名字是乱码），按枚举结果选默认会让 paramgate 契约不稳定；宋体等留给用户自选并持久化。
 void fillFontCombo(QComboBox *combo)
 {
     combo->addItem(SealPage::tr("默认字体"), QString());
     for (const QString &family : QFontDatabase::families())
         combo->addItem(family, family);
     combo->setCurrentIndex(0);
-}
-
-void makeComboCompact(QComboBox *combo, int minW)
-{
-    ParamCard::hugContents(combo);
-    combo->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    combo->setMinimumWidth(minW);
-}
-
-// 全局 WheelGuard 对「有焦点的下拉」放行，本页要求一律不靠滚轮换项
-class ComboWheelGuard : public QObject {
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override
-    {
-        if (event->type() != QEvent::Wheel)
-            return false;
-        auto *w = qobject_cast<QWidget *>(watched);
-        if (!w)
-            return false;
-        for (QWidget *p = w->parentWidget(); p; p = p->parentWidget()) {
-            if (auto *area = qobject_cast<QAbstractScrollArea *>(p)) {
-                QCoreApplication::sendEvent(area->viewport(), event);
-                break;
-            }
-        }
-        return true;
-    }
-};
-ComboWheelGuard g_comboWheelGuard;
-
-void guardComboWheels(QWidget *root)
-{
-    for (QComboBox *combo : root->findChildren<QComboBox *>())
-        combo->installEventFilter(&g_comboWheelGuard);
 }
 
 // 颜色下拉 + 色块钮（hwsim 的「墨色」行同款）：预设项点选即换色，「自定义…」/点色块弹取色器。
@@ -141,7 +105,7 @@ void addColorRow(ParamCard *card, QComboBox *combo, QPushButton **btn,
     for (int i = 0; i < kColorPresetCount; ++i)
         combo->addItem(SealPage::tr(kColorPresets[i].name), QString::fromLatin1(kColorPresets[i].hex));
     combo->addItem(SealPage::tr(kColorCustomLabel), QString());
-    makeComboCompact(combo, 64);
+    ui::hugCombo(combo, 64);
 
     *btn = Theme::iconButton(QStringLiteral("image"),
                              SealPage::tr("当前印章颜色；点击打开取色器"), 24);
@@ -170,7 +134,7 @@ ParamCard *addStackCard(QVBoxLayout *box, const QString &title)
 }
 
 // ── 类型标签 ⇄ 形状映射 ──
-// 显示顺序沿用参考站（圆形/椭圆/方形/私章）；枚举序 paramgate 契约尾部追加（0圆 1方 2椭圆 3私章）。
+// 显示顺序沿用参考站（圆形/椭圆/方形/私章）；枚举序 paramgate 契约尾部追加（0圆 1方 2椭圆 3私章）；
 // ⚠️ typeGroup_ 按钮 id = Shape 枚举值 = ini 的 shapePage（旧值 0/1 语义不变），栈页号 = 显示序。
 constexpr seal::Shape kTypeOrder[] = {
     seal::Shape::Round, seal::Shape::Ellipse, seal::Shape::Square, seal::Shape::Personal,
@@ -219,7 +183,7 @@ SealPage::SealPage(QWidget *parent)
 
     buildParamPages();
     buildWorkArea();
-    guardComboWheels(this);
+    Theme::applyStrictComboWheelGuard(this);
     wireSignals();
 
     renderJob_.setOnFinished([this] { onRenderFinished(); });
@@ -242,8 +206,7 @@ SealPage::~SealPage()
 
 void SealPage::buildParamPages()
 {
-    // 版式：顶部类型标签栏 + 左侧预览（buildWorkArea）+ 右侧固定宽参数区。
-    // 基类骨架的顶部参数行（ParamTabs）本页不用 —— 收起（空的无页签控件不占高度）。
+    // 版式：顶部类型标签栏 + 左侧预览（buildWorkArea）+ 右侧固定宽参数区；基类骨架的顶部参数行（ParamTabs）本页不用 —— 收起（空的无页签控件不占高度）。
     params()->hide();
 
     // 基类根布局的页边距让位给全宽出血的标签栏（同 EditPage），下方内容边距由 workArea 补回。
@@ -260,9 +223,8 @@ void SealPage::buildParamPages()
     buildTypeBar();
 }
 
-// 站方篆隶书法字体（resources/seal/fonts → data/seal/fonts，POST_BUILD 同步）：
-// 逐个 addApplicationFont 注册进应用字体表。⚠️ 必须在 buildParamPages 之前调用 ——
-// 注册后 QFontDatabase::families() 才能看到它们，四个 tab 的字体下拉才能枚举到。
+// 站方篆隶书法字体（resources/seal/fonts → data/seal/fonts，POST_BUILD 同步）：逐个 addApplicationFont 注册进应用字体表。
+// ⚠️ 必须在 buildParamPages 之前调用 —— 注册后 QFontDatabase::families() 才能看到它们，四个 tab 的字体下拉才能枚举到。
 void SealPage::loadBundledFonts()
 {
     personalFonts_.clear();
@@ -356,7 +318,7 @@ void SealPage::buildRoundCards()
         fontCombo_->setAccessibleName(SealPage::tr("印章字体"));
         fontCombo_->setToolTip(SealPage::tr("列出系统已安装的字体"));
         fillFontCombo(fontCombo_);
-        makeComboCompact(fontCombo_, 60);
+        ui::hugCombo(fontCombo_, 60);
         riderCharWidth_ = ParamCard::makeSpin(50, 200, 100, SealPage::tr("附文字符宽度（% 字形横向拉伸）"));
         card->addPairRowContent(SealPage::tr("印章字体"), fontCombo_,
                                 SealPage::tr("附文字宽"), riderCharWidth_);
@@ -379,7 +341,7 @@ void SealPage::buildRoundCards()
         riderLayout_->setAccessibleName(SealPage::tr("附文排列"));
         riderLayout_->addItem(SealPage::tr("平行线"), int(seal::RiderLayout::Parallel));
         riderLayout_->addItem(SealPage::tr("弧形"), int(seal::RiderLayout::Arc));
-        makeComboCompact(riderLayout_, 64);
+        ui::hugCombo(riderLayout_, 64);
         card->addPairRowContent(SealPage::tr("上下移"), shiftY_, SealPage::tr("附文排列"), riderLayout_);
 
         card->addSeparator();
@@ -453,7 +415,7 @@ void SealPage::buildRoundCards()
         centerCombo_->addItem(SealPage::tr("自定义图片"), kPatternImageSentinel);
         // 出厂默认 = 首项实心五角星（与原工具默认一致）
         centerCombo_->setCurrentIndex(centerCombo_->findData(0));
-        makeComboCompact(centerCombo_, 64);
+        ui::hugCombo(centerCombo_, 64);
 
         centerSize_ = ParamCard::makeSpin(10, 100, 50, SealPage::tr("中心图案占印章半径的比例（%）"));
         // 中心图案与它的大小参数同占一行（输出行统一挪到卡尾，见下）
@@ -518,14 +480,14 @@ void SealPage::buildSquareCards()
         sqBold_->setAccessibleName(SealPage::tr("字体加粗"));
         sqBold_->addItem(SealPage::tr("常规"), 0);
         sqBold_->addItem(SealPage::tr("粗体"), 1);
-        makeComboCompact(sqBold_, 48);
+        ui::hugCombo(sqBold_, 48);
         card->addPairRowContent(SealPage::tr("字号"), sqFontSize_, SealPage::tr("加粗"), sqBold_);
 
         sqCharWidth_ = ParamCard::makeSpin(50, 200, 100, SealPage::tr("字符宽度（% 字形横向拉伸）"));
         sqFontCombo_ = new QComboBox;
         sqFontCombo_->setAccessibleName(SealPage::tr("方形章字体"));
         fillFontCombo(sqFontCombo_);
-        makeComboCompact(sqFontCombo_, 60);
+        ui::hugCombo(sqFontCombo_, 60);
         card->addPairRowContent(SealPage::tr("字符宽"), sqCharWidth_,
                                 SealPage::tr("印章字体"), sqFontCombo_);
 
@@ -589,7 +551,7 @@ void SealPage::buildEllipseCards()
         eCenterType_->addItem(SealPage::tr("★ 五角星"), int(seal::EllipseCenter::Star));
         eCenterType_->addItem(SealPage::tr("自定义文字"), int(seal::EllipseCenter::Text));
         eCenterType_->addItem(SealPage::tr("无"), int(seal::EllipseCenter::None));
-        makeComboCompact(eCenterType_, 64);
+        ui::hugCombo(eCenterType_, 64);
         eCenterSize_ = ParamCard::makeSpin(10, 100, 50, SealPage::tr("中心内容大小（五角星半径 = 大小×0.5）"));
         card->addPairRowContent(SealPage::tr("中心内容"), eCenterType_,
                                 SealPage::tr("大小"), eCenterSize_);
@@ -731,8 +693,7 @@ void SealPage::buildPersonalCards()
         pFontCombo_ = new QComboBox;
         pFontCombo_->setAccessibleName(SealPage::tr("私章字体"));
         pFontCombo_->setToolTip(SealPage::tr("篆隶书法为随软件打包字体（data/seal/fonts），可自行增删文件"));
-        // 出厂钉「默认字体」第一项（paramgate 契约稳定，见 fillFontCombo 注释）；
-        // 打包字体按站方下拉顺序列出（缺文件的自动不出现），文件名茎 = 站方显示名。
+        // 出厂钉「默认字体」第一项（paramgate 契约稳定，见 fillFontCombo 注释）；打包字体按站方下拉顺序列出（缺文件的自动不出现），文件名茎 = 站方显示名。
         pFontCombo_->addItem(SealPage::tr("默认字体"), QString());
         static constexpr const char *kSiteFontOrder[] = {
             "崇羲小篆", "说文解字篆", "峄山碑篆", "中山王篆", "青柳隶书",
@@ -755,7 +716,7 @@ void SealPage::buildPersonalCards()
         pFontCombo_->addItem(SealPage::tr("宋体"), QStringLiteral("宋体"));
         pFontCombo_->addItem(SealPage::tr("黑体"), QStringLiteral("黑体"));
         pFontCombo_->setCurrentIndex(0);
-        makeComboCompact(pFontCombo_, 60);
+        ui::hugCombo(pFontCombo_, 60);
         pFontSize_ = ParamCard::makeSpin(8, 200, 55, SealPage::tr("印章文字字号（像素）"));
         card->addPairRowContent(SealPage::tr("字体"), pFontCombo_, SealPage::tr("字号"), pFontSize_);
 
@@ -774,7 +735,7 @@ void SealPage::buildPersonalCards()
         for (int size : {180, 200, 220, 240, 280, 320, 400})
             pSize_->addItem(SealPage::tr("%1 px").arg(size), size);
         pSize_->setCurrentIndex(pSize_->findData(220));   // 出厂 = 220（站方默认）
-        makeComboCompact(pSize_, 64);
+        ui::hugCombo(pSize_, 64);
         card->addRow(SealPage::tr("尺寸"), pSize_);
 
         card->addSeparator();
@@ -835,8 +796,7 @@ void SealPage::buildTypeBar()
 
     saveBtn_ = Theme::accentButton(QStringLiteral("save"), SealPage::tr("保存印章"),
                                    SealPage::tr("把当前预览的印章另存为透明 PNG"));
-    // ⚠️ barAction 必须赶在第一次 polish 之前（构造期）设好；barAction 底色透明，
-    // accentButton 的白图标看不见 ⇒ 换 iconDual（无效色 = 语义色表自动取强调蓝）。
+    // ⚠️ barAction 必须赶在第一次 polish 之前（构造期）设好；barAction 底色透明，accentButton 的白图标看不见 ⇒ 换 iconDual（无效色 = 语义色表自动取强调蓝）。
     saveBtn_->setIcon(Theme::iconDual(QStringLiteral("save"), 15, QColor(),
                                       QColor(Theme::kTextMuted)));
     saveBtn_->setAccessibleName(SealPage::tr("保存印章"));
@@ -852,8 +812,7 @@ void SealPage::buildTypeBar()
 void SealPage::buildWorkArea()
 {
     canvas_ = new ImageCanvas;
-    // 预览固定整章取景：滚轮缩放关掉（fitView 自动取景不受此开关限制），
-    // 标题行的缩放按键（适应窗口/1:1）随 zoomControls 一并收掉。
+    // 预览固定整章取景：滚轮缩放关掉（fitView 自动取景不受此开关限制），标题行的缩放按键（适应窗口/1:1）随 zoomControls 一并收掉。
     canvas_->setZoomEnabled(false);
     // 适应窗口时四周各留 32px 呼吸边（fitMargin 是总量 64）——用户反馈预览贴边太满
     canvas_->setFitMargin(64);
@@ -871,8 +830,7 @@ void SealPage::buildWorkArea()
     leftBox->addWidget(pane, 1);
     leftBox->addWidget(hintLabel_);
 
-    // 左预览右参数：固定宽控制区（不再可拖；EditPage 同款三区骨架）。
-    // 标签栏占了根布局第 0 行且全宽出血，这里的边距补回页四周留白（原基类根边距）。
+    // 左预览右参数：固定宽控制区（不再可拖；EditPage 同款三区骨架）；标签栏占了根布局第 0 行且全宽出血，这里的边距补回页四周留白（原基类根边距）。
     auto *body = new QHBoxLayout;
     body->setContentsMargins(0, 0, 0, 0);
     body->setSpacing(10);
@@ -898,8 +856,7 @@ void SealPage::wireSignals()
         saveSettings();
     });
 
-    // 标签即形状开关：按钮 id = Shape 枚举值（持久化键 shapePage 存枚举序）。
-    // ⚠️ idClicked 只在用户点击时发，恢复路径的 setChecked 不会走到这里。
+    // 标签即形状开关：按钮 id = Shape 枚举值（持久化键 shapePage 存枚举序）；⚠️ idClicked 只在用户点击时发，恢复路径的 setChecked 不会走到这里。
     connect(typeGroup_, &QButtonGroup::idClicked, this, [this](int id) {
         shape_ = seal::Shape(qBound(0, id, 3));
         applyTypeUi(shape_);
@@ -1004,8 +961,7 @@ void SealPage::wireSignals()
         saveSettings();
     });
 
-    // 私章尺寸档位：选档 → 宽高 = 尺寸+24（站方画布口径）；手动改宽高 → 回写档位/自定义。
-    // ⚠️ 下标 0 = 自定义（data -1），选它不改动宽高
+    // 私章尺寸档位：选档 → 宽高 = 尺寸+24（站方画布口径）；手动改宽高 → 回写档位/自定义。⚠️ 下标 0 = 自定义（data -1），选它不改动宽高
     connect(pSize_, &QComboBox::currentIndexChanged, this, [this](int index) {
         const int size = pSize_->itemData(index).toInt();
         if (size <= 0 || binder_.isLoading())
@@ -1014,8 +970,7 @@ void SealPage::wireSignals()
         pHeight_->setValue(size + 24);
     });
     const auto syncPSizeCombo = [this] {
-        // 宽高不成对 / 对不上任何档位都落「自定义」（qMax 兜住 findData 的 -1，
-        // 否则 setCurrentIndex(-1) 会让下拉变成无选中态，下次 +1 还停在空档）
+        // 宽高不成对 / 对不上任何档位都落「自定义」（qMax 兜住 findData 的 -1，否则 setCurrentIndex(-1) 会让下拉变成无选中态，下次 +1 还停在空档）
         if (pWidth_->value() != pHeight_->value())
             pSize_->setCurrentIndex(0);
         else
@@ -1035,8 +990,8 @@ void SealPage::wireSignals()
     bindParams();
 }
 
-// binder 键表 = ini 契约（45 r* + 16 s* + 27 e* + 11 p* + shapePage + 2 path）。
-// 顺序无关，但必须在 loadSettings 之前建好；⚠️ 只增不减——删键/改键要重冻 paramgate 基线。
+// binder 键表 = ini 契约（45 r* + 16 s* + 27 e* + 11 p* + shapePage + 2 path）；顺序无关，但必须在 loadSettings 之前建好；
+// ⚠️ 只增不减——删键/改键要重冻 paramgate 基线。
 void SealPage::bindParams()
 {
     binder_.bind("rMainText", mainText_);
@@ -1307,23 +1262,10 @@ void SealPage::syncColorSwatch()
     const Swatch swatches[] = {{colorBtn_, color_}, {sqColorBtn_, sqColor_},
                                {eColorBtn_, eColor_}, {pColorBtn_, pColor_}};
     for (const Swatch &s : swatches) {
-        if (!s.btn)
-            continue;
-        const QColor c = s.color;
-        // 纯图标按钮：图标就是当前颜色的色块（hwsim 墨色块同款，绝不能 setText）。
-        constexpr int kSide = 14;
-        const qreal dpr = s.btn->devicePixelRatioF();
-        QPixmap pm(qRound(kSide * dpr), qRound(kSide * dpr));
-        pm.setDevicePixelRatio(dpr);
-        pm.fill(c);
-        QPainter pnt(&pm);
-        pnt.setPen(QColor(0, 0, 0, 70));
-        pnt.setBrush(Qt::NoBrush);
-        pnt.drawRect(QRectF(0.5, 0.5, kSide - 1.0, kSide - 1.0));
-        pnt.end();
-        s.btn->setIcon(QIcon(pm));
-        s.btn->setIconSize(QSize(kSide, kSide));
-        s.btn->setToolTip(SealPage::tr("当前印章颜色 %1；点击打开取色器").arg(c.name().toUpper()));
+        // 纯图标按钮：图标就是当前颜色的色块（hwsim 墨色块同款）。
+        ui::setSwatchIcon(s.btn, s.color,
+                          SealPage::tr("当前印章颜色 %1；点击打开取色器")
+                              .arg(s.color.name().toUpper()));
     }
 }
 
@@ -1358,8 +1300,7 @@ void SealPage::syncColorCombo()
     }
 }
 
-// 颜色的「界面真源」是下拉；binder 加载/重置走 loading 守卫时 onColorComboChanged 被跳过，
-// 颜色成员必须从下拉回读（自定义项 = 色值，预设项 = 预设色；空 = 没选过回出厂红）。
+// 颜色的「界面真源」是下拉；binder 加载/重置走 loading 守卫时 onColorComboChanged 被跳过，颜色成员必须从下拉回读（自定义项 = 色值，预设项 = 预设色；空 = 没选过回出厂红）。
 void SealPage::readColorsFromCombos()
 {
     const QColor r = QColor(colorCombo_->currentData().toString());

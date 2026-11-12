@@ -366,8 +366,7 @@ void MosaicPage::wireSignals()
 
     connect(presetSaveBtn_, &QPushButton::clicked, this, &MosaicPage::savePreset);
     connect(presetDelBtn_, &QPushButton::clicked, this, &MosaicPage::deletePreset);
-    // 「选中即生效」（「载入」按钮已取消）。
-    // ⚠️ refreshPresets() 填充下拉时用 QSignalBlocker 挡着；选中占位项时 loadPreset() 静默返回。
+    // 「选中即生效」（「载入」按钮已取消）；⚠️ refreshPresets() 填充下拉时用 QSignalBlocker 挡着，选中占位项时 loadPreset() 静默返回。
     connect(preset_, &QComboBox::currentIndexChanged, this, &MosaicPage::loadPreset);
     connect(priority_, &QComboBox::currentIndexChanged, this, [this] {
         applyProcessPriority(algo::ProcPriority(priority_->currentData().toInt()));
@@ -627,7 +626,7 @@ void MosaicPage::syncEnabledState()
     const auto paper = algo::MosaicPaper(paper_->currentData().toInt());
     const bool custom = paper == algo::MosaicPaper::Custom;
 
-    // ⚠️「规格」与「单位」都**不能**禁用 —— 它们是切回非蒙板模式的两条出路（曾把「规格」写成
+    // ⚠️「规格」与「单位」都**不能**禁用 —— 它们是切回非蒙板模式的两条出路（曾误把「规格」随蒙板一起置灰，出口被锁死；真正该置灰的是宽/高/分辨率，见下）。
     paper_->setEnabled(true);
     sizeUnit_->setEnabled(true);
     sizeW_->setEnabled(!maskMode && custom);
@@ -784,7 +783,7 @@ void MosaicPage::onBorderColorChanged()
     schedulePreview();
 }
 
-// 当前界面上「实际会画出来」的边框色：预设色取枚举自带的，自定义取取色器选的那个。⚠️ 不能直接
+// 当前界面上「实际会画出来」的边框色：预设色取枚举自带的，自定义取取色器选的那个。⚠️ 不能直接用 borderCustom_ —— 只有「自定义」档才读它。
 QColor MosaicPage::borderColorFromUi() const
 {
     if (!borderColor_)
@@ -793,30 +792,14 @@ QColor MosaicPage::borderColorFromUi() const
     return kind == algo::BorderColor::Custom ? borderCustom_ : algo::borderColorValue(kind);
 }
 
-// 「边框颜色」右边的实时色块：14×14 图标 + 淡描边（做法照抄 HwSimPage::syncInkSwatch）。
-// 纯图标按钮，**绝不能 setText**：setFixedSize(24,24) 会把文字裁成一条缝。
+// 「边框颜色」右边的实时色块（纯图标按钮，绝不能 setText —— 口径见 ui::setSwatchIcon）。
 void MosaicPage::syncBorderSwatch()
 {
     if (!borderSwatch_)
         return;
     const QColor c = borderColorFromUi();
-
-    // 带 devicePixelRatio 出图：否则 1.5× 屏上 14×14 被拉成 21×21，描边糊成两条灰线。
-    constexpr int kSide = 14;
-    const qreal dpr = borderSwatch_->devicePixelRatioF();
-    QPixmap pm(qRound(kSide * dpr), qRound(kSide * dpr));
-    pm.setDevicePixelRatio(dpr);
-    pm.fill(c);
-    QPainter p(&pm);
-    p.setPen(QColor(0, 0, 0, 70));
-    p.setBrush(Qt::NoBrush);
-    p.drawRect(QRectF(0.5, 0.5, kSide - 1.0, kSide - 1.0));
-    p.end();
-
-    borderSwatch_->setIcon(QIcon(pm));
-    borderSwatch_->setIconSize(QSize(kSide, kSide));
-    borderSwatch_->setToolTip(MosaicPage::tr("当前边框颜色 %1；点击打开取色器")
-                                  .arg(c.name().toUpper()));
+    ui::setSwatchIcon(borderSwatch_, c,
+                      MosaicPage::tr("当前边框颜色 %1；点击打开取色器").arg(c.name().toUpper()));
 }
 
 void MosaicPage::pickBorderColor()
@@ -1008,7 +991,7 @@ void MosaicPage::startLibraryLoad()
     libLoading_ = true;
 
     // 「进程数」= 原版的并行执行设置：0 表示按核心数跑。
-    //    改它的 maxThreadCount 等于永久改写别处的并发度。池的生命周期由 lambda 捕获的
+    //    改它的 maxThreadCount 等于永久改写别处的并发度。池的生命周期由 lambda 捕获的 QSharedPointer 兜住，不动全局池。
     const int threads = params_.threadCount;
     auto decodePool = QSharedPointer<QThreadPool>::create();
     decodePool->setMaxThreadCount(threads > 0 ? qMax(1, threads) : QThread::idealThreadCount());
@@ -1146,7 +1129,7 @@ void MosaicPage::startBuild(bool full)
         }
     }
 
-    // 排不下时（只有 1 行或 1 列）成品与源图几乎一模一样 —— 先问一句。典型成因：镶元尺寸
+    // 排不下时（只有 1 行或 1 列）成品与源图几乎一模一样 —— 先问一句。典型成因：镶元尺寸相对画布过大。
     if (full) {
         const algo::MosaicInfo info = algo::mosaicInfo(params_, lib_->count());
         if (info.cols <= 1 || info.rows <= 1) {
@@ -1227,8 +1210,7 @@ void MosaicPage::onBuildFinished()
     building_ = false;
     fullBuild_ = false;
 
-    // QtConcurrent::run 的 future 不可取消，正常都会带一个结果回来；
-    // 只有线程池已在关闭（退出程序时）才可能一个结果都没有。
+    // QtConcurrent::run 的 future 不可取消，正常都会带一个结果回来；只有线程池已在关闭（退出程序时）才可能一个结果都没有。
     algo::MosaicResult res;
     if (buildJob_.resultCount() > 0)
         res = buildJob_.result();
@@ -1613,8 +1595,7 @@ void MosaicPage::saveSettings()
     binder_.save();
 }
 
-// 参数重置：确认后把参数恢复为出厂默认值。
-// 素材目录 / 输出目录 / 蒙板图路径是「用户选的路径」而不是参数 → 保留。
+// 参数重置：确认后把参数恢复为出厂默认值；素材目录 / 输出目录 / 蒙板图路径是「用户选的路径」而不是参数 → 保留。
 void MosaicPage::onResetParams()
 {
     if (!binder_.reset(this, MosaicPage::tr("马赛克拼图"),

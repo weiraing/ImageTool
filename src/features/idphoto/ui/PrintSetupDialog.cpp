@@ -156,8 +156,7 @@ void PrintSetupDialog::buildUi()
     list_->setFixedHeight(53);
     left->addWidget(list_);
 
-    // DFM：Btn_SetPrinter(8,83) 与 Btn_BackPicture(152,83) 同在列表下方一行；
-    // 两者设计期 Enabled=False，运行期一律可用（CUT8 §2 先例）。
+    // DFM：Btn_SetPrinter(8,83) 与 Btn_BackPicture(152,83) 同在列表下方一行；两者设计期 Enabled=False，运行期一律可用（CUT8 §2 先例）。
     auto *btnRow = new QHBoxLayout;
     printerBtn_ = new QPushButton(tr("更改打印机设置"));
     printerBtn_->setObjectName(QStringLiteral("Btn_SetPrinter"));
@@ -249,7 +248,7 @@ void PrintSetupDialog::buildUi()
     codeRow->addWidget(codeEdit_);
     cLay->addLayout(codeRow);
 
-    // 子控件 objectName 一律不变，门禁与 setCodeEnabled 都按它们定位 ⇒ 合并零影响。）
+    // 子控件 objectName 一律不变，门禁与 setCodeEnabled 都按它们定位 ⇒ 合并零影响。
     auto *posBox = new QGroupBox(tr("显示位置与形式"));
     posBox->setObjectName(QStringLiteral("GB_CodePostion"));
     auto *pLay = new QVBoxLayout(posBox);
@@ -311,7 +310,7 @@ void PrintSetupDialog::buildUi()
     cLay->addLayout(heightRow);
     glay->addWidget(codeBox);
 
-    // 子控件 objectName 一律不变，门禁与 setManualCount 都按它们定位 ⇒ 合并零影响。）
+    // 子控件 objectName 一律不变，门禁与 setManualCount 都按它们定位 ⇒ 合并零影响。
     auto *numBox = new QGroupBox(tr("照片间距与数量"));
     numBox->setObjectName(QStringLiteral("GB_PaibanMode"));
     auto *nLay = new QVBoxLayout(numBox);
@@ -582,8 +581,7 @@ void PrintSetupDialog::wireHandlers()
     });
 }
 
-// 底版菜单（PM_PageBack）：导出空白底版 / 导入完成的底版 / 清除。菜单随本函数创建，
-// 只在这里被引用，不必挂成员；弹出锚点 backPictureBtn_ 由 buildUi 先建好。
+// 底版菜单（PM_PageBack）：导出空白底版 / 导入完成的底版 / 清除。菜单随本函数创建，只在这里被引用，不必挂成员；弹出锚点 backPictureBtn_ 由 buildUi 先建好。
 void PrintSetupDialog::wirePlateMenu()
 {    auto *menu = new QMenu(this);
     menu->setObjectName(QStringLiteral("PM_PageBack"));

@@ -532,7 +532,7 @@ void ShapeEditorDialog::buildPresetItems()
         {"mask-cat.png",           tr("猫")},
         {"mask-butterfly.png",     tr("蝴蝶")},
         {"mask-puzzle.png",        tr("拼图")},
-        // ⚠️ 五角星 = mask-star2.png **不是 mask-star.png**：与原版弹窗第 8 项图标像素匹配，
+        // ⚠️ 五角星 = mask-star2.png **不是 mask-star.png**：与原版弹窗第 8 项图标像素匹配。
         {"mask-star2.png",         tr("五角星")},
         {"mask-moon.png",          tr("月牙")},
         {"mask-world.png",         tr("世界地图")},

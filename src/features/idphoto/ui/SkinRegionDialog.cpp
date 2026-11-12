@@ -29,13 +29,14 @@ constexpr int kAntRun = 5;
 constexpr int kAntPhaseMax = kAntRun * 2;
 constexpr int kAntIntervalMs = 100;
 
-// 安全阀：原版点表无上限（且每加一点都要 O(n) 扫全表去重）；这里只和末点比，
+// 安全阀：原版点表无上限（且每加一点都要 O(n) 扫全表去重）；这里只和末点比，省掉那份开销。
 constexpr int kMaxPoints = 100000;
 
 } // namespace
 
-// 逐指令复刻原版 TAntLine（详见 CUT32.md）：按下停表+擦旧痕+清点表、移动钳到图内、Bresenham 逐像素铺段、AddPoint 把该像素写成 255−原色（拖拽中 = 反色实线，用 CompositionMode...
-// ⚠️ 原版不自动闭合、不填充（只建 mask 给算法用）；旧实现的「白色虚线+半透明蓝填充」是自创，已撤。
+// 逐指令复刻原版 TAntLine（详见 CUT32.md）：按下停表+擦旧痕+清点表、移动钳到图内、Bresenham 逐像素铺段、
+// AddPoint 把该像素写成 255−原色（拖拽中 = 反色实线）。
+// ⚠️ 原版不自动闭合、不填充（只建 mask 给算法用）。
 class LassoView : public QWidget
 {
     Q_OBJECT

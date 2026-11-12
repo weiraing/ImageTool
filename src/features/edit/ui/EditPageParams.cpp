@@ -90,7 +90,7 @@ void EditPage::setupParamSaving()
 
 void EditPage::touchParams()
 {
-    // 载入设置期间不动防抖：loadSettings() 会触发一堆 valueChanged，
+    // 载入设置期间不动防抖：loadSettings() 会触发一堆 valueChanged。
     if (binder_.isLoading() || !saveTimer_)
         return;
     saveTimer_->start();

@@ -43,21 +43,20 @@ public:
     // ⚠️ 必须显式声明析构：moc 生成的 TU 只 include 本头文件，隐式析构会对不完整的 ui::OutputCard
     ~IdPhotoPage() override;
 
-    // binder 表与 collect 是两条投影，加参数忘改下游没有任何东西会响；这两个只读入口让探针把两条投影冻成基线。
+    // binder 表与 collect 是两条投影，加参数忘改下游无任何反应；探针用这两个只读入口把两条投影冻成基线。
     const ParamBinder &paramBinder() const { return binder_; }
     ParamBinder &paramBinder() { return binder_; }   // 探针要跑 apply(defaults()) 压回出厂态
-    // 预览/保存/排版共用一份参数（预览 = 保存同一坐标系：有裁剪框时肤色区平移到裁剪后坐标）；
-    // 无裁剪框的预览由 schedulePreview 自行把 outPx 改成整图原尺寸（避免整图被拉伸成规格比例）。
+    // 预览/保存/排版共用一份参数（预览 = 保存同一坐标系：有裁剪框时肤色区平移到裁剪后坐标）；无裁剪框的预览由 schedulePreview 自行把 outPx 改成整图原尺寸（避免整图被拉伸成规格比例）。
     algo::IdPhotoParams pipelineParams() const;
     algo::SheetParams sheetParams() const;
     // 「图像增强」对话框的回写通路（tools/adjustgate.cpp 驱动口）：三个共用字段写回滑杆（带量程夹取），
-    // 六个专属字段写进成员。公开是让门禁验「对话框返回 → 页面状态」这一跳；运行期只有对话框会调它。
+    // 六个专属字段写进成员；公开供门禁验「对话框返回 → 页面状态」这一跳，运行期只有对话框会调它。
     void applyAdjustParams(const algo::AdjustParams &p);
     // 肤色优化回写通路（tools/skingate.cpp 驱动口，口径同 applyAdjustParams）：目标肤色只存 RGB 三键
     algo::SkinParams skinTarget() const;
     void applySkinTarget(const algo::SkinParams &p);
     void applySkinRegion(const QPolygonF &r);
-    // 门禁驱动口（tools/skingate.cpp）：SkinRegionDialog 的落地口 —— 对话框区域是**裁剪坐标**，
+    // 门禁驱动口（tools/skingate.cpp）：SkinRegionDialog 的落地口 —— 对话框区域是**裁剪坐标**。
     void applySkinRegionFromDialog(const QPolygonF &croppedRegion);
     bool applyDetailEdit(const QImage &editedCropped);
     // 门禁读缝（tools/detailgate.cpp）：烘焙后读回整张 base，核对写进裁剪区的位置。
@@ -66,33 +65,28 @@ public:
     QRectF cropRect() const { return curPath_.isEmpty() ? QRectF() : item(curPath_).crop; }
     // 门禁驱动口（rotategate/bwgate/undogate/savegate）：钉一个已知裁剪框，**不记撤销步**
     void setCropRectForGate(const QRectF &rect);
-    // 旋转的破坏性回写（tools/rotategate.cpp 驱动口）：整图替换；旋转改变像素坐标系 ⇒ 旧裁剪框与
-    // 肤色测量区一律清空（不自动重摆，用户要裁再点 自动/手动裁切）。
+    // 旋转的破坏性回写（tools/rotategate.cpp 驱动口）：整图替换；旋转改变像素坐标系 ⇒ 旧裁剪框与肤色测量区一律清空（不自动重摆，用户要裁再点 自动/手动裁切）。
     bool applyRotate(const QImage &rotatedBase);
     // 「默认背景设置」回写通路（tools/backsetgate.cpp 驱动口，复刻 TFRM_BACKSET）：把选中的背景预设
     bool applyBacksetResult(const algo::BackgroundPreset &p);
-    // 「调整肩膀高低」破坏性回写（tools/shouldergate.cpp 驱动口，复刻 TFRM_SHOULDER）：与细节四项
-    // 同一条链路 —— 作用在裁剪后的工作图上，确定后烘回 Item::base 裁剪区。尺寸不一致 ⇒ 拒绝并返回 false。
+    // 「调整肩膀高低」破坏性回写（tools/shouldergate.cpp 驱动口，复刻 TFRM_SHOULDER）：与细节四项同链路，作用在裁剪后的工作图上，确定后烘回 Item::base 裁剪区；尺寸不一致 ⇒ 拒绝并返回 false。
     bool applyShoulderCorrect(const QImage &corrected);
-    // 「智能背景替换」破坏性回写（tools/backeditgate.cpp 驱动口，复刻 TFRM_BACK）：把「抠图+新背景」
-    // 合成图烘回 Item::base 裁剪区（与细节四项/肩膀矫正同一条链路）。尺寸不一致 ⇒ 拒绝。
+    // 「智能背景替换」破坏性回写（tools/backeditgate.cpp 驱动口，复刻 TFRM_BACK）：把「抠图+新背景」合成图烘回 Item::base 裁剪区（与细节四项/肩膀矫正同一条链路）。尺寸不一致 ⇒ 拒绝。
     bool applyBackEditResult(const QImage &composed);
-    // 排版打印设置回写通路（tools/sheetgate.cpp 驱动口）：对话框确定后整份 SheetParams 写回。
-    // 与 applyAdjustParams 同口径：运行期只有对话框会调它。
+    // 排版打印设置回写通路（tools/sheetgate.cpp 驱动口）：对话框确定后整份 SheetParams 写回；与 applyAdjustParams 同口径：运行期只有对话框会调它。
     void applySheetParams(const algo::SheetParams &p);
     static QString saveTargetPath(const QString &dir, const QString &stem,
                                   const QString &ext);
     // 门禁读缝（tools/savegate.cpp D 段）：规格数据当前真源 = algo::specList(<模块数据目录>)。
     QString specsDir() const;
     const algo::IdSpec &currentSpec() const;
-    // 门禁驱动口（tools/savegate.cpp D 段）：把一份内存规格表灌进页面并选中指定 id，端到端验证
+    // 门禁驱动口（tools/savegate.cpp D 段）：把内存规格表灌进页面并选中指定 id，端到端验证
     // 「规格自带大小上限 → onSave 自动降质」。生产路径经对话框落盘；探针不写用户数据，故用此内存入口。运行期零调用。
     void applySpecsForGate(const QVector<algo::IdSpec> &specs, const QString &selectId);
     // 落成裁剪框并记一步撤销。与对话框「确定」走同一条路径；运行期只有 onManualCut() 会调它。
     void applyManualCrop(const QRect &rect);
     bool applyAutoCrop();
-    // 「AI复杂背景」按钮（复刻原版 PM_Back → Item_ComBack）：开启本图的 AI 抠图（u2netp matte）。
-    // 门禁驱动口 tools/combackgate.cpp；按钮是 checkable，再点 = 关闭（各记一步撤销）。
+    // 「AI复杂背景」按钮（复刻原版 PM_Back → Item_ComBack）：开本图 AI 抠图（u2netp matte）；门禁口 tools/combackgate.cpp；按钮 checkable，再点 = 关闭（各记一步撤销）。
     void onAiBack();
     // 门禁读缝（tools/combackgate.cpp）：本图 AI 抠图是否开启（无图/未开启 = false）。
     bool aiBackOn() const
@@ -103,15 +97,14 @@ public:
     QImage ensureAiMatte(const QImage &cropped);
     // 产品管线参数（保存/排版/预览共用入口的保存侧）：pipelineParams + AI matte 供给。
     algo::IdPhotoParams productParams(const QImage &cropped);
-    // 门禁读缝（tools/zoomprobe.cpp）：预览画布本身。缩放上下限是页面构造时配在画布上的，探针拿到
+    // 门禁读缝（tools/zoomprobe.cpp）：预览画布本身；缩放上下限在页面构造时配在画布上。
     ImageCanvas *previewCanvas() const { return srcCanvas_; }
 
-    // ⚠️ 所有「会动图」的处理类入口（共 18 个）一律登记进 needImage_，漏登记 = 无图时仍可点。
-    // 系统设置类（规格设置/色彩参数/默认背景/排版设置）恒可用；纯参数控件不动（原版主窗无参数控件）。
+    // ⚠️ 所有「会动图」的处理类入口（共 18 个）一律登记进 needImage_，漏登记 = 无图时仍可点；系统设置类（规格设置/色彩参数/默认背景/排版设置）恒可用；纯参数控件不动（原版主窗无参数控件）。
     bool uiReady() const;
     // 门禁驱动口（tools/readygate.cpp 等）：强制就绪态 —— 按钮禁用时 click() 静默无反应，先强制就绪再点。
     void setUiReadyForGate(bool ready);
-    // 门禁读缝（tools/readygate.cpp）：处理类入口清单。探针要逐个核对可用性、
+    // 门禁读缝（tools/readygate.cpp）：处理类入口清单，探针逐个核对可用性。
     const QList<QWidget *> &needImageWidgets() const { return needImage_; }
 
 private slots:
@@ -180,13 +173,11 @@ private:
     void bindParams();
 
     void applyCurrentToCanvas();
-    // 「输出」卡：输出方式 / 建议名实时示例（口径同批量压缩页）。三档界面联动已收进 ui::OutputCard，
-    // 本页只剩下面这几个读法与「后缀生效值」的口径。
+    // 「输出」卡：输出方式 / 建议名实时示例（口径同批量压缩页）。三档界面联动已收进 ui::OutputCard，本页只剩下面这几个读法与「后缀生效值」的口径。
     int outMode() const;
     QString productStem() const;
     QString effectiveSuffix() const;
-    // 同上，但后缀由调用方给（模块递进来的 raw）—— 示例行在 OutputCard **构造期间**
-    // 就会被调一次，那时 outCard_ 还没赋值，只能走这条。
+    // 同上，但后缀由调用方给（模块递进来的 raw）—— 示例行在 OutputCard **构造期间**就会被调一次，那时 outCard_ 还没赋值，只能走这条。
     QString suffixFallback(const QString &sfx) const;
     void updateSpecUi();
     void refillSpecCombo();
@@ -238,16 +229,14 @@ private:
     int temperature_ = 0;
     int smooth_ = 0;
     int sharpen_ = 0;
-    // 「图像增强」对话框专属的六个字段（复刻 TFRM_ADJUST）。对比度/饱和度/锐度三项不在这里 ——
-    // 与页面滑杆是同一份数据（对话框只是超集编辑器），分两份存会静默错位。
+    // 「图像增强」对话框专属的六个字段（复刻 TFRM_ADJUST）。对比度/饱和度/锐度三项不在这里 —— 与页面滑杆是同一份数据（对话框只是超集编辑器），分两份存会静默错位。
     int adjustMidtone_ = 0;
     bool adjustDark_ = true;
     bool adjustLight_ = true;
     int adjustBalR_ = 0;
     int adjustBalG_ = 0;
     int adjustBalB_ = 0;
-    // 目标肤色（复刻 TFRM_COLOR 六框；只存 RGB，Lab 恒由 rgbToLab 派生）。
-    // ⚠️ 出厂默认为一组偏白皙的自定肤色：原 DFM Value=0 会把首次使用的脸修黑（skingate 冻结此值）。
+    // 目标肤色（复刻 TFRM_COLOR 六框；只存 RGB，Lab 恒由 rgbToLab 派生）；⚠️ 出厂默认为偏白皙的自定肤色：原 DFM Value=0 会把首次使用的脸修黑（skingate 冻结此值）。
     int skinR_ = 176;
     int skinG_ = 136;
     int skinB_ = 120;
@@ -276,11 +265,10 @@ private:
     int printType_ = 1;
     int deviceDpi_ = 300;
     QString printerName_;
-    // 格式/质量控件已撤 —— 保存恒 JPG 最高质量（100；有规格大小上限时二分降质，G5 口径）。
+    // 保存恒 JPG 最高质量（100；有规格大小上限时二分降质，G5 口径）。
     std::unique_ptr<ui::OutputCard> outCard_;
 
-    // 裁剪（it.crop 清空 ⇒ 成品 = 整图），无裁剪框时预览整图；裁剪框由「自动/手动裁切」落下，
-    // 载图/换规格/旋转一律清空（不自动重摆）。
+    // 裁剪（it.crop 清空 ⇒ 成品 = 整图），无裁剪框时预览整图；裁剪框由「自动/手动裁切」落下，载图/换规格/旋转一律清空（不自动重摆）。
     QPushButton *saveBtn_ = nullptr;
     QPushButton *oneBtn_ = nullptr;
     QList<QWidget *> needImage_;

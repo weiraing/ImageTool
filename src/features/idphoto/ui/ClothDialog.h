@@ -28,7 +28,7 @@ public:
     QImage result() const { return result_; }
     bool dirty() const { return drawn_ && cloth_.valid(); }
 
-    // 只读缝（门禁用）：最近一次提示文案。门禁先 setMessagesSuppressed(true)，
+    // 只读缝（门禁用）：最近一次提示文案。门禁先 setMessagesSuppressed(true)，再读本函数断言。
     QString lastMessage() const { return lastMessage_; }
     void setMessagesSuppressed(bool on) { suppressMessages_ = on; }
     // 只读缝（门禁用）：当前颈线状态 (neckX, neckY, mouthW)。

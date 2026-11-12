@@ -107,7 +107,7 @@ ParamCard *MosaicPage::buildCanvasCard()
     sizeH_->setValue(29.0);
     ParamCard::hugSpin(sizeH_);
     sizeH_->setAccessibleName(MosaicPage::tr("高"));
-    // 「宽 | 高」与下面的「分辨率 | 单位」共用第一列宽度（见函数末尾的 alignPairColumns），
+    // 「宽 | 高」与下面的「分辨率 | 单位」共用第一列宽度（见函数末尾的 alignPairColumns）。
     card->addPairRowContent(MosaicPage::tr("宽"), sizeW_, MosaicPage::tr("高"), sizeH_);
 
     // 原版 combo#2「分辨率」：11 项，**档位只有数字、单位画在框内右侧**；
@@ -124,8 +124,7 @@ ParamCard *MosaicPage::buildCanvasCard()
                             {QStringLiteral("200"), 200, int(algo::ResUnit::Ppi)},
                             {QStringLiteral("300"), 300, int(algo::ResUnit::Ppi)},
                             {QStringLiteral("nnn"), kNumCustom, int(algo::ResUnit::Ppi)}});
-    // 弹层里把单位补回来（原版档位就是「300 DPI」「50 PPI」）——
-    // itemText 只有数字，单位由 delegate 在弹层绘制时追加，输入框不受影响。
+    // 弹层里把单位补回来（原版档位就是「300 DPI」「50 PPI」）—— itemText 只有数字，单位由 delegate 在弹层绘制时追加，输入框不受影响。
     resolution_->setItemDelegate(new ResItemDelegate(resolution_));
     // ⚠️ 必须在 numCombo（内部 hugEditableCombo 定宽）之后 —— 它按 combo->maximumWidth() 加宽。
     resUnitLabel_ = ui::attachUnitSuffix(resolution_, algo::resUnitName(algo::ResUnit::Ppi));
@@ -206,7 +205,7 @@ ParamCard *MosaicPage::buildTileCard()
     // 400 却连四位都敲不进：QDoubleSpinBox 逐键校验，第 4 位超 range 被静默吞掉（实测想输 2014 只得到 201）。
     tileSize_->setRange(1, 9999);
     tileSize_->setValue(40);
-    // ⚠️ hugSpin 必须在 setRange 之后：它按**取值域**的最长数字串定宽，
+    // ⚠️ hugSpin 必须在 setRange 之后：它按**取值域**的最长数字串定宽，提前调会定窄。
     ParamCard::hugSpin(tileSize_);
     tileSize_->setAccessibleName(MosaicPage::tr("镶元尺寸"));
     tileSize_->setToolTip(MosaicPage::tr("含义随「单位」而变；可填 1~9999"));
@@ -308,7 +307,7 @@ ParamCard *MosaicPage::buildTileCard()
     binder_.bind("pattern", pattern_);
     binder_.bind("tileAspect", tileAspect_);
     binder_.bind("tileSize", tileSize_);
-    // ⚠️ 可编辑下拉框在「停在 nnn 占位项 / 输入框被清空」时读出来是 -1（无有效值），
+    // ⚠️ 可编辑下拉框在「停在 nnn 占位项 / 输入框被清空」时读出来是 -1（无有效值）。
     binder_.bindValue("halfTile",
                       [this] {
                           const int v = numComboValue(halfTile_);
@@ -372,12 +371,9 @@ ParamCard *MosaicPage::buildPresetCard()
     preset_->setAccessibleName(MosaicPage::tr("参数预设"));
     preset_->setToolTip(MosaicPage::tr("整套参数，选中即套用；出厂预设只读"));
     ParamCard::hugContents(preset_);
-    // ⚠️ 预设条目是**运行时**才加的（refreshPresets），而 hugContents 在**空表**上调 —— 宽度只够空框，
-    //    占位项末字被静默裁掉（Qt 不报错）。
-    // 2026-11-08：原来垫「占位项宽 + 36」且策略留在 Fixed —— 1100 最小窗宽下「预设」半栏只有
-    //    ~108px，组合框按 sizeHint 撑到 ~114，右端下拉箭头被裁。改成 **Preferred + 垫 24**：
-    //    宽窗下仍按内容自适应（占位项完整显示），窄窗下允许压到最小宽（占位项出省略号），
-    //    控件本身（含箭头）始终完整可见；更长的用户预设名照旧交给省略号。
+    // ⚠️ 预设条目是**运行时**才加的（refreshPresets），而 hugContents 在**空表**上调 —— 宽度只够空框，占位项末字被静默裁掉（Qt 不报错）。
+    // 最小窗宽 1100 下「预设」半栏 ~108px，组合框按 sizeHint 撑到 ~114 会裁掉右端下拉箭头 ⇒ **Preferred + 垫 24**：
+    //    宽窗按内容自适应（占位项完整显示），窄窗压到最小宽（占位项出省略号），控件含箭头始终完整可见。
     preset_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     preset_->setMinimumWidth(
         QFontMetrics(preset_->font()).horizontalAdvance(MosaicPage::tr("（选择预设）")) + 24);
@@ -595,8 +591,7 @@ ParamCard *MosaicPage::buildMatchCard()
     card->addPairRow(MosaicPage::tr("反差"), imageCompare_,
                      MosaicPage::tr("细节"), imageDetail_);
 
-    // 「中等细节」是「图像细节」的手工覆盖值（原版 Advanced.ImageCompare.MediumDetail）——
-    // 放在紧挨着它的下一行，别塞进「颜色与边框」那张卡。
+    // 「中等细节」是「图像细节」的手工覆盖值（原版 Advanced.ImageCompare.MediumDetail）—— 放在紧挨着它的下一行，别塞进「颜色与边框」。
     mediumDetail_ = new QSpinBox;
     mediumDetail_->setRange(-1, 100);
     mediumDetail_->setValue(-1);
@@ -789,8 +784,7 @@ ParamCard *MosaicPage::buildOutputCard()
         // ⚠️「格式」只能单独占一整行：最长的两个条目「超高品质 (.JPG  100%)」和
         card->addRow(MosaicPage::tr("格式"), fileFormat_);
     };
-    // 目录口径：「指定路径」之上还叠了「同名子目录」规则（含「每次新建」的重名避让）
-    // → 整条覆盖掉，模块的默认口径对本页不适用。
+    // 目录口径：「指定路径」之上还叠了「同名子目录」规则（含「每次新建」的重名避让）→ 整条覆盖掉，模块的默认口径对本页不适用。
     spec.dirOverride = [this](const QString &sourcePath) {
         // 「原路径重命名」：源图所在目录（口径同批量压缩页，也就是模块的默认口径）
         if (outCard_->modeIndex() == 0) {

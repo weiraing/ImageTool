@@ -24,8 +24,7 @@ qreal extraGapDeg(qreal radiusPx, qreal spacingPx)
 }
 
 // 一段弧文字：每个字符绕中心转到自己的位置角后落字。topOutward = 字头朝外（主文字），
-// 否则字头朝圆心（下弧/内环文字）—— 两者的旋转公式不同，见各自调用处。
-// charWidthPct = 字形横向拉伸（100 = 原样，复刻原版「字符宽度」）。
+// 否则字头朝圆心（下弧/内环文字，两者旋转公式不同见各自调用处）；charWidthPct = 字形横向拉伸（100 = 原样，复刻原版「字符宽度」）。
 void drawArcText(QPainter &p, const QPointF &center, qreal radius,
                  const QVector<double> &angles, const QString &text, const QFont &font,
                  bool topOutward, int charWidthPct = 100)
@@ -87,7 +86,7 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
     p.setBrush(Qt::NoBrush);
 
     const QPointF c(width / 2.0, height / 2.0);
-    // 原版实测：环外径 ≈ 画布短边的 83%（留边比我们旧版的 96% 大），按此定环半径
+    // 原版实测：环外径 ≈ 画布短边的 83%，按此定环半径
     const qreal R = qMin(width, height) / 2.0 * 0.86 - rp.ringWidth / 2.0;
 
     // R 已内缩 ringWidth/2：线宽向外扩的一半正好补回，外径恒定、变粗只向内长
@@ -107,8 +106,7 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
         p.setPen(pen);
     }
 
-    // 内环半径：落在主文字弧的内侧，随主字号一起缩放才不会压字。
-    // ⚠️ 文字弧要给外环让够：字形外缘 ≈ textR + 0.55×行高，太贴边会顶穿双外环。
+    // 内环半径：落在主文字弧的内侧，随主字号一起缩放才不会压字；⚠️ 文字弧要给外环让够：字形外缘 ≈ textR + 0.55×行高，太贴边会顶穿双外环。
     const qreal textR = R - rp.ringWidth / 2.0 - rp.fontSize * 0.75 - 4.0;
     // ri 内缩线宽的一半：线宽向外扩的部分被补回，内环外径不随厚度变大
     const qreal ri = textR - rp.fontSize * 1.55 - rp.innerRingWidth / 2.0;
@@ -164,8 +162,7 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
         }
     }
 
-    // 中心图案：预设贴图按印章色染色缩放（复刻原工具 ImageList 四色版本=同图染色的行为）；
-    // 贴图缺失时 0 号实心五角星退回矢量绘制。图片模式读不到图就留空（validate 已挡大部分）。
+    // 中心图案：预设贴图按印章色染色缩放（复刻原工具 ImageList 四色版本=同图染色的行为）；贴图缺失时 0 号实心五角星退回矢量绘制；图片模式读不到图就留空（validate 已挡大部分）。
     const qreal centerR = R * rp.centerSize / 230.0;
     const QPointF centerC = c;
     qreal patternBottom = c.y();
@@ -187,8 +184,7 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
                                  .arg(rp.centerPreset, 2, 10, QLatin1Char('0'));
         QImage tile(file);
         if (!tile.isNull()) {
-            // 贴图是灰度 ramp（线条=黑、内部=白），逐像素 lerp 到印章色：
-            // 白色内部保持白色、细线条与过渡灰度随色变 —— 与原工具 ImageList 的染色行为一致
+            // 贴图是灰度 ramp（线条=黑、内部=白），逐像素 lerp 到印章色：白色内部保持白色、细线条与过渡灰度随色变 —— 与原工具 ImageList 的染色行为一致
             const qreal side = centerR * 2.0;
             QImage scaled = tile.scaled(qRound(side), qRound(side), Qt::KeepAspectRatio,
                                         Qt::SmoothTransformation);
@@ -269,8 +265,7 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
         const qreal innerTextR = qMax(centerR + rp.innerFontSize * 0.6,
                                       ri - rp.innerRingWidth / 2.0 - rp.innerFontSize * 0.5);
         const qreal extraGap = extraGapDeg(innerTextR, rp.charSpacing);
-        // ⚠️ 内环夹角是用户显式参数，直接生效——不能套 bottomSpan 的「每字 40°」上限
-        //    （那是给无参数、自动推算跨度用的，套上后字数少时夹角怎么调都不动）。
+        // ⚠️ 内环夹角是用户显式参数，直接生效——不能套 bottomSpan 的「每字 40°」上限（那是给无参数、自动推算跨度用的，套上后字数少时夹角怎么调都不动）。
         const double innerSpan = qBound(20.0, rp.innerArcAngle, 350.0);
         drawArcText(p, c, innerTextR,
                     arcTopAngles(rp.innerText.size(), innerSpan,
@@ -453,10 +448,9 @@ QVector<EllipseGlyph> ellipseArcGlyphs(int charCount, qreal erx, qreal ery,
 
 QVector<QPointF> personalCells(int charCount)
 {
-    // 站方排布（/api/.../irregular/render 以楷体一二三四实证，005/010/001 三模板一致）：
-    // 行优先、每行右→左、行自上而下 —— 4 字 = 上行「一(右)二(左)」/ 下行「三(右)四(左)」；
-    // 2 字 = 单行右→左（徐兴 显示为「兴徐」）；3 字 = 上行 2 字 + 下行 1 字居中；
-    // 1 字居中；>4 字站方 HTTP 400 拒绝（validate 拦截，此处 clamp 兜底）。
+    // 站方排布（/api/.../irregular/render 以楷体一二三四实证，005/010/001 三模板一致）：行优先、每行右→左、行自上而下；
+    // 4 字 = 上行「一(右)二(左)」/ 下行「三(右)四(左)」；2 字 = 单行右→左（徐兴 显示为「兴徐」）；3 字 = 上行 2 字 + 下行 1 字居中；1 字居中；
+    // >4 字站方 HTTP 400 拒绝（validate 拦截，此处 clamp 兜底）。
     const QPointF kR(1, 0), kL(-1, 0), kRT(1, -1), kLT(-1, -1), kRB(1, 1), kLB(-1, 1);
     QVector<QPointF> cells;
     if (charCount <= 0)
@@ -477,8 +471,7 @@ QVector<QPointF> personalCells(int charCount)
 
 namespace {
 
-// 沿椭圆弧落字（glyphs = ellipseArcGlyphs 的结果）。chars 传**绘制顺序**的文字
-// （底部弧由调用方先把字符顺序反转，站方口径）。
+// 沿椭圆弧落字（glyphs = ellipseArcGlyphs 的结果）。chars 传**绘制顺序**的文字（底部弧由调用方先把字符顺序反转，站方口径）。
 void drawEllipseArcText(QPainter &p, const QPointF &center, const QVector<EllipseGlyph> &glyphs,
                         const QString &chars, const QFont &font, const QColor &color)
 {
@@ -503,15 +496,13 @@ void drawEllipseArcText(QPainter &p, const QPointF &center, const QVector<Ellips
     p.restore();
 }
 
-// 老化（站方 applyRoughEffect 移植）：已着墨区随机擦除/加深、空白区散噪渍，再叠
-// 2~10 条贯穿画布的二次曲线「噪线」，噪线只在与印章 alpha 重叠处擦除（蒙版裁剪）。
-// ⚠️ 随机数用固定种子 —— 同参数渲染结果必须稳定（预览防抖重渲不闪变、门禁可断言）。
+// 老化（站方 applyRoughEffect 移植）：已着墨区随机擦除/加深、空白区散噪渍，再叠 2~10 条贯穿画布的二次曲线「噪线」，
+// 噪线只在与印章 alpha 重叠处擦除（蒙版裁剪）；⚠️ 随机数用固定种子 —— 同参数渲染结果必须稳定（预览防抖重渲不闪变、门禁可断言）。
 void applyAging(QImage &img, const QColor &color, int level)
 {
     const qreal t = qBound(0, level, 100) / 100.0;
     const qreal intensity = t * t;
-    // 擦除概率 5%~45%、擦后 alpha 上限 0.6~0.1、加深概率 2%~15%、加深量 20~80、
-    // 空白噪点概率 0.1%~1.5%、噪点 alpha 上限 30~120（逐项 = 站方曲线）
+    // 擦除概率 5%~45%、擦后 alpha 上限 0.6~0.1、加深概率 2%~15%、加深量 20~80、空白噪点概率 0.1%~1.5%、噪点 alpha 上限 30~120（逐项 = 站方曲线）
     const qreal eraseProb = 0.05 + 0.40 * intensity;
     const qreal eraseAlphaMax = 0.6 - 0.5 * intensity;
     const qreal darkenProb = 0.02 + 0.13 * intensity;
@@ -692,8 +683,8 @@ QImage renderPersonal(const PersonalParams &pp, const QFont &baseFont, const QCo
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing, true);
 
-    // 印蜕模板：站方 12 格 sprite 切片，存为红底 RGBA，渲染期按 alpha 蒙版上印章色
-    // （磨损/纹理都在 alpha 里，换色不丢质感）。缺文件退回整面矩形（005 整面白文口径）。
+    // 印蜕模板：站方 12 格 sprite 切片，存为红底 RGBA，渲染期按 alpha 蒙版上印章色（磨损/纹理都在 alpha 里，换色不丢质感）；
+    // 缺文件退回整面矩形（005 整面白文口径）。
     const QString file = QStringLiteral("%1/s%2.png")
                              .arg(shapesDir)
                              .arg(pp.templateId, 2, 10, QLatin1Char('0'));
@@ -701,8 +692,7 @@ QImage renderPersonal(const PersonalParams &pp, const QFont &baseFont, const QCo
     if (!tile.isNull()) {
         const QImage scaled = tile.scaled(width, height,
                                           Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        // ⚠️ 逐像素写非预乘值 → 用 ARGB32 写完再转 Premultiplied，直接写 PM 格式会让
-        //    半透明磨损像素 RGB>alpha 画出怪色（实测青斑）
+        // ⚠️ 逐像素写非预乘值 → 用 ARGB32 写完再转 Premultiplied，直接写 PM 格式会让半透明磨损像素 RGB>alpha 画出怪色（实测青斑）
         QImage tinted(scaled.size(), QImage::Format_ARGB32);
         const int cr = color.red(), cg = color.green(), cb = color.blue();
         for (int y = 0; y < scaled.height(); ++y) {
@@ -803,8 +793,7 @@ Result render(const Params &p)
     Result r;
     switch (p.shape) {
     case Shape::Round: {
-        // 椭圆章（原版「印章宽度/印章高度」）：整章在正方形画布上按圆形作画，
-        // 再非等比缩放到画布（S 取长边 ⇒ 只缩不放，缩略不糊）。100/100 = 正圆，观感与旧版一致。
+        // 椭圆章（原版「印章宽度/印章高度」）：整章在正方形画布上按圆形作画，再非等比缩放到画布（S 取长边 ⇒ 只缩不放，缩略不糊）；100/100 = 正圆。
         const int side = qMax(p.width, p.height);
         QImage circ = renderRound(p.round, font, p.color, p.round.imagePath, p.patternDir,
                                   side, side);

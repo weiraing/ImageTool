@@ -332,7 +332,7 @@ QImage baseShapeImage(const Params &p, const QSize &canvas)
 {
     switch (p.shape) {
     case ShapeKind::Heart: {
-        // ⚠️ 必须画在 ARGB32 上：QPainter 在 Format_Grayscale8 上**不做反锯齿**，
+        // ⚠️ 必须画在 ARGB32 上：QPainter 在 Format_Grayscale8 上**不做反锯齿**。
         QImage img(QSize(513, 457), QImage::Format_ARGB32);
         img.fill(Qt::white);
         QPainter pt(&img);

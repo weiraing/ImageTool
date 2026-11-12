@@ -312,7 +312,7 @@ void EditCanvas::finishDrawing()
         update();
         return;
     }
-    // 退化的一笔（点了一下没拖）直接丢掉，否则会在图上留一个看不见的点、
+    // 退化的一笔（点了一下没拖）直接丢掉，否则会在图上留一个看不见的点。
     const bool degenerate = drawTool_ == DrawTool::FreeLine
         ? freePts_.size() < 2
         : (drawStart_ - drawCur_).manhattanLength() < 3;

@@ -3,6 +3,7 @@
 #include "core/config/AppConfig.h"
 #include "core/io/ImageIO.h"
 #include "ui/Theme.h"
+#include "ui/widgets/ParamCard.h"
 
 #include <QAbstractSpinBox>
 #include <QComboBox>
@@ -14,10 +15,16 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
+#include <QPixmap>
 #include <QPrintDialog>
 #include <QPrinter>
+#include <QProcess>
 #include <QPushButton>
+#include <QDesktopServices>
+#include <QDir>
+#include <QSizePolicy>
 #include <QThreadPool>
+#include <QUrl>
 
 namespace ui {
 
@@ -115,7 +122,7 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
     label->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     label->setFocusPolicy(Qt::NoFocus);
 
-    // 比正文小一号（9pt → 8pt）。⚠️ 字号在代码里定：要立刻量宽度给宿主加宽，
+    // 比正文小一号（9pt → 8pt）。⚠️ 字号在代码里定：要立刻量宽度给宿主加宽。
     QFont f = host->font();
     if (f.pointSizeF() > 1.0)
         f.setPointSizeF(f.pointSizeF() - 1.0);
@@ -309,6 +316,45 @@ void paintIconOnState(QPushButton *btn, const QString &glyph, int px,
         return;
     btn->setIconSize(QSize(px, px));
     new IconStateFilter(btn, glyph, px, normal, disabled, checked);
+}
+
+void setSwatchIcon(QPushButton *btn, const QColor &color, const QString &tip)
+{
+    if (!btn)
+        return;
+    constexpr int kSide = 14;
+    const qreal dpr = btn->devicePixelRatioF();
+    QPixmap pm(qRound(kSide * dpr), qRound(kSide * dpr));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(color);
+    QPainter p(&pm);
+    p.setPen(QColor(0, 0, 0, 70));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(QRectF(0.5, 0.5, kSide - 1.0, kSide - 1.0));
+    p.end();
+
+    btn->setIcon(QIcon(pm));
+    btn->setIconSize(QSize(kSide, kSide));
+    btn->setToolTip(tip);
+}
+
+void hugCombo(QComboBox *combo, int minWidth)
+{
+    ParamCard::hugContents(combo);
+    combo->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    combo->setMinimumWidth(minWidth);
+}
+
+void revealInExplorer(const QString &path)
+{
+    if (path.isEmpty() || !QFileInfo::exists(path))
+        return;
+#ifdef Q_OS_WIN
+    QProcess::startDetached(QStringLiteral("explorer.exe"),
+                            {QStringLiteral("/select,") + QDir::toNativeSeparators(path)});
+#else
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+#endif
 }
 
 } // namespace ui

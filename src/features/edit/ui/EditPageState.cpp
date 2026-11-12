@@ -43,7 +43,7 @@ void EditPage::commit(const edit::EditOp &op, const QString &status)
         return;
     if (!session_.push(op))
         return;
-    // ⚠️ 几何变换（含等尺寸的翻转/180°）后必须显式同步选区：画布只在「尺寸变了」时自清，
+    // ⚠️ 几何变换（含等尺寸的翻转/180°）后必须显式同步选区：画布只在「尺寸变了」时自清。
     if (op.type == edit::EditOp::Type::Rotate || op.type == edit::EditOp::Type::Flip) {
         syncMaskFromSession();
         canvas_->clearSmartPoints();
@@ -76,7 +76,7 @@ QRectF EditPage::initialCropRect() const
 void EditPage::refreshHistoryState()
 {
     const bool has = !session_.isEmpty();
-    // 「移动」模式开着时，所有**改图**的入口一律置灰（见 miniMove_ 的 toggled）：
+    // 「移动」模式开着时，所有**改图**的入口一律置灰（见 miniMove_ 的 toggled）。
     const bool editable = !moveMode();
     const bool canUndo = has && session_.canUndo() && !busy_ && editable;
     const bool canRedo = has && session_.canRedo() && !busy_ && editable;

@@ -134,7 +134,7 @@ private:
     QRadioButton *directionRight_ = nullptr;
     QLabel *directionLabel_ = nullptr;
     // 「排版」卡第三行：段落缩进（只缩每段首行；竖版缩列首）。0 = 不缩进。
-    // 可见标签缩成「缩进」，无障碍名保留「段落缩进」（项目约定：标签可缩，契约名不动）。
+    // 可见标签与无障碍名均为「段落缩进」（项目约定：契约名不动）。
     QSpinBox *paragraphIndent_ = nullptr;
     QSpinBox *fontSize_ = nullptr;
     QSpinBox *fontSizeSigma_ = nullptr;
@@ -156,7 +156,7 @@ private:
     QLabel *hintLabel_ = nullptr;
     QComboBox *preset_ = nullptr;
 
-    PageStackView *pageView_ = nullptr;   // 纵向滑动多页预览（页码下拉框已废除）
+    PageStackView *pageView_ = nullptr;   // 纵向滑动多页预览
     QPlainTextEdit *text_ = nullptr;
     QLabel *countLabel_ = nullptr;
     // 「文字内容」标题行右端三个按键：填入示例 / 导入 TXT / DOCX / 清空
@@ -165,7 +165,7 @@ private:
     QPushButton *clearBtn_ = nullptr;
 
     QPushButton *runBtn_ = nullptr;
-    QPushButton *saveResultBtn_ = nullptr;   // 保存结果：选目录 + 多页序号命名落盘（取代导出/打开）
+    QPushButton *saveResultBtn_ = nullptr;   // 保存结果：选目录 + 多页序号命名落盘
 
     ParamBinder binder_{QStringLiteral("hwsim")};
 

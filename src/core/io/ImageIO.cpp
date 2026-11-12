@@ -21,7 +21,7 @@ QString suffixOf(const QString &path)
     return QFileInfo(path).suffix().toLower();
 }
 
-// Qt 的插件表里没有、由本程序自己解码的后缀。这几处判断必须和 saveImage 的分发保持一致，
+// Qt 的插件表里没有、由本程序自己解码的后缀。这几处判断必须和 saveImage 的分发保持一致。
 bool selfDecoded(const QString &path)
 {
     return algo::isWebp(path) || algo::isTiff(path);
@@ -148,7 +148,7 @@ QByteArray encodeWebp(const QImage &img, int quality, bool lossless)
 
 QImage loadThumbnail(const QString &path, const QSize &max)
 {
-    // ⚠️ 只缩不放：scaled(max, KeepAspectRatio) 在原图比 max 小时会放大 —— 既糊掉，
+    // ⚠️ 只缩不放：scaled(max, KeepAspectRatio) 在原图比 max 小时会放大 —— 既糊掉，又违背「缩略图」语义。
     const auto fitWithin = [&max](const QSize &native) {
         if (native.isEmpty() || max.isEmpty())
             return native;

@@ -251,7 +251,7 @@ void ParamBinder::save()
 bool ParamBinder::reset(QWidget *parent, const QString &moduleTitle,
                         const QString &resets, const QString &keeps)
 {
-    // 两个从句各带自己的句号，不靠「；\n」「。」这种标点胶水拼接 ——
+    // 两个从句各带自己的句号，不靠「；\n」「。」这种标点胶水拼接。
     QString text = QString::fromUtf8("确定把「%1」的全部参数恢复为软件初始值吗？\n\n")
                        .arg(moduleTitle);
     if (!resets.isEmpty())

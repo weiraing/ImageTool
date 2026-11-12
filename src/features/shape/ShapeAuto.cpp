@@ -38,7 +38,7 @@ double representativePhotoAspect(const QStringList &paths)
 
 double representativePhotoLongEdge(const QStringList &paths)
 {
-    // 原版「照片尺寸 = 自动」从**照片原始像素**出发解缩放（FUN_0043f07c：K = 各照片最长边最大值），
+    // 原版「照片尺寸 = 自动」从**照片原始像素**出发解缩放（FUN_0043f07c：K = 各照片最长边最大值）。
     double best = 0.0;
     for (const QString &path : paths) {
         QImageReader rd(path);
@@ -49,7 +49,7 @@ double representativePhotoLongEdge(const QStringList &paths)
     return best;
 }
 
-// 原版「照片尺寸 = 自动」时喂给 shapeScale 的**基准占位框** (A0, B0)（活体取样 7 组逐位吻合）：
+// 原版「照片尺寸 = 自动」时喂给 shapeScale 的**基准占位框** (A0, B0)（活体取样 7 组逐位吻合）。
 void representativePhotoBox(const QStringList &paths, int want, bool sameSize,
                             double borderPct, double &A, double &B)
 {
@@ -107,7 +107,7 @@ Params resolveAuto(const Params &in, int imageCount, double photoAspect, double 
     const double N = double(p.countAll ? qMax(1, imageCount) : qMax(1, p.count));
     const double C = p.spacingPct / 100.0;
     // ⚠️ 原版解算器统一用「每边张数」m = sqrt(N+1) − 1，**不是** sqrt(N)（解出来只装得下
-    //    N + 2 − 2·sqrt(N+1) 张，N=12 时实际 7 张）。原版固有口径，见 COUNT_FORMULA.md §4。
+    //    N + 2 − 2·sqrt(N+1) 张，N=12 时实际 7 张）。原版固有口径。
     const double m = std::sqrt(N + 1.0) - 1.0;
 
     switch (p.autoParam) {
@@ -121,7 +121,7 @@ Params resolveAuto(const Params &in, int imageCount, double photoAspect, double 
     }
     case AutoParam::Spacing: {
         // A/B 与 spacing **无关** ⇒ 可闭式解。⚠️ 原版这里**不解算**（C 初始化成 -1 哨兵，
-        //    排布引擎完全不读 C，「间距自动」是空转项）；按同一套 m 口径反解（COUNT_FORMULA.md §4.2）。
+        //    排布引擎完全不读 C，「间距自动」是空转项）；按同一套 m 口径反解。
         double A = 0.0;
         double B = 0.0;
         photoBox(S, aspect, border, A, B);
@@ -167,7 +167,7 @@ Params resolveAuto(const Params &in, int imageCount, double photoAspect, double 
         break;
     }
     case AutoParam::CollageSize: {
-        // 原版 vtable slot1 = FUN_00467bac：t = 1 + (sqrt(N+1)−1)·C（N==1 时 t=1）、
+        // 原版 vtable slot1 = FUN_00467bac：t = 1 + (sqrt(N+1)−1)·C（N==1 时 t=1）。
         double A = 0.0;
         double B = 0.0;
         photoBox(S, aspect, border, A, B);

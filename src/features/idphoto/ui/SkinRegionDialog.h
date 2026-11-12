@@ -21,7 +21,7 @@ class SkinRegionDialog : public QDialog
     Q_OBJECT
 
 public:
-    // target = 肤色参数设置的目标肤色 —— 套索圈完后对话框**就地显示校正结果**（原版 0x5db204：
+    // target = 肤色参数设置的目标肤色 —— 套索圈完后对话框**就地显示校正结果**（原版 0x5db204）。
     explicit SkinRegionDialog(const QImage &image, const algo::SkinParams &target = algo::SkinParams(),
                               QWidget *parent = nullptr);
 

@@ -166,7 +166,7 @@ private:
     QList<std::pair<QString, QSplitter *>> shellSplitters_;
     // 参数防抖（setupParamDebounce 建，之后由 Qt 父子关系持有）—— 只驱动预览重算
     QTimer *paramDebounce_ = nullptr;
-    // 参数落盘防抖（setupParamSaving 建）—— 与预览那条**分开**：预览间隔各页按自己的
+    // 参数落盘防抖（setupParamSaving 建）—— 与预览那条**分开**：预览间隔各页按自己的节奏设。
     QTimer *saveTimer_ = nullptr;
     QPushButton *resetBtn_ = nullptr;
     // 跑批时冻结的对象，见 setBatchTargets()

@@ -243,7 +243,7 @@ void EditPage::buildControlPages()
         }
         // ⚠️ 卡片外面必须再套一层带 stretch 的页：QStackedWidget 会把每页拉到所有页
         auto *page = new QWidget;
-        // ⚠️ 必须给 objectName：裸 QWidget 会命中全局 QWidget 背景规则刷成灰底，
+        // ⚠️ 必须给 objectName：裸 QWidget 会命中全局 QWidget 背景规则刷成灰底。
         page->setObjectName(QStringLiteral("EditControlPage"));
         auto *pv = new QVBoxLayout(page);
         pv->setContentsMargins(0, 0, 0, 0);

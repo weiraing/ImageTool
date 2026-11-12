@@ -94,7 +94,7 @@ QString mosaicInfoHtml(const MosaicInfo &info, const MosaicParams &params,
 
     // 「只有 1 行或 1 列」是高频误操作（成品像没生成）—— 标成警告色，不用点生成就能发现。
     const bool tooFewCells = (info.cols <= 1 || info.rows <= 1);
-    // ⚠️ qint64 域相乘：极端参数（1e9 px 画布 + 4px 镶元）下 cols×rows 可达 6e16，
+    // ⚠️ qint64 域相乘：极端参数（1e9 px 画布 + 4px 镶元）下 cols×rows 可达 6e16，int 会溢出。
     const qint64 totalCells = qint64(info.cols) * info.rows;
     const QString baseCountHtml = tooFewCells
         ? QStringLiteral("<span style='color:%1;'><b>%2</b></span>")

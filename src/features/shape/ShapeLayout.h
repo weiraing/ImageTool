@@ -12,7 +12,7 @@
 
 namespace shapecollage {
 
-// 排布内核（原版源码级复刻，见 .cpp 顶部与 ENGINE_SPEC.md §3–§5）。items 进出两用
+// 排布内核（原版源码级复刻，见 .cpp 顶部）。items 进出两用
 void layoutItems(QVector<Placement> &items, const MaskImg &geom,
                  const Params &p, const QSize &canvas, quint64 seed,
                  QVector<QVector<QPointF>> *frames, QVector<QVector<double>> *angFrames,

@@ -20,7 +20,7 @@ double representativePhotoAspect(const QStringList &paths);
 // 原版从**照片原始像素**出发解缩放，不是从界面 photoSize 出发。只读图片头，读不到返回 0。
 double representativePhotoLongEdge(const QStringList &paths);
 
-// 原版「照片尺寸 = 自动」时喂给形状缩放（FUN_0046bf60）的**基准占位框** (A0, B0)：
+// 原版「照片尺寸 = 自动」时喂给形状缩放（FUN_0046bf60）的**基准占位框** (A0, B0)。
 void representativePhotoBox(const QStringList &paths, int want, bool sameSize,
                             double borderPct, double &A, double &B);
 

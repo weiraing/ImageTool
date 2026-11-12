@@ -51,12 +51,12 @@ struct OutputSpec {
     std::function<void(ParamCard *, QLineEdit *)> suffixRowLayout;
     std::function<void(ParamCard *)> extraRows;
 
-    // 目录口径的完全覆盖。默认实现 = 非「指定路径」档取源图所在目录，
+    // 目录口径的完全覆盖。默认实现 = 非「指定路径」档取源图所在目录。
     std::function<QString(const QString &sourcePath)> dirOverride;
 };
 
 // 一张输出卡。不是 QWidget —— 卡片本体由本模块用 ParamTabs::addCard() 建（唯一登记入口）；QObject 只为给内部 connect 生命周期宿主。
-// ⚠️⚠️ OutputSpec 回调在构造期间就会被调一次（构造末尾 refresh()），而页面 outCard_ 赋值在构造之后 ⇒ 回调里绝不能解引用页面持有的
+// ⚠️⚠️ OutputSpec 回调在构造期间就会被调一次（构造末尾 refresh()），而页面 outCard_ 赋值在构造之后 ⇒ 回调里绝不能解引用页面持有的成员。
 class OutputCard : public QObject
 {
     Q_OBJECT

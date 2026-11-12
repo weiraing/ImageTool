@@ -93,7 +93,7 @@ protected:
             const int block = blockH(i, w);
             if (y + block >= e->rect().top() && y <= e->rect().bottom()) {
                 if (multi) {
-                    // 页码小字（替代原「页码下拉框」的页序信息）
+                    // 页码小字（多页预览的页序信息）
                     p.setPen(QColor(Theme::kTextMuted));
                     p.drawText(QRect(kSideMargin, y, w, kPageLabelH),
                                Qt::AlignLeft | Qt::AlignVCenter,

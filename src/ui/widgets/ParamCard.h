@@ -38,8 +38,7 @@ class ParamCard : public QGroupBox
 public:
     static constexpr int kMinWidth = 176;
     static constexpr int kMaxWidth = 380;
-    // 卡片标题区高度：与样式表里 QGroupBox 的 margin-top 保持一致。
-    // 操作区外套一层容器让出这么多，面板边框才能和卡片边框上下对齐。
+    // 卡片标题区高度：与样式表里 QGroupBox 的 margin-top 保持一致；操作区外套一层容器让出这么多，面板边框才能和卡片边框上下对齐。
     static constexpr int kTitleInset = 7;
 
     explicit ParamCard(const QString &title, QWidget *parent = nullptr);
@@ -102,8 +101,7 @@ public:
     // 名称 + 下拉框（同一行）。下拉框**宽度贴合最长条目**，不随卡片拉伸。
     QComboBox *addComboRow(const QString &name, const QStringList &items, int labelWidth = -1);
 
-    // 让下拉框贴合内容宽度（最长条目）且不拉伸 —— 页面自己拼行时调用。
-    // 项目约定：下拉框默认按内容定宽，只有明确需要占满整行时才让它拉伸。
+    // 让下拉框贴合内容宽度（最长条目）且不拉伸 —— 页面自己拼行时调用；项目约定：下拉框默认按内容定宽，只有明确需要占满整行时才让它拉伸。
     static void hugContents(QComboBox *combo);
 
     // 「名称 + 控件」行里控件该不该吃掉剩余宽度：能长大的（QLineEdit 等）填满行尾；
@@ -153,16 +151,13 @@ public:
     void addPairRowContent(const QString &nameA, QWidget *a, const QString &nameB, QWidget *b,
                            int gap = 6);
 
-    // 把本卡所有 addPairRowContent() 行的第一列拉成同一宽度（取最大值），第二列才严格对齐。
-    // 必须在全部 addPairRowContent() 之后调用一次。
+    // 把本卡所有 addPairRowContent() 行的第一列拉成同一宽度（取最大值），第二列才严格对齐；必须在全部 addPairRowContent() 之后调用一次。
     void alignPairColumns();
 
-    // 一条水平细线，把卡片内的参数分成两组（线上下各留 4px 空隙）。
-    // 用于「上面一组开关 / 下面一组配套参数」这类同卡内的语义分组。
+    // 一条水平细线，把卡片内的参数分成两组（线上下各留 4px 空隙）；用于「上面一组开关 / 下面一组配套参数」这类同卡内的语义分组。
     void addSeparator();
 
-    // 说明文字。返回标签本身 —— 需要随参数状态换文案的调用方（如马赛克在蒙板模式下
-    // 换掉「输出像素 = …」的口径）自己存下来改 setText。
+    // 说明文字。返回标签本身 —— 需要随参数状态换文案的调用方（如马赛克在蒙板模式下换掉「输出像素 = …」的口径）自己存下来改 setText。
     QLabel *addHint(const QString &text);
 
 private:

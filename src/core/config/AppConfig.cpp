@@ -66,8 +66,8 @@ QString moduleCacheDir(const QString &module)
 
 QString configFile(const QString &module)
 {
-    // 目录 —— 探针构造真页面会触发 touchParams → saveSettings，不重定向就会把
-    // 「打印排版设置没有落地」的根因：每跑一次门禁电池，上次保存的设置就被清成出厂）。
+    // IMTOOL_CONFIG_DIR 重定向 ini 落点 —— 探针构造真页面会触发 touchParams → saveSettings，
+    // 不重定向就会把用户真实的 config/<模块>.ini 覆写成探针夹具值。
     const QString redirect = qEnvironmentVariable("IMTOOL_CONFIG_DIR");
     if (!redirect.isEmpty())
         return redirect + QLatin1Char('/') + module + QStringLiteral(".ini");

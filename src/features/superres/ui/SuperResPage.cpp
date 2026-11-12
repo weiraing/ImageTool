@@ -269,7 +269,7 @@ void SuperResPage::buildParamPages()
         spec.suffixAccessibleName = SuperResPage::tr("文件名后缀");
         spec.dirAccessibleName = SuperResPage::tr("输出目录");
         spec.dirRowLabel = SuperResPage::tr("输出目录");
-        // ⚠️ 超分页是五页里唯一**不走** ui::syncDirButton 的：它把全路径直接写在按钮上，
+        // ⚠️ 超分页是五页里唯一**不走** ui::syncDirButton 的：它把全路径直接写在按钮上。
         spec.syncDirButton = [](QPushButton *btn, bool pick, const QString &dir) {
             btn->setText(pick && !dir.isEmpty() ? dir : SuperResPage::tr("源目录"));
         };
@@ -302,7 +302,7 @@ void SuperResPage::buildParamPages()
 
 void SuperResPage::buildActions()
 {
-    // 不提供「停止」：本地纯推理任务，中断价值低；取消能力留在 Engine::cancel()（tile 边界检查，
+    // 不提供「停止」：本地纯推理任务，中断价值低；取消能力留在 Engine::cancel()（tile 边界检查）。
     runBtn_ = addAction(SuperResPage::tr("开始处理"), QStringLiteral("run"),
                         QString(),
                         /*accent=*/true);

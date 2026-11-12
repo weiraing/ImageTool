@@ -317,7 +317,7 @@ ParamCard *EditPage::makeFilterCard()
     ParamCard::hugContents(filterCombo_);
     card->addRow(tr("滤镜"), filterCombo_);
 
-    // onChange 传空：真正的 connect 一律放在 wireSignals()（本页惯例）——
+    // onChange 传空：真正的 connect 一律放在 wireSignals()（本页惯例）。
     ParamSliderRow row = card->addSlider(tr("强度"), 0, 100, 100, {});
     filterIntensity_ = row.slider;
     filterIntensityLabel_ = row.valueLabel;
@@ -350,7 +350,7 @@ ParamCard *EditPage::makeTextCard()
     card->addWidget(textInput_);
 
     textFont_ = new QComboBox;
-    // ⚠️ 每项带 userData（= 字体族名本身）：参数落盘存**名字**而不是序号，
+    // ⚠️ 每项带 userData（= 字体族名本身）：参数落盘存**名字**而不是序号。
     for (const QString &f : availableFonts())
         textFont_->addItem(f, f);
     textFont_->setAccessibleName(tr("字体"));

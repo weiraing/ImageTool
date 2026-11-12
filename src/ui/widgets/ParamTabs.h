@@ -41,7 +41,7 @@ private:
         QWidget *page = nullptr;
         QHBoxLayout *row = nullptr;
         QList<ParamCard *> cards;
-        // 卡片与右侧操作区之间的弹性项。行内顺序恒为 [卡片…][gap][操作区]，
+        // 卡片与右侧操作区之间的弹性项。行内顺序恒为 [卡片…][gap][操作区]。
         QSpacerItem *gap = nullptr;
         int minW = 0;
         // 0 = 按实际卡数等分（见 setPageCardSlots）。

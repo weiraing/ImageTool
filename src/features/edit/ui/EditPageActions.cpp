@@ -112,7 +112,7 @@ void EditPage::onRemoveRun()
 
 QString EditPage::samModelDir() const
 {
-    // 模型和超分那批住同一个 models/ 树（models/sam/），复用它的候选根目录，
+    // 模型和超分那批住同一个 models/ 树（models/sam/），复用它的候选根目录。
     const QStringList roots = superres::defaultModelRoots();
     for (const QString &r : roots) {
         const QString dir = r + QStringLiteral("/sam");
@@ -354,7 +354,7 @@ void EditPage::onUndo()
     session_.undo();
     canvas_->setCropRect(initialCropRect());
     refreshCanvas();
-    // ⚠️ 必须在 refreshCanvas 之后：setImage 会按尺寸差重置掩码，
+    // ⚠️ 必须在 refreshCanvas 之后：setImage 会按尺寸差重置掩码。
     syncMaskFromSession();
     refreshHistoryState();
     refreshCropFields();
@@ -392,7 +392,7 @@ void EditPage::onSaveAsClicked()
 {
     if (session_.isEmpty())
         return;
-    // 「当前处理图片」= 打开时的那一张。`curPath_` **只在 openImage 里赋值**，另存为不改它 ——
+    // 「当前处理图片」= 打开时的那一张。`curPath_` **只在 openImage 里赋值**，另存为不改它。
     const QFileInfo src(curPath_);
     const QString dir = src.exists()
                             ? src.absolutePath()

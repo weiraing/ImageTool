@@ -27,7 +27,7 @@ struct MaskImg
         return w > 0 && h > 0 && quint64(bits.size()) == quint64(w) * quint64(h);
     }
 
-    // 前缀和取值，下标允许 -1（越界 = 0），与原版 flat 读法一致（_maskcal.py 的 A_()）
+    // 前缀和取值，下标允许 -1（越界 = 0），与原版 flat 读法一致
     qint64 at(int y, int x) const
     {
         if (y < -1 || x < -1 || y >= h || x >= w)

@@ -10,7 +10,7 @@ void EditPage::onShapeFinished()
 {
     if (session_.isEmpty())
         return;
-    // 画完即落图：一笔 = 一步可撤销操作（撤销走顶部按钮 / Ctrl+Z，不再有草稿表）。
+    // 画完即落图：一笔 = 一步可撤销操作（撤销走顶部按钮 / Ctrl+Z）。
     const QVector<EditCanvas::Shape> one{canvas_->finishedShape()};
     edit::EditOp op;
     op.type = edit::EditOp::Type::Text;
@@ -97,7 +97,7 @@ void EditPage::onCropRectChanged(const QRectF &r)
 void EditPage::onZoomChanged(double z)
 {
     syncZoomUi();
-    // 缩放百分比写在画布下方的信息条里，刷它就够 —— 不能调 refreshCanvas()：
+    // 缩放百分比写在画布下方的信息条里，刷它就够 —— 不能调 refreshCanvas()。
     refreshInfoBar();
     Q_UNUSED(z);
 }

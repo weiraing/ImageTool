@@ -111,7 +111,7 @@ private:
 
     void setBusy(bool busy);
     bool doSave();
-    // 附加产物（对应原版的 IndividualTiles / SplitMosaic / CreateMaskFile），
+    // 附加产物（对应原版的 IndividualTiles / SplitMosaic / CreateMaskFile）。
     QString saveIndividualTiles(const QString &dir);
     QString saveSplitPieces(const QString &dir);
     QString saveMaskFile(const QString &dir);

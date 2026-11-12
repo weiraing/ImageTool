@@ -15,7 +15,6 @@
 
 namespace idui {
 
-// 旧版三处松散：① 整宽浅蓝提示条横贯 622px 只放一句长句；② 画布无边界，照片左右各 ~100px
 StainDialog::StainDialog(const QImage &image, QWidget *parent)
     : QDialog(parent)
     , src_(image)
@@ -25,7 +24,7 @@ StainDialog::StainDialog(const QImage &image, QWidget *parent)
     root->setContentsMargins(10, 10, 10, 10);
     root->setSpacing(8);
 
-    // 不再用整宽蓝底（原 clSkyBlue）：短句灰字点题，蓝底只留给真正需要盯的半径数值。
+    // 蓝底（原 clSkyBlue）只留给真正需要盯的半径数值，短句灰字点题。
     auto *headRow = new QHBoxLayout;
     headRow->setObjectName(QStringLiteral("StainHeadRow"));
     headRow->setSpacing(8);
@@ -94,7 +93,7 @@ StainDialog::StainDialog(const QImage &image, QWidget *parent)
     ops->setContentsMargins(0, 0, 0, 0);
     ops->setSpacing(4);
     // 与 RubberDialog 同款扁平按钮；控件级 QSS 把 :hover/:pressed/:disabled 写全，
-    // 免得被全局规则反超（硬规则 9）。
+    // 免得被全局规则反超。
     const QString btnStyle = QStringLiteral(
         "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
         "padding:3px 6px;min-height:20px;}"

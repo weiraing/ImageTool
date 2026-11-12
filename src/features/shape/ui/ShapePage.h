@@ -66,8 +66,8 @@ private:
 
     void buildParamPages();
     ParamCard *buildShapeCard();
-    ParamCard *buildSizeArrangeCard();   // 「尺寸」+「排布」合并卡（2026-11-07）
-    ParamCard *buildBackgroundCard();    // 「背景和边框」——2026-11-07 起摆在第 1 页第 3 槽
+    ParamCard *buildSizeArrangeCard();   // 「尺寸」+「排布」合并卡
+    ParamCard *buildBackgroundCard();    // 「背景和边框」，摆在第 1 页第 3 槽
     ParamCard *buildRotationCard();
     ParamCard *buildShadowCard();
     ParamCard *buildOptionCard();
@@ -153,7 +153,7 @@ private:
     // 背景照片同理按路径缓存（mutable：previewPixmap 是 const，但解码不能每次滑杆 tick 都来一遍）。
     mutable QString bgPhotoCachePath_;
     mutable QImage bgPhotoCache_;
-    // 自动值用的「代表长宽比 / 最大长边」按图片列表内容缓存（每个 tick 都走 refreshAutoValues，
+    // 自动值用的「代表长宽比 / 最大长边」按图片列表内容缓存（每个 tick 都走 refreshAutoValues）。
     QStringList autoPhotoKey_;
     double autoPhotoAspect_ = 1.0;
     double autoPhotoLongEdge_ = 0.0;

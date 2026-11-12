@@ -73,18 +73,6 @@ public:
     }
 };
 
-void revealInExplorer(const QString &path)
-{
-    if (path.isEmpty() || !QFileInfo::exists(path))
-        return;
-#ifdef Q_OS_WIN
-    QProcess::startDetached(QStringLiteral("explorer.exe"),
-                            {QStringLiteral("/select,") + QDir::toNativeSeparators(path)});
-#else
-    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
-#endif
-}
-
 } // namespace
 
 CompressPage::CompressPage(QWidget *parent)
@@ -165,7 +153,7 @@ void CompressPage::buildParamPages()
 
         const auto halves = card->addHalfRow(6);
 
-        // ⚠️ 两个数字框必须用可伸缩的裸 QSpinBox + stretch，不能用 ParamCard::makeSpin：
+        // ⚠️ 两个数字框必须用可伸缩的裸 QSpinBox + stretch，不能用 ParamCard::makeSpin（它按取值域钉死宽度）。
         const auto makeSizeSpin = [](const QString &tip) {
             auto *spin = new QSpinBox;
             spin->setRange(0, 30000);
@@ -443,7 +431,7 @@ void CompressPage::wireSignals()
     connect(results_, &QTreeWidget::customContextMenuRequested, this, &CompressPage::onResultMenu);
     connect(results_, &QTreeWidget::itemDoubleClicked, this, [](QTreeWidgetItem *item, int) {
         if (item)
-            revealInExplorer(item->data(0, Qt::UserRole).toString());
+            ui::revealInExplorer(item->data(0, Qt::UserRole).toString());
     });
 }
 
@@ -491,7 +479,7 @@ void CompressPage::updateCanvasInfo(bool compressed)
         canvasBar_->setInfo(QString());
         return;
     }
-    // ⚠️ 尺寸必须用 baseW_/baseH_（读文件头拿到的**原图**尺寸），不能用 thumb_ 的尺寸：
+    // ⚠️ 尺寸必须用 baseW_/baseH_（读文件头拿到的**原图**尺寸），不能用 thumb_ 的尺寸。
     const int w = baseW_ > 0 ? baseW_ : thumb_.width();
     const int h = baseH_ > 0 ? baseH_ : thumb_.height();
     QString text = QStringLiteral("%1   %2 × %3 px")
@@ -948,7 +936,7 @@ void CompressPage::onResultMenu(const QPoint &pos)
     if (chosen == openAct)
         QDesktopServices::openUrl(QUrl::fromLocalFile(path));
     else if (chosen == revealAct)
-        revealInExplorer(path);
+        ui::revealInExplorer(path);
     else if (chosen == copyAct)
         QGuiApplication::clipboard()->setText(path);
 }

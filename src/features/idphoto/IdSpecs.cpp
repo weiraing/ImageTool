@@ -97,7 +97,7 @@ const QVector<IdSpec> &allSpecs()
 
 const QVector<IdCategory> &idCategories()
 {
-    // 原软件只有一个「常用规格」列表（TFRM_SIZE 的 ListBox_Size）——
+    // 原软件只有一个「常用规格」列表（TFRM_SIZE 的 ListBox_Size）。
     static const QVector<IdCategory> kCats = {
         {"common", "常用规格"},
     };

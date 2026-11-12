@@ -14,7 +14,7 @@ enum class ScaleAlgo {
     Nearest,
 };
 
-// 把 src 精确重采样到 target（不做比例保护，调用方算好 target）；先转 ARGB32_Premultiplied 再算，
+// 把 src 精确重采样到 target（不做比例保护，调用方算好 target）；先转 ARGB32_Premultiplied 再算。
 QImage resampleImage(const QImage &src, const QSize &target, ScaleAlgo algo);
 
 }

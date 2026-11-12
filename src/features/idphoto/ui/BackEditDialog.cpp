@@ -94,7 +94,7 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     root->setContentsMargins(10, 10, 10, 10);
     root->setSpacing(8);
 
-    // 免得被全局 QSS 反超（硬规则 9）。
+    // 免得被全局 QSS 反超。
     const QString btnStyle = QStringLiteral(
         "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
         "padding:3px 10px;min-height:20px;}"
@@ -153,7 +153,7 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     tab1Outer->setContentsMargins(0, 0, 0, 0);
     tab1Outer->setSpacing(8);
 
-    //       只 hide、不删、不进布局；BackHeadRow 的 objectName 也留着给 c67 门禁。
+    // 只 hide、不进布局；BackHeadRow 的 objectName 留给 c67 门禁。
     origBadges_ = new QWidget(corner);
     origBadges_->setObjectName(QStringLiteral("BackOrigBadges"));
     auto *headRow = new QHBoxLayout(origBadges_);
@@ -207,14 +207,12 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     canvas_->onRadiusChanged = [this](int) {
         statusOverride_.clear();
         syncStatus();
-        // 一次滚格一条小键，不值得为它建防抖定时器）。setRadius() 是门禁程序化
-        // 驱动口，不在这里 —— 门禁基线的出厂 12 不会被写脏。
+        // 滚轮一次滚一格，值小不值得防抖；setRadius() 是门禁程序化驱动口、不在这里落盘 —— 门禁基线的出厂 12 不会被写脏。
         QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
         cfg.setValue(QStringLiteral("backEditBrushRadius"), radius());
     };
     org->setWidget(canvas_);
-    // 各空 ~70px。宽不再随照片宽高比走（fitPhotoArea 钉 w = 整列宽），org 吃掉
-    // 全部弹性。⚠️ 别改回「两侧 stretch + org stretch=0」：多出的两段 spacing 会把
+    // 两侧各空 ~70px。宽不随照片宽高比走（fitPhotoArea 钉 w = 整列宽），org 吃掉全部弹性。⚠️ 别改回「两侧 stretch + org stretch=0」：多出的两段 spacing 会挤坏布局。
     t1->addWidget(org, 1, Qt::AlignVCenter);
 
     auto *side = new QVBoxLayout;
@@ -297,8 +295,7 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     t1->addLayout(side, 0);
     tab1Outer->addLayout(t1, 1);
 
-    // 「涂满粘合区域后点处理」⇒ 收进底部同一行，画布区多出整整一行的高度。
-    // Lbl_Hint / Lbl_Legend 的 objectName 与原文都保留（旧基线冻了它们的文字）。
+    // 「涂满粘合区域后点处理」⇒ 收进底部同一行，画布区多出整整一行的高度；Lbl_Hint / Lbl_Legend 的 objectName 与原文都保留（旧基线冻了它们的文字）。
     tabs_->addTab(tab1, tr("原图"));
 
     auto *tab2 = new QWidget;
@@ -521,8 +518,7 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     refreshPreview();
     syncStatus();
 
-    // ⚠️ 宽度的真实约束是底部操作行（三条提示 + 取消/确定，c68 冻了文案），600 是
-    // 量过 ops 行最小宽后取的值；门禁 c72/ops_fit 与 min_hint_fits 兜住别再缩。
+    // ⚠️ 宽度的真实约束是底部操作行（三条提示 + 取消/确定，c68 冻了文案），600 是量过 ops 行最小宽后取的值；门禁 c72/ops_fit 与 min_hint_fits 兜住别再缩。
     setFixedSize(600, 560);
     QTimer::singleShot(0, this, [this] {
         fitPhotoArea();
@@ -570,15 +566,13 @@ void BackEditDialog::resizeEvent(QResizeEvent *e)
         refreshPreview();
 }
 
-// 宽不再随照片宽高比走（w = 整列宽），fitPhotoArea 只钉高。
-// ⚠️ 视口高必须用「对话框高 - 页签行/操作栏」估算：早先用
+// fitPhotoArea 只钉高（宽 = 整列宽，不随照片宽高比走）；⚠️ 视口高用「对话框高 - 页签行/操作栏」估算。
 void BackEditDialog::fitPhotoArea()
 {
     if (!orgArea_ || src_.isNull())
         return;
     const int vh = qMax(120, height() - 108);
-    // 44 = 右栏 186 + 右缘 12 + 间距 10 + 根 margin 20 - 取整，再 +4 让卡片 QSS
-    // 边框（min-width 之外 +2）也装得下 —— 否则布局最小宽 602 > 窗宽 600，右栏被裁 2px。
+    // 44 = 右栏 186 + 右缘 12 + 间距 10 + 根 margin 20 - 取整，再 +4 让卡片 QSS 边框（min-width 之外 +2）也装得下 —— 否则布局最小宽 602 > 窗宽 600，右栏被裁 2px。
     const int maxCol = qMax(200, width() - 186 - 48);
     const int w = qBound(180, maxCol, 760);
     int paneTop = vh;
@@ -649,8 +643,7 @@ void BackEditDialog::setZoom(int z)
         zoomRadios_.at(i)->setChecked(i + 1 == zoom_);
     refreshCanvas();
     fitPhotoArea();
-    // >100% 时把视图摇到画布中心：放大后看到的应是照片中部，不是左上角。
-    // 滚动条范围要等布局跑完才有值 ⇒ 投到下一帧；100% 时没有滚动条，不用摇。
+    // >100% 时把视图摇到画布中心：放大后看到的应是照片中部，不是左上角；滚动条范围要等布局跑完才有值 ⇒ 投到下一帧；100% 时没有滚动条，不用摇。
     if (zoom_ > 1 && orgArea_) {
         QTimer::singleShot(0, this, [this] {
             if (!orgArea_)
@@ -779,8 +772,7 @@ void BackEditDialog::patchDisplay(const QRect &imgRect)
             row[x] = tintHalf(srow[x], m[x] >= 0x80 && m[x] < 0xC0 ? kTintClear : kTintPaint);
         }
     }
-    // 放大层补丁：最近邻是按位置映射的，对 bbox 局部 zoomNearest 与整图放大逐像素一致。
-    // zoom 已换档时交给 refreshCanvas 的整图重建。
+    // 放大层补丁：最近邻是按位置映射的，对 bbox 局部 zoomNearest 与整图放大逐像素一致；zoom 已换档时交给 refreshCanvas 的整图重建。
     if (zoomedZoom_ == zoom_ && !zoomed_.isNull()
         && zoomed_.size() == tinted_.size() * zoom_) {
         const QImage patch = algo::zoomNearest(tinted_.copy(cl), zoom_);
@@ -1005,8 +997,7 @@ bool BackEditDialog::tryRun()
     syncStatus();
     if (tabs_)
         tabs_->setCurrentIndex(1);
-    // ⚠️ 只重贴、不把 refreshPreview() 挪到这里：refreshButtons() 依赖
-    // preview_ 已生成才能启用「确定」（旧 204 行基线冻了 dlg/run/ok_enabled）。
+    // ⚠️ 只重贴、不把 refreshPreview() 挪到这里：refreshButtons() 依赖 preview_ 已生成才能启用「确定」（旧 204 行基线冻了 dlg/run/ok_enabled）。
     layout()->activate();
     if (!preview_.isNull())
         setPreviewLabel(newView_, preview_, tr("背景素材缺失"));

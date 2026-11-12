@@ -142,8 +142,7 @@ void ShapePage::buildParamPages()
     addParamPage(ShapePage::tr("形状和尺寸"));
     params()->setPageCardSlots(3);
     buildShapeCard();
-    // 「尺寸」与「排布」两卡已合并为「尺寸与排布」（2026-11-07）；
-    // 空出的第 3 槽由原「外观」页的「背景和边框」卡补上，「外观」页随之撤销。
+    // 「尺寸」与「排布」两卡已合并为「尺寸与排布」；空出的第 3 槽由原「外观」页的「背景和边框」卡补上，「外观」页随之撤销。
     buildSizeArrangeCard();
     buildBackgroundCard();
 
@@ -311,9 +310,7 @@ void ShapePage::wireSignals()
             connect(check, &QCheckBox::toggled, this, onParamEdit);
     }
 
-    // 只读数值回显：滑块是唯一输入，数值标签只跟滑块走（原数值框的双向同步已删，
-    // 同「边框尺寸」2026-11-07 的定稿口径）。小样刷新 / onParamEdit 由绑 Widgets 的
-    // 通用连线与 refreshPreviewCard 的连线承担。
+    // 只读数值回显：滑块是唯一输入，数值标签只跟滑块走。小样刷新 / onParamEdit 由绑 Widgets 的通用连线与 refreshPreviewCard 的连线承担。
     connect(spacingSlider_, &QSlider::valueChanged, this, [this](int v) {
         spacingValueLabel_->setText(QStringLiteral("%1 %").arg(v));
     });
@@ -370,8 +367,7 @@ void ShapePage::wireSignals()
         refreshPreviewCard();
         onParamEdit();
     });
-    // 「更多」旁的方框 —— 点一下直接打开「订制拼贴形状」。
-    // ⚠️ 同样要先 shapeMore_->setChecked(true)（原版实测先自动选上「更多」再弹窗）。
+    // 「更多」旁的方框 —— 点一下直接打开「订制拼贴形状」；⚠️ 同样要先 shapeMore_->setChecked(true)（原版实测先自动选上「更多」再弹窗）。
     connect(customShapePreview_, &QPushButton::clicked, this, [this] {
         shapeMore_->setChecked(true);
         pickCustomShape();
@@ -388,8 +384,7 @@ void ShapePage::wireSignals()
     });
     connect(shadowXSlider_, &QSlider::valueChanged, this, [this] { refreshPreviewCard(); });
     connect(shadowYSlider_, &QSlider::valueChanged, this, [this] { refreshPreviewCard(); });
-    // 「形状剪影」：勾/不勾立刻在**当前**预览上生效（不用重新生成）。
-    // 动画回放中不插手（那一轮的底由回放机件冻结，参数已冻结）。
+    // 「形状剪影」：勾/不勾立刻在**当前**预览上生效（不用重新生成）；动画回放中不插手（那一轮的底由回放机件冻结，参数已冻结）。
     connect(silhouetteCheck_, &QCheckBox::toggled, this, [this] {
         if (hasResult_ && !result_.isNull() && !anim_->active())
             canvas_->setImage(withSilhouette(result_));
@@ -542,7 +537,7 @@ void ShapePage::refreshAutoValues()
 
     shapecollage::Params p = paramsFromUi();
     const QStringList imgs = files_ ? files_->currentImages() : QStringList();
-    // 代表长宽比 / 最大长边按列表内容缓存：这里被每个滑杆 / 数值框 tick 打到，
+    // 代表长宽比 / 最大长边按列表内容缓存：这里被每个滑杆 / 数值框 tick 打到，用 key 判变化避免重算。
     if (imgs != autoPhotoKey_) {
         autoPhotoKey_ = imgs;
         autoPhotoAspect_ = shapecollage::representativePhotoAspect(imgs);
@@ -627,7 +622,7 @@ void ShapePage::openTextShapeDialog()
 
 void ShapePage::pickCustomShape()
 {
-    // 打开「订制拼贴形状」对话框（复刻参考软件的同名窗口）：
+    // 打开「订制拼贴形状」对话框（复刻参考软件的同名窗口）。
     QImage initial;
     if (!assets_.customShapePath().isEmpty())
         initial.load(assets_.customShapePath());
@@ -639,7 +634,7 @@ void ShapePage::pickCustomShape()
     if (shape.isNull())
         return;
 
-    // ⚠️ 落到 data/shape/custom_shape.png —— 算法层按「黑白图当掩膜」读这个文件，
+    // ⚠️ 落到 data/shape/custom_shape.png —— 算法层按「黑白图当掩膜」读这个文件。
     const QString dir = AppConfig::moduleDataDir(QStringLiteral("shape"));
     QDir().mkpath(dir);
     const QString path = dir + QStringLiteral("/custom_shape.png");
@@ -789,7 +784,7 @@ QPixmap ShapePage::previewPixmap(const QSize &logicalSize, qreal dpr) const
 
 void ShapePage::onRun()
 {
-    // ⚠️ 生成期间再点这个按钮 = **取消**。原版动画期间主按钮就是从「创建」变「取消」，
+    // ⚠️ 生成期间再点这个按钮 = **取消**。原版动画期间主按钮就是从「创建」变「取消」，这里同口径。
     if (building_) {
         cancelRequested_ = true;
         if (anim_->workerDone()) {
@@ -798,8 +793,7 @@ void ShapePage::onRun()
             anim_->stop(true);
             return;
         }
-        // 还在算：停下节拍，画面就停在当前这一帧。算法那边一收到取消位就收工，
-        // busy 交给 onBuildFinished 的失败分支放掉（它认得 cancelRequested_）。
+        // 还在算：停下节拍，画面停在当前这一帧。算法一收到取消位就收工，busy 交给 onBuildFinished 的失败分支放掉（它认得 cancelRequested_）。
         anim_->abortStream();
         buildJob_.requestCancel();
         if (runBtn_)
@@ -862,7 +856,7 @@ void ShapePage::onRun()
 
 void ShapePage::onBuildFinished()
 {
-    // 「迟到的 finished」守卫已由 BackgroundJob 负责。但它兜不住后台异常：
+    // 「迟到的 finished」守卫已由 BackgroundJob 负责。但它兜不住后台异常。
     shapecollage::Result r;
     if (buildJob_.resultCount() > 0)
         r = buildJob_.result();
@@ -900,12 +894,10 @@ void ShapePage::onBuildFinished()
     // ⚠️ 回放期间**保持 busy**：主按钮这时是「取消拼贴」，点它 = 中止、画面停在当前帧（见 onRun）。
     if (anim_->streaming()) {
         if (anim_->expectedSize() != result_.size()) {
-            // 帧尺寸与成品对不上（点击后参数被改过等）：丢掉流式结果，按成品尺寸重放一遍，
-            // 免得把比例不对的画面留在屏幕上。
+            // 帧尺寸与成品对不上（点击后参数被改过等）：丢掉流式结果，按成品尺寸重放一遍，免得把比例不对的画面留在屏幕上。
             anim_->stop(false);
             if (r.frames.size() > 1 && !cancelRequested_) {
-                // ⚠️ anim_->stop 刚把 busy 放掉了，这里必须重新占住 —— 回放期间主按钮
-                //    就是「取消拼贴」（原版动画期间同理）；不占的话点它等于开新一轮。
+                // ⚠️ anim_->stop 刚放掉 busy，这里必须重新占住 —— 回放期间主按钮就是「取消拼贴」（原版动画期间同理）；不占的话点它等于开新一轮。
                 setBusy(true);
                 anim_->playReplay(r.frames, r.framePct, paths, result_.size());
             } else {
@@ -950,8 +942,7 @@ void ShapePage::wireAnimHooks()
 void ShapePage::wireAssetHooks()
 {
     shapeui::ShapeAssets::Hooks h;
-    // 两种颜色 / 背景照片：刷两颗色块与拖放框 → 重画外观小样 → 存盘。
-    // ⚠️ 这一串只有这一份（从前在三个 picker 里各抄一遍，漏一句没有任何东西会响）。
+    // 两种颜色 / 背景照片：刷两颗色块与拖放框 → 重画外观小样 → 存盘；⚠️ 这串只有这一份（从前三个 picker 各抄一遍，漏一句没有任何东西会响）。
     h.onAppearanceChanged = [this] {
         syncColorSwatches();
         refreshPreviewCard();
@@ -1075,8 +1066,7 @@ void ShapePage::saveSettings()
 
 void ShapePage::applyState(const QHash<QString, QVariant> &state)
 {
-    // 阴影量程必须**先**撑大：binder_.apply() 会把超量程的值夹掉，
-    // 原版读到一个 11.5% 会照样显示 11.5（量程跟着涨），不能被夹成 5.0。
+    // 阴影量程必须**先**撑大：binder_.apply() 会把超量程的值夹掉，原版读到一个 11.5% 会照样显示 11.5（量程跟着涨），不能被夹成 5.0。
     const int sx = state.value(QStringLiteral("shadowX"), shadowXSlider_->value()).toInt();
     const int sy = state.value(QStringLiteral("shadowY"), shadowYSlider_->value()).toInt();
     growShadowRange(qMax(qAbs(sx), qAbs(sy)) / 10.0);
@@ -1096,7 +1086,7 @@ void ShapePage::applyState(const QHash<QString, QVariant> &state)
             QStringLiteral("%1 %").arg(shadowYSlider_->value() / 10.0, 0, 'f', 1));
         // 边框尺寸同理——标签跟随滑块的 valueChanged 自己会刷，这里不用管。
     }
-    // ⚠️ 「随机性」那条滑块**没有数值框**（参考软件就是滑块两端标「无 / 随机」），
+    // ⚠️ 「随机性」那条滑块**没有数值框**（参考软件就是滑块两端标「无 / 随机」）。
     syncShapeState();
     syncAutoStates();
     syncColorSwatches();

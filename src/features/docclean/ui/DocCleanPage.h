@@ -32,7 +32,7 @@ class QTimer;
 namespace ui { class OutputCard; }   // 五页共用的「输出卡」深模块（src/ui/widgets/OutputCard.h）
 
 // 文档漂白与矫正（PictureCleaner 功能复刻）：两页参数卡（调整矫正 / 输出）+ 单画布工作区，动作集中在右上操作区。
-// it.crop 不再由该入口产生（清掉），二次裁剪始终从未裁切原图重新开始。
+// 二次裁剪始终从未裁切原图重新开始（crop 不由本页入口产生）。
 class DocCleanPage : public WorkbenchPage
 {
     Q_OBJECT
@@ -192,7 +192,6 @@ private:
     QComboBox *range_ = nullptr;
     QPushButton *saveBtn_ = nullptr;
     QPushButton *batchBtn_ = nullptr;
-    // 批量运行期间必须一起禁用的单张动作；否则会与后台批量线程同时写同一个输出文件。
 
     QFutureWatcher<QImage> previewWatcher_;
     QString previewPath_;   // 在途预览的归属图（finished 回调丢弃「已换图」的迟到结果）

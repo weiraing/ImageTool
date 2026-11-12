@@ -33,7 +33,7 @@ struct Affine {
     double ty() const { return m[5]; }
 };
 
-// 最小二乘相似变换：使 M·(src) ≈ dst（对齐 cv2.estimateAffinePartial2D 的 5 点用例，
+// 最小二乘相似变换：使 M·(src) ≈ dst（对齐 cv2.estimateAffinePartial2D 的 5 点用例）。
 bool estimateAffinePartial2D(const std::vector<std::array<double, 2>> &src,
                              const std::vector<std::array<double, 2>> &dst, Affine &out);
 

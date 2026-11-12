@@ -112,7 +112,7 @@ void EditCanvas::patchMaskOverlay(const QRect &imgRect)
 // 智能笔的提示点：正点 = 绿圈 + 十字（「要这个」），负点 = 蓝圈 + 横杠（「不要这个」）。
 void EditCanvas::paintSmartPoints(QPainter &p, const QRectF &ir)
 {
-    // ⚠️ 画在选区叠加**之上**（点必须一直看得见）。圈半径固定 7 逻辑像素不随缩放变 ——
+    // ⚠️ 画在选区叠加**之上**（点必须一直看得见）。圈半径固定 7 逻辑像素不随缩放变。
     if (smartPts_.isEmpty())
         return;
 

@@ -1,5 +1,5 @@
-// 形状拼图 · 排布内核：从 ShapeCollage.cpp 匿名 ns 拆出的松弛内核（源码级复刻原版
-// ⚠️ 搬迁为**逐字**：常量 / struct / 函数体原样搬来，行为不变由 shapegate 引擎层
+// 形状拼图 · 排布内核：从 ShapeCollage.cpp 匿名 ns 拆出的松弛内核（源码级复刻原版引擎）。
+// ⚠️ 搬迁为**逐字**：常量 / struct / 函数体原样搬来，行为不变由 shapegate 引擎层门禁护航。
 #include "features/shape/ShapeLayout.h"
 #include "features/shape/ShapeMath.h"
 
@@ -51,7 +51,7 @@ double gaussSample(QRandomGenerator &rng)
 } // namespace
 
 // 口径出处：Ghidra 反编译 FUN_00447e28 + 活体内存取样交叉验证（model+0x68 时间序列）。
-//    长方形/格 = 画布均匀随机）。**别再**照 _engine.c:475–495 那条斜线公式实现初值 ——
+//    初值口径：花式斜排沿斜线取值、长方形/格 = 画布均匀随机。**别再**照 _engine.c:475–495 那条斜线公式实现初值。
 void layoutItems(QVector<Placement> &items, const MaskImg &geom,
                  const Params &p, const QSize &canvas, quint64 seed,
                  QVector<QVector<QPointF>> *frames, QVector<QVector<double>> *angFrames,
@@ -140,7 +140,7 @@ void layoutItems(QVector<Placement> &items, const MaskImg &geom,
         const double w = items[i].size.width();
         const double h = items[i].size.height();
         const double le = qMax(w, h);
-        // 原版 pad = max(1, floor(长边·border% + 0.5))，见 COUNT_FORMULA.md
+        // 原版 pad = max(1, floor(长边·border% + 0.5))
         const double pad = p.borderPct <= 0.0
                                ? 0.0
                                : qMax(1.0, std::floor(le * p.borderPct / 100.0 + 0.5));
@@ -182,7 +182,7 @@ void layoutItems(QVector<Placement> &items, const MaskImg &geom,
         for (int i = 0; i < n; ++i)
             pos[i] = QPointF(double(rng.bounded(wq)), double(rng.bounded(hq)));
     } else {
-        // ⚠️ 变量名别叫 `slots` —— Qt 的 qobjectdefs.h 里 `slots` 是**空宏**，会被预处理成
+        // ⚠️ 变量名别叫 `slots` —— Qt 的 qobjectdefs.h 里 `slots` 是**空宏**，会被预处理成空（声明直接编译错）。
         QVector<int> inkIdx;
         inkIdx.reserve(geom.ink > 0 ? geom.ink : 1);
         for (int y = 0; y < geom.h; ++y)
@@ -190,7 +190,7 @@ void layoutItems(QVector<Placement> &items, const MaskImg &geom,
                 if (geom.bits[size_t(y) * size_t(geom.w) + size_t(x)])
                     inkIdx.append(y * geom.w + x);
         if (inkIdx.isEmpty()) {
-            // 原版兜底支：一个墨点都没有时**造一个**槽位 = `+0x44 / 2`（像素数组正中间那一格），
+            // 原版兜底支：一个墨点都没有时**造一个**槽位 = `+0x44 / 2`（像素数组正中间那一格，即 w·h/2）。
             inkIdx.append((geom.w * geom.h) / 2);
         }
         for (int i = 0; i < n; ++i) {

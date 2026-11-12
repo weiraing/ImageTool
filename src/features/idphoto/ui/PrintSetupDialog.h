@@ -20,7 +20,8 @@ class QSpinBox;
 
 namespace idui {
 
-// 自定（CUT8 §2 / CUT23/24/25）：Btn_SetPrinter=QPrintDialog（选择经 printerName 持久化）；设计期禁用控件运行期一律可用、GB_Code 子控件按勾选门控；号码文本框自定（原版...
+// 自定（CUT8 §2）：Btn_SetPrinter=QPrintDialog（选择经 printerName 持久化）；设计期禁用控件运行期一律可用；
+// GB_Code 子控件按勾选门控；号码文本框为自定（原版无）。
 class PrintSetupDialog : public QDialog
 {
     Q_OBJECT
@@ -44,7 +45,7 @@ private:
     void setCodeEnabled(bool on);
     void setManualCount(bool manual);
     void syncButtons();
-    // 构造三段（构造函数 ~560 行拆出，行为不变）：buildUi 摆控件、wireHandlers/wirePlateMenu 接线
+    // 构造三段：buildUi 摆控件、wireHandlers/wirePlateMenu 接线
     void buildUi();
     void wireHandlers();
     void wirePlateMenu();

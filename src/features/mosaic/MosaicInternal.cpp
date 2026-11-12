@@ -82,7 +82,7 @@ QPair<int, int> mixedBandCycle(MosaicPattern p)
     return {2, 1};
 }
 
-// 基准网格的朝向：原版把「N横 M竖」里**竖方更大**的那一族整幅转 90°（槽位本身竖过来），
+// 基准网格的朝向：原版把「N横 M竖」里**竖方更大**的那一族整幅转 90°（槽位本身竖过来）。
 bool patternUsesPortraitGrid(MosaicPattern p)
 {
     switch (patternDef(p).kind) {

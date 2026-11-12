@@ -18,9 +18,9 @@ namespace {
 // #PanelTitle），行高实际由控件决定；两个窗格都用这一个值，两行表头才天然对齐。
 constexpr int kHeadButtonHeight = Theme::kHeadButtonHeight;
 
-// 进度值画在**条内居中**（2026-11-08 用户要求，替代原先条外的 #HeadProgressText 标签）。
+// 进度值画在**条内居中**。
 // ⚠️ 不能交给 QProgressBar 自己画：样式只给文字一种颜色 —— 白字在浅轨道上、深字在蓝色
-//    填充块上总有一头看不清（style.qss 里当年挪出条外的注记就是这个问题）。
+//    填充块上总有一头看不清。
 //    这里分两遍裁剪绘制：chunk 覆盖到的左段画白字，剩下右段画深字，两头都可读。
 class HeadProgressBar : public QProgressBar
 {
@@ -91,7 +91,7 @@ CanvasPane::CanvasPane(const QString &title, ImageCanvas *canvas, QWidget *paren
     // accessibleName 仍是「原始比例」（iconButton 取 tip）—— 自动化脚本按它定位，别改成「1:1」。
     actualBtn_ = Theme::iconButton(QStringLiteral("actualSize"), CanvasPane::tr("原始比例"), 26);
     actualBtn_->setFixedHeight(kHeadButtonHeight);
-    // ⚠️ inHead 不只是样式钩子：QPushButton[inHead] 用 min/max-height 钉死高度，
+    // ⚠️ inHead 不只是样式钩子：QPushButton[inHead] 用 min/max-height 钉死高度。
     fitBtn->setProperty("inHead", true);
     actualBtn_->setProperty("inHead", true);
 
@@ -147,10 +147,10 @@ QProgressBar *CanvasPane::progressBar()
     if (progress_)
         return progress_;
 
-    // 进度值画在条内居中（HeadProgressBar 双色分段文字），条外不再摆标签。
+    // 进度值画在条内居中（HeadProgressBar 双色分段文字）。
     progress_ = new HeadProgressBar(this);
     progress_->setTextVisible(false);   // 文字由 paintEvent 自己画（setText() 只喂 text() 的解析）
-    // 默认「确定进度」：页面 setValue 立刻生效（从前默认 (0,0)，见头文件里的坑）
+    // 默认「确定进度」：页面 setValue 立刻生效（(0,0) 的坑见头文件）
     progress_->setRange(0, 100);
     progress_->setValue(0);
     // 高度贴标题行（24）；宽度写死 140（Expanding 长不大，写死好预期）。inHead 是样式钩子（QProgressBar{height:6px} 会压掉 setFixedHeight）；
@@ -182,6 +182,6 @@ void CanvasPane::addHeadWidget(QWidget *w)
     // ⚠️ 高度也一并钉住：QCheckBox 算出 20、普通 QPushButton 算出 24，不钉则同一行两种高度、
     //    行高跟着「谁更高」变。钉成同一常量后行高 = kHeadButtonHeight 确定，不再依赖 QSS padding。
     w->setFixedHeight(kHeadButtonHeight);
-    // 插在「适应窗口」之前、**进度条之后**（进度条恒在 2/3 位，见 progressBar()）：
+    // 插在「适应窗口」之前、**进度条之后**（进度条恒在 2/3 位，见 progressBar()）。
     head_->insertWidget(head_->count() - 2, w);
 }

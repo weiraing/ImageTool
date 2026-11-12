@@ -42,7 +42,7 @@ void composeEraserMaskInto(QImage &out, const QImage &paintLayer, const QImage &
 // ⚠️ 两级是并列图层、按 0xFF 优先合并、与笔画先后无关（复刻原版 if(m1) else if(m2) else 0x00；先到先得写法结果不同，见 CUT15 §4 M2）。
 QImage paintEraserMask(const QSize &size, const QVector<BackEraserStroke> &strokes);
 
-// 「处  理」的蒙版清理步（复刻 Btn_RunClick → BackRubber 处理段，0x541958 的孤点清理）：
+// 「处  理」的蒙版清理步（复刻 Btn_RunClick → BackRubber 处理段，0x541958 的孤点清理）。
 QImage processMask(const QImage &mask);
 
 // 蒙版 → ARGB32 抠图（复刻 GetBackgroundColor/GetBackgroundFromFile 的逐通道混合：蒙版值 = 该像素的「背景占比」）。

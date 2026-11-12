@@ -105,7 +105,7 @@ QString tileUnitName(TileUnit u)
 }
 
 
-// 每个预设的「单位 + 宽 + 高」，逐项实测自原版：信笺/A4 = 29×21 厘米、A3 = 42×29 厘米、
+// 每个预设的「单位 + 宽 + 高」，逐项实测自原版：信笺/A4 = 29×21 厘米、A3 = 42×29 厘米、20 英寸 = 20×20 英寸、3/6 英尺见方、50 厘米/1/2 米见方、5000/10000 像素见方、50~500 兆像素。
 PaperPreset paperPreset(MosaicPaper paper)
 {
     switch (paper) {

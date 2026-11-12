@@ -264,7 +264,7 @@ QVector<Cell> planCellList(const MosaicParams &params, const QSize &out, const Q
     const double cy = double(out.height()) / 2.0;
 
     if (pd.kind == 3) {
-        // 花式（N横 M竖）：竖版沿斜线成串走位、横版嵌空隙；每 N 横框后跟 M 竖框、只用基准矩形及其
+        // 花式（N横 M竖）：竖版沿斜线成串走位、横版嵌空隙；每 N 横框后跟 M 竖框、只用基准矩形及其平移副本。
         // ⚠️ 斜排只对 **pu == qu + 1**（4:3/3:2）闭合 —— 16:9、1:1 无等差路链，硬走必漏铺 + 交叠，落到兜底条带。
         const QPair<int, int> pc = parquetCounts(params.pattern);
         const int nLand = pc.first;
@@ -395,7 +395,7 @@ QVector<Cell> planCellList(const MosaicParams &params, const QSize &out, const Q
         auto bandShift = [&](int i, double bw) {
             if (pd.kind == 5) return (i & 1) != 0 ? bw / 2.0 : 0.0;
             if (pd.kind >= 4) return 0.0;
-            // 第 r 条带格线**右移** d = (r mod N)·cw/N（0 号带与画布左缘对齐）；bandCells 用左移，
+            // 第 r 条带格线**右移** d = (r mod N)·cw/N（0 号带与画布左缘对齐）；bandCells 用左移，两者反向错缝。
             const double d = double(i % rowSpan) * bw / rowSpan;
             return d > 0.5 ? bw - d : 0.0;
         };
@@ -545,8 +545,7 @@ QVector<QLineF> planGridLines(const MosaicParams &params, const QSize &out,
         groups << g;
     }
 
-    // 抽稀档：同方向每 step 条坐标画 1 条（QMap 按坐标序，所以取到的正是均匀采样）。
-    // 横竖共用同一个 step，抽稀后的框架比例仍和真排布一致。
+    // 抽稀档：同方向每 step 条坐标画 1 条（QMap 按坐标序，所以取到的正是均匀采样）；横竖共用同一个 step，抽稀后的框架比例仍和真排布一致。
     const qint64 step = total > maxLines ? (total + maxLines - 1) / maxLines : 1;
     lines.reserve(int(std::min<qint64>(total, qint64(maxLines) + 1)));
     qint64 seen[2] = {0, 0};
@@ -597,7 +596,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
     }
 
     const QSize out = params.outputSize();
-    // 几何一律由**当前参数**推导，不用 lib.tileSize()：库的镶元尺寸只是「载入时预缩到多大」，
+    // 几何一律由**当前参数**推导，不用 lib.tileSize()：库的镶元尺寸只是「载入时预缩到多大」，与成品几何无关。
     const QSize tile = params.tilePixelSize();
     if (out.isEmpty() || tile.isEmpty()) {
         res.error = "尺寸参数无效";
@@ -641,8 +640,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
     const int tileCount = lib.count();
     const QVector<MosaicTileSource> &tiles = lib.tiles();
 
-    // RGB 通道权值：权值开方后乘进两侧特征 → 平方距离自然带权；只在非等权时才算。
-    // 等权时用单位权数组，保证距离函数拿到的 w 永远非空。
+    // RGB 通道权值：权值开方后乘进两侧特征 → 平方距离自然带权；只在非等权时才算，等权时用单位权数组，保证距离函数拿到的 w 永远非空。
     const float unitW[3] = {1.f, 1.f, 1.f};
     float w[3] = {1.f, 1.f, 1.f};
     const bool weighted = (params.weightRed != params.weightGreen)
@@ -692,8 +690,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
         bg = borderColorResolved(params);
     canvas.fill(bg);
     QPainter painter(&canvas);
-    // 镶元边框：BorderSize 按 BorderSizeUnit 换算成像素。
-    // 「无边框」= BorderSizeWidth = 0（原版「边框尺寸」下拉的第一项），所以只看尺寸。
+    // 镶元边框：BorderSize 按 BorderSizeUnit 换算成像素；「无边框」= BorderSizeWidth = 0（原版「边框尺寸」下拉的第一项），所以只看尺寸。
     int borderPx = 0;
     if (params.borderSize > 0.0) {
         double px = params.borderSize;
@@ -730,8 +727,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
             unitOf[t] = t;
     }
     QVector<int> unitRep(unitCount, -1);
-    // 每个「图」包含哪些文件。非 CustomVariants 下就是 `{t}` 自己，所以下面
-    // consider() 的分组扫描会自动退化成「只看这一张」，两档走同一条代码。
+    // 每个「图」包含哪些文件。非 CustomVariants 下就是 `{t}` 自己，consider() 的分组扫描会自动退化成「只看这一张」，两档走同一条代码。
     QVector<QVector<int>> unitFiles(unitCount);
     for (int t = 0; t < tileCount; ++t) {
         if (unitRep[unitOf[t]] < 0)
@@ -1130,9 +1126,9 @@ MosaicInfo mosaicInfo(const MosaicParams &params, int libraryCount)
     info.cols = qMax(1, met.cols);
     info.rows = qMax(1, met.rows);
 
-    // ⚠️ 块数**不是** cols × rows：花式竖版条带 / 混合带高不同 / 错缝裁边块都会偏 —— 一律直接数规划结果，
+    // ⚠️ 块数**不是** cols × rows：花式竖版条带 / 混合带高不同 / 错缝裁边块都会偏 —— 一律直接数规划结果。
     qint64 base = qint64(info.cols) * info.rows;
-    // 每行上千块时规划能排出上百万格，逐个建出来只为报个数会把界面线程卡住 ——
+    // 每行上千块时规划能排出上百万格，逐个建出来只为报个数会把界面线程卡住。
     if (base <= 300000) {
         if (const int n = planCellList(params, out, QImage()).size(); n > 0)
             base = n;

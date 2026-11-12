@@ -52,4 +52,15 @@ void paintIconOnState(QPushButton *btn, const QString &glyph, int px,
                       const QColor &normal, const QColor &disabled,
                       const QColor &checked = QColor());
 
+// 纯图标按钮的当前颜色色块：14×14 填充 + 淡描边，按 devicePixelRatioF() 出图（1.5× 屏描边不发虚）。
+// hwsim 墨色 / mosaic 边框色 / seal 颜色行共用。⚠️ 按钮绝不能 setText —— setFixedSize(24,24) 会把文字裁成一条缝。
+void setSwatchIcon(QPushButton *btn, const QColor &color, const QString &tip);
+
+// 窄卡里的下拉：保留 hugContents 的「弹层按最长条目定宽」，控件本身可压缩。
+// hugContents 的 Fixed 策略会顶出卡片右边界；setMinimumWidth 顶掉 minimumSizeHint，窄卡缩到 minW、拉宽跟着变宽。
+void hugCombo(QComboBox *combo, int minWidth);
+
+// 资源管理器定位文件（explorer /select,）；路径为空或不存在时不动。非 Windows 回退打开所在目录。
+void revealInExplorer(const QString &path);
+
 } // namespace ui

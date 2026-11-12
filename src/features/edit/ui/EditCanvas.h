@@ -191,7 +191,7 @@ private:
     int cropHandle_ = -1;
     bool cropDragging_ = false;
     QPointF cropDragStartImg_;
-    // 按下那一刻的裁剪框。缩放类手柄不用它（直接从当前鼠标位置算边），
+    // 按下那一刻的裁剪框。缩放类手柄不用它（直接从当前鼠标位置算边）。
     QRectF cropStartRect_;
 
     bool textBoxMode_ = false;

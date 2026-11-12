@@ -109,7 +109,7 @@ QSize MosaicParams::tilePixelSizeLimit() const
         const int edge = qBound(32, qMax(r.width(), r.height()), 512);
         return QSize(edge, edge);
     }
-    // 镶元尺寸只由「上限尺寸 + 源图比例 + 镶元口径」决定，与成品尺寸无关 ——
+    // 镶元尺寸只由「上限尺寸 + 源图比例 + 镶元口径」决定，与成品尺寸无关。
     return tilePixelSize();
 }
 

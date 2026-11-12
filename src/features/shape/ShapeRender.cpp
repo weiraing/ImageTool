@@ -118,7 +118,7 @@ bool paintBackgroundPhoto(QPainter &pt, const QSize &canvas, const QString &path
         return false;
     const QImage bg = algo::loadImage(path);
     if (bg.isNull()) {
-        // 加载失败 ⇒ 兜底纯白（与成品既有口径一致：预览/剪影判据层必须和真背景同色，
+        // 加载失败 ⇒ 兜底纯白（与成品既有口径一致：预览/剪影判据层必须和真背景同色）。
         pt.fillRect(QRect(QPoint(0, 0), canvas), Qt::white);
         return true;
     }

@@ -226,7 +226,7 @@ void ShoulderDialog::buildUi()
     scroll_ = new QScrollArea;
     scroll_->setObjectName(QStringLiteral("ScrollBox"));
     scroll_->setWidgetResizable(true);
-    // 滚动区钉到**照片尺寸**（上限 604×604 = DFM ScrollBox）：原版写死 604×604，
+    // 滚动区钉到**照片尺寸**（上限 604×604 = DFM ScrollBox 的写死值）。
     scroll_->setFixedSize(std::min(604, src_.width() + 2), std::min(604, src_.height() + 2));
     canvas_ = new ShoulderCanvas;
     canvas_->setObjectName(QStringLiteral("Img_Shoulder"));

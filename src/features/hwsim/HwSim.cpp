@@ -97,8 +97,7 @@ QFont pickFont(const QFont &base, const Params &p, Rand &rand)
     return f;
 }
 
-// 落一个字，返回它的前进宽度。
-// ⚠️ PIL 的 draw.text 默认锚点是左上角（上升线），Qt 的 drawText(QPointF) 锚点是基线 ⇒ y 要再加一个 ascent。
+// 落一个字，返回它的前进宽度。⚠️ PIL 的 draw.text 默认锚点是左上角（上升线），Qt 的 drawText(QPointF) 锚点是基线 ⇒ y 要再加一个 ascent。
 double drawChar(QPainter &pr, QChar ch, double x, double y, const QFont &font)
 {
     const QString s(ch);
@@ -171,16 +170,14 @@ bool layoutPage(const QString &text, int start, const QSize &pageSize, const QFo
     int i = start;
     bool finished = false;
 
-    // 本页第一个字算不算「段落开头」：整段的开头（start == 0），或上一页刚好在一个硬换行
-    // 之后收尾（start - 1 是 \n）。续页接着排同一段时不能再缩进一次。
+    // 本页第一个字算不算「段落开头」：整段的开头（start == 0），或上一页刚好在一个硬换行之后收尾（start - 1 是 \n）；续页接着排同一段时不能再缩进一次。
     bool paragraphStart = (start == 0) || text.at(start - 1) == QLatin1Char('\n');
 
     if (p.layout == TextLayout::Horizontal) {
         // 首行基线所在的"字顶"：上边距 + 一整行行距 - 字号
         int y = p.marginUp + lineSpacing - fs;
         while (!finished && y <= h - p.marginDown - fs) {
-            // 段落缩进：只有段落的首行才让出 paragraphIndent；因右边距自动折行出来的
-            // 新行**不缩进**（paragraphStart 只在遇到 \n 时置回 true）。
+            // 段落缩进：只有段落的首行才让出 paragraphIndent；因右边距自动折行出来的新行**不缩进**（paragraphStart 只在遇到 \n 时置回 true）。
             double x = p.marginLeft + (paragraphStart ? p.paragraphIndent : 0);
             paragraphStart = false;
             while (!finished) {
@@ -225,8 +222,7 @@ bool layoutPage(const QString &text, int start, const QSize &pageSize, const QFo
                         finished = true;
                     break;
                 }
-                // 与横版「压到右边距就换行」完全对称：压到下边距就换列。
-                // 行尾标点同样允许悬挂在本列末尾（中文避头尾），但挂出纸张之外必须换列。
+                // 与横版「压到右边距就换行」完全对称：压到下边距就换列；行尾标点同样允许悬挂在本列末尾（中文避头尾），但挂出纸张之外必须换列。
                 if (y > h - bottomMargin - fs && (!p.endChars.contains(ch) || y > h - fs))
                     break;
                 y = p.gridLayout ? gridLayoutV(pr, x, y, ch, base, p, rand)
@@ -410,8 +406,7 @@ QString validate(const QImage &background, const QFont &font, const Params &p)
     if (p.wordSpacing <= pyFloorDiv(-p.fontSize, 2))
         return "字水平间距过小（不能 ≤ 负半个字号）";
 
-    // 段落缩进把每段首行整体推后，缩进大到首行放不下一个字时整行被跳过（不报错、首行凭空消失）—— 提前拦下。
-    // 缩进为 0 时这两条不参与，出厂默认行为与参考软件完全一致。
+    // 段落缩进把每段首行整体推后，缩进大到首行放不下一个字时整行被跳过（不报错、首行凭空消失）—— 提前拦下；缩进为 0 时这两条不参与，出厂默认行为与参考软件完全一致。
     if (p.paragraphIndent > 0) {
         if (p.layout == TextLayout::Horizontal) {
             if (background.width() < p.marginLeft + p.paragraphIndent + p.fontSize + p.marginRight)

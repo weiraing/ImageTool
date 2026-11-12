@@ -44,7 +44,7 @@ void EditPage::wireSignals()
             controlArea_->setEnabled(!on);
         if (on) {
             canvas_->setCursor(Qt::OpenHandCursor);
-            // 信息条上写一句，免得用户以为界面坏了（原来那行是「图名 · 尺寸 · 缩放」）
+            // 信息条上写一句，免得用户以为界面坏了
             canvasBar_->setInfo(tr("移动视图：按住拖动画布平移，再点一次「移动」回到编辑"));
         } else {
             applyToolToCanvas();

@@ -32,8 +32,7 @@ double pixelToLen(double px, LenUnit u, int dpi);
 enum class ResUnit { Ppi, Dpi };
 QString resUnitName(ResUnit u);
 
-// 镶元尺寸的表示方式（原版 TileUnit）。
-// **顺序 = 原版「镶元尺寸」下拉里单位的先后**（厘米 / 英寸 / 像素 / 块镶元 / 块镶元 x 行）
+// 镶元尺寸的表示方式（原版 TileUnit）；**顺序 = 原版「镶元尺寸」下拉里单位的先后**（厘米 / 英寸 / 像素 / 块镶元 / 块镶元 x 行）
 enum class TileUnit { Cm, Inch, Pixel, Tiles, TilesPerRow };
 QString tileUnitName(TileUnit u);
 
@@ -80,7 +79,7 @@ int patternBonusPackIndex();
 // ⚠️ 它**不决定镶元形状** —— 镶元形状只看「镶元宽高比」(patternBaseAspect)；花式的 N:M 是每行块数循环。
 double patternAspect(MosaicPattern p);
 int patternKind(MosaicPattern p);
-// 是不是「花式」（N横 M竖）—— 斜排或竖版条带，块数**不等于** cols × rows，
+// 是不是「花式」（N横 M竖）—— 斜排或竖版条带，块数**不等于** cols × rows，要数规划结果。
 bool patternIsParquet(MosaicPattern p);
 
 // 原版启动选程序版本就是在选它：AndreaMosaic = 4:3 通用、Cinescope = 16:9 电影帧、DSLR = 3:2 单反、Square = 1:1。
@@ -196,8 +195,7 @@ struct MosaicParams {
     bool vRotate90 = true;
     bool vRotate180 = false;
     bool vRotate270 = true;
-    // false = 铺满格子后居中裁掉多余边缘（不形变）。花式/收边块的宽高比与镶元不一致时，
-    //         差值靠**裁切**消化而不是压扁，这是本模块的默认行为。
+    // false = 铺满格子后居中裁掉多余边缘（不形变）：花式/收边块与镶元宽高比的差值靠**裁切**消化而非压扁，本模块默认。
     bool integralTiles = false;
 
     ImageCompare imageCompare = ImageCompare::Best;
@@ -273,7 +271,7 @@ struct MosaicTileSource {
     QString groupKey;
     QImage image;
     QVector<float> feature;       // 8×8×3 采样，用于内容相似度
-    // 8 个变形各自的 8×8×3 特征。载入时就把「8×8 采样图」按同一个变换矩阵转一遍再读，
+    // 8 个变形各自的 8×8×3 特征。载入时就把「8×8 采样图」按同一个变换矩阵转一遍再读。
     QVector<QVector<float>> variantFeature;
     float avg[3] = {0.f, 0.f, 0.f};
     // 「放置顺序」的两种排序键，扫目录时顺手记下（载入后库里按文件名排，不能靠下标推回来）：
@@ -281,8 +279,7 @@ struct MosaicTileSource {
     qint64 mtimeMs = 0;
 };
 
-// 素材库：把一个目录下的图片全部载入并预处理成镶元。
-// 载入时就把原图缩到镶元尺寸并丢弃原图 —— 否则几百张原图会把内存吃光。
+// 素材库：把一个目录下的图片全部载入并预处理成镶元；载入即缩到镶元尺寸并丢弃原图 —— 否则几百张原图会把内存吃光。
 class MosaicLibrary
 {
 public:
@@ -294,8 +291,7 @@ public:
                         TileDirMode mode = TileDirMode::Include,
                         const QStringList &excludeDirs = {},
                         QThreadPool *pool = nullptr);
-    // 只保留 paths 里列出的素材（配合原版的「载入镶元列表」）。
-    // paths 为空、或一个都没匹配上时保持原样 —— 否则用户一勾就把库清空了。
+    // 只保留 paths 里列出的素材（配合原版的「载入镶元列表」）；paths 为空、或一个都没匹配上时保持原样 —— 否则用户一勾就把库清空了。
     void filterByPaths(const QStringList &paths);
     void clear();
 
@@ -335,7 +331,7 @@ MosaicResult buildMosaic(const QImage &source, const MosaicLibrary &lib,
                          const std::function<bool()> &cancel = {},
                          const QImage &mask = QImage());
 
-// 生成蒙板（原版 CreateMaskFile）：每个格子的亮度 = 该格平均亮度，
+// 生成蒙板（原版 CreateMaskFile）：每个格子的亮度 = 该格平均亮度。
 QImage buildMaskImage(const MosaicResult &result, const MosaicParams &params);
 
 // 相邻格共边只出现一次（同一条线上的线段按区间求并集，15×6 网格 = 6×16 + 7×15 条线）。
@@ -343,8 +339,8 @@ QImage buildMaskImage(const MosaicResult &result, const MosaicParams &params);
 QVector<QLineF> planGridLines(const MosaicParams &params, const QSize &out,
                               const QImage &mask = QImage(), int maxLines = 6000);
 
-// 一块镶元在画布上占的格子。**只有诊断工具（griddump）会用到** —— 验证「不交叠」「横竖块数比例」
-// 两条硬约束（只给格线验不出来：两块重叠时多出的边混在一堆线里看不出来）。
+// 一块镶元在画布上占的格子，**只有诊断工具（griddump）用** —— 验「不交叠」「横竖块数比」两条硬约束
+// （只给格线验不出来：两块重叠时多出的边混在一堆线里看不出）。
 struct MosaicCell {
     QRect rect;
     bool portrait = false;

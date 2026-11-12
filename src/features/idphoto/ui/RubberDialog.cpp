@@ -31,8 +31,7 @@ namespace {
 // 左右两块画布同边长 ⇒ 两栏完全对称；95 源像素 × 4 = 380 ⇒ 恒 4 倍放大。
 constexpr int kCanvasSide = 380;
 
-// Shape_Color 的替身：可点击的「色块 + #RRGGBB」按钮。原 DFM 只有一块 TShape，
-// 换色必须先切「取色功能」再点图；这里直接开系统取色器，少两步、颜色值也看得见。
+// Shape_Color 的替身：可点击的「色块 + #RRGGBB」按钮。原 DFM 只有一块 TShape，换色必须先切「取色功能」再点图；这里直接开系统取色器，少两步、颜色值也看得见。
 class ColorSwatch : public QWidget
 {
 public:
@@ -87,8 +86,7 @@ private:
     bool hover_ = false;
 };
 
-// 按下/拖动 = 移动红框中心（原版「移动红色方框」）；滚轮 = 调笔刷半径。
-// 故意不用 Q_OBJECT（std::function 回调，免 moc），形制同 ShoulderCanvas / ClothCanvas。
+// 按下/拖动 = 移动红框中心（原版「移动红色方框」）；滚轮 = 调笔刷半径。故意不用 Q_OBJECT（std::function 回调，免 moc），形制同 ShoulderCanvas / ClothCanvas。
 class OverviewCanvas : public QWidget
 {
 public:
@@ -123,8 +121,7 @@ protected:
                       img_.width() * s, img_.height() * s);
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
         p.drawImage(dst_, img_);
-        // 红框（源坐标）映射到显示层再画；框外压暗：外矩形挖洞 + OddEvenFill 一次成型。
-        // ⚠️ 半透明刷分两块画会在重叠处叠深（硬规则 20），必须单路径。
+        // 红框（源坐标）映射到显示层再画；框外压暗：外矩形挖洞 + OddEvenFill 一次成型；⚠️ 半透明刷分两块画会在重叠处叠深，必须单路径。
         const QRectF disp(dst_.left() + region_.left() * s,
                           dst_.top() + region_.top() * s,
                           region_.width() * s, region_.height() * s);
@@ -282,8 +279,7 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
         const int savedR = cfg.value(QStringLiteral("rubberBrushRadius"), 10).toInt();
         if (savedR >= 2 && savedR <= 50)
             radius_ = savedR;
-        // ⚠️ 不能用 value(key, 0u) + toUInt(&ok)：缺键时返回的默认 QVariant 也是
-        // valid ⇒ ok 恒真、初始色变黑（实测 rdlg/color/default 0）。用 contains 判。
+        // ⚠️ 不能用 value(key, 0u) + toUInt(&ok)：缺键时返回的默认 QVariant 也是 valid ⇒ ok 恒真、初始色变黑（实测 rdlg/color/default 0）。用 contains 判。
         if (cfg.contains(QStringLiteral("rubberColor")))
             color_ = QRgb(cfg.value(QStringLiteral("rubberColor")).toUInt());
     }
@@ -463,8 +459,7 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
 
     root->addLayout(columns);
 
-    // 红框边长固定 95 源像素 = 放大画布 380 的 1/4 ⇒ **恒 4 倍放大**（原版 TRubber 的
-    // 精修语义；边长随图缩放会让大图上放大倍率 <1，精细度尽失）。
+    // 红框边长固定 95 源像素 = 放大画布 380 的 1/4 ⇒ **恒 4 倍放大**（原版 TRubber 的精修语义；边长随图缩放会让大图上放大倍率 <1，精细度尽失）。
     regionSide_ = std::min(95.0, std::min(double(src_.width()), double(src_.height())));
     auto *mg = static_cast<MagnifyCanvas *>(mag_);
     setRegionCenter(QPointF(src_.width() / 2.0, src_.height() / 2.0));
@@ -506,8 +501,7 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     refresh();
     syncButtons();
 
-    // 大图 1:1 时视口只显示左上角，默认居中的红框会跑到视野外 ⇒ 首帧把滚动条拨到中间。
-    // singleShot(0) 等布局算完 maximum；门禁不跑事件循环，不影响离线契约输出。
+    // 大图 1:1 时视口只显示左上角，默认居中的红框会跑到视野外 ⇒ 首帧把滚动条拨到中间；singleShot(0) 等布局算完 maximum；门禁不跑事件循环，不影响离线契约输出。
     QTimer::singleShot(0, this, [scroll] {
         auto center = [](QScrollBar *b) {
             if (b && b->maximum() > b->minimum())
@@ -532,7 +526,7 @@ void RubberDialog::syncMode()
 {
     const bool erase = eraseMode_->isChecked();
     static_cast<MagnifyCanvas *>(mag_)->setEraseMode(erase);
-    // 滑杆删除后，提示条要重新把「滚轮调大小」讲清楚（原版 Lbl_Tip 就是这个口径）。
+    // 提示条负责把「滚轮调大小」讲清楚（原版 Lbl_Tip 就是这个口径）。
     tipLbl_->setText(erase
         ? RubberDialog::tr("按住左键涂抹擦除，滚动滚轮调节笔刷大小")
         : RubberDialog::tr("点击图像拾取颜色，也可点色块选色"));

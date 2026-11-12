@@ -1,6 +1,6 @@
 #pragma once
 
-// 色板格的两态样式（BackSetDialog / BackEditDialog 共用一份，曾逐字重复两处）。
+// 色板格的两态样式（BackSetDialog / BackEditDialog 共用一份）。
 // ⚠️ QSS 必须写在控件自己身上 —— 全局 QWidget 样式盖不住它的 border。
 
 #include "ui/Theme.h"

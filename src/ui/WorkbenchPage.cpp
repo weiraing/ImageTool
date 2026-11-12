@@ -181,7 +181,7 @@ QPushButton *WorkbenchPage::addOpenOutDirAction(const QString &tip,
 
 // 只做三件事：建按钮、装快捷键、把栈的 canUndo/canRedo 映射到按钮 Enabled（栈语义见 ui/UndoStack.h）。
 
-// 两个摆位的公共尾部：契约名（objectName 是门禁契约 Btn_Undo / Btn_Redo，改要同步 undogate）、
+// 两个摆位的公共尾部：契约名（objectName 是门禁契约 Btn_Undo / Btn_Redo，改要同步 undogate）。
 void WorkbenchPage::installUndoActions()
 {
     undoBtn_->setAccessibleName(tr("撤销"));
@@ -330,7 +330,7 @@ void WorkbenchPage::setBatchRunning(bool running)
                 batchProgressHide_->stop();
             batchProgress_->setVisible(true);
         } else {
-            // 跑完先停在满格，驻留片刻再归零（恒显，不再隐藏）。
+            // 跑完先停在满格，驻留片刻再归零（恒显）。
             // ⚠️ 只有页面没接管结束文案（format 仍是 %p%）时才推到满格：文档漂白中止后 format 是「已停止」，再填满就自相矛盾。
             if (batchProgress_->format() == QLatin1String("%p%"))
                 batchProgress_->setValue(batchProgress_->maximum());

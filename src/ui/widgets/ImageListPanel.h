@@ -41,7 +41,7 @@ public:
     void setInteractionEnabled(bool on);
 
     enum class ViewMode { List, Grid };
-    // 切换布局，会写进 config/app.ini —— 全局偏好（五页共用一个左栏），
+    // 切换布局，会写进 config/app.ini —— 全局偏好（五页共用一个左栏）。
     void setViewMode(ViewMode mode);
 
 signals:

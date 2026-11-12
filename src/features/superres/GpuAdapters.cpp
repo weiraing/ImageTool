@@ -115,7 +115,7 @@ QString deviceKeyFor(const GpuAdapter &adapter, bool recommended)
 
 QString displayName(const QString &adapterName)
 {
-    // 显示口径：GPU（<这里>）—— 参数卡一行放不下完整显卡名，去掉厂商样板前缀与末尾多余的 "GPU"，
+    // 显示口径：GPU（<这里>）—— 参数卡一行放不下完整显卡名，去掉厂商样板前缀与末尾多余的 "GPU"。
     static const char *const kStrip[] = {"NVIDIA GeForce ", "AMD Radeon(TM) ", "Intel(R) ",
                                          "NVIDIA ", "AMD ", "Intel "};
     QString model = adapterName;

@@ -27,7 +27,7 @@ bool saveImage(const QImage &img, const QString &path, int quality = -1,
 // 连质量 1 都装不进（噪声图/上限太小）→ 返回 1（上限尽力而为）。
 int encodeQualityForLimit(const QImage &img, int maxKb);
 
-// 「这个后缀到底写不写得出」的唯一真源（小写、不带点）。下拉框列格式档位前必须先问它 ——
+// 「这个后缀到底写不写得出」的唯一真源（小写、不带点）。下拉框列格式档位前必须先问它。
 bool canSaveSuffix(const QString &suffix);
 
 QStringList supportedReadFilters();

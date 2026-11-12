@@ -20,9 +20,8 @@ class QSpinBox;
 class QStackedWidget;
 class QVBoxLayout;
 
-// 电子印章制作：圆形章 / 方形章参数化生成（复刻电子印章图片生成器 V3.0）。
-// 版式沿用图像编辑页的三区骨架：顶部印章类型标签栏（圆形章/方形章，QButtonGroup +
-// toolTab 样式）、左侧印章预览、右侧固定宽参数区（标题 + QStackedWidget 参数页）。
+// 电子印章制作：圆形/椭圆/方形/私章参数化生成（复刻电子印章图片生成器 V3.0 + raybyte stamp 站）。
+// 版式沿用图像编辑页的三区骨架：顶部类型标签栏 + 左侧预览 + 右侧固定宽参数区。
 // ⚠️ 字体来自系统字体族名（QFontDatabase::families()），列表随机器不同 —— ini 里存族名字符串不存序号。
 class SealPage : public WorkbenchPage
 {

@@ -64,7 +64,7 @@ namespace {
 
 constexpr int kToneRange = 100;
 
-// 不曝光这些参数，抠图入口只有 一键完成 与 智能背景替换编辑器）。值 = 拆除前的出厂默认。
+// 抠图参数不曝光给界面（抠图入口只有 一键完成 与 智能背景替换编辑器）；值为出厂默认。
 constexpr int kMattingTolerance = 40;
 constexpr int kMattingFeather = 2;
 constexpr int kMattingShift = 0;
@@ -74,8 +74,7 @@ QRect pixelRect(const QRectF &r)
     return QRect(qRound(r.left()), qRound(r.top()), qRound(r.width()), qRound(r.height()));
 }
 
-// 底色快捷色板（与国内证件照常用底色对齐）。
-// ⚠️ name 存中文原文：它是显示名 + 底色按钮无障碍名；规格自带的底色枚举走 algo::bgColorByName()。
+// 底色快捷色板（与国内证件照常用底色对齐）；⚠️ name 存中文原文：它是显示名 + 底色按钮无障碍名；规格自带的底色枚举走 algo::bgColorByName()。
 struct BgPreset {
     const char *name;
     QRgb rgb;
@@ -140,8 +139,7 @@ IdPhotoPage::IdPhotoPage(QWidget *parent)
         pushUndo(IdPhotoPage::tr("任意角度旋转"));
     });
 
-    // 载荷 PreviewOut（类内定义）：预览图 + 抠图是否真的发生 + AI matte（开启 AI 且缓存未命中时
-    // 后台推理产出，落地进缓存）
+    // 载荷 PreviewOut（类内定义）：预览图 + 抠图是否真的发生 + AI matte（开启 AI 且缓存未命中时后台推理产出，落地进缓存）
     connect(&previewWatcher_, &QFutureWatcher<PreviewOut>::finished, this, [this] {
         previewRunning_ = false;
         if (previewWatcher_.future().resultCount() > 0) {
@@ -155,8 +153,7 @@ IdPhotoPage::IdPhotoPage(QWidget *parent)
             }
             if (!out.image.isNull()) {
                 srcCanvas_->setImage(out.image);
-                // 首次落图 / 换图后「适应窗口」一次。延后一拍：首张预览落地时初始布局
-                // 可能还没稳定（分割条仍在分配宽度），立即 fit 会拿旧尺寸算出错误的缩放
+                // 首次落图 / 换图后「适应窗口」一次。延后一拍：初始布局可能还没稳定（分割条仍在分配宽度），立即 fit 拿旧尺寸算出错误的缩放
                 if (srcNeedsFit_) {
                     srcNeedsFit_ = false;
                     QTimer::singleShot(120, this, [this] { srcCanvas_->fitView(); });
@@ -180,8 +177,7 @@ IdPhotoPage::IdPhotoPage(QWidget *parent)
 
     connect(files_, &ImageListPanel::imageChanged, this, &IdPhotoPage::onImageChanged);
 
-    // 单画布：照片列表 + 预览裁剪框（srcPane_ 吃满剩余宽度；sizes 省略 = 不写死初始宽度，
-    // 由 stretch 与左栏固定宽决定）。存档 key 不变（读旧存档时按两栏取首项即可）。
+    // 单画布：照片列表 + 预览裁剪框（srcPane_ 吃满剩余宽度；sizes 省略 = 不写死初始宽度，由 stretch 与左栏固定宽决定）。存档 key 不变（读旧存档时按两栏取首项即可）。
     workArea()->addWidget(makeSplitter({files_, srcPane_}, {0, 1},
                                        {kFileColumnWidth},
                                        QStringLiteral("workspace")), 1);
@@ -212,8 +208,7 @@ void IdPhotoPage::collectNeedImageWidgets()
         needImage_ << oneBtn_;
     if (saveBtn_)
         needImage_ << saveBtn_;
-    // 其余按 objectName 收集（与门禁同一套定位口径）。这些名字是门禁的定位锚点，
-    // 改名会同时打断门禁 ⇒ 保持不动。
+    // 其余按 objectName 收集（与门禁同一套定位口径）；这些名字是门禁的定位锚点，改名会同时打断门禁 ⇒ 保持不动。
     static const char *kNames[] = {
         "Btn_AutoCut", "Btn_ManualCut",
         "Btn_SheetPrint",
@@ -258,21 +253,18 @@ void IdPhotoPage::syncUiEnabled()
     }
 }
 
-// 「规格与抠图」页：规格模板 / 抠图与旋转 / 背景 三卡。
-// ⚠️ 不调 setPageCardSlots：本页固定 3 张卡，自然分宽 = avail/3，三卡等宽互不挤压。
+// 「规格与抠图」页：规格模板 / 抠图与旋转 / 背景 三卡；⚠️ 不调 setPageCardSlots：本页固定 3 张卡，自然分宽 = avail/3，三卡等宽互不挤压。
 void IdPhotoPage::buildSpecPage()
 {
     addParamPage(IdPhotoPage::tr("规格与抠图"));
 
-    // ⚠️ 不调 setPageCardSlots：本页固定 3 张卡，自然分宽 = avail/3，三卡等宽互不挤压。
     auto *cardSpec = params()->addCard(IdPhotoPage::tr("规格模板"), 265);
     spec_ = new QComboBox;
     ParamCard::hugContents(spec_);
     spec_->setAccessibleName(IdPhotoPage::tr("规格"));
     refillSpecCombo();
     connect(spec_, &QComboBox::currentIndexChanged, this, &IdPhotoPage::onSpecChanged);
-    // 「规格设置…」是规格数据的唯一编辑入口（原软件从菜单「系统设置 → 证照规格设置」进）。
-    // 它不进绑定表：纯入口按钮，点了弹对话框，没有可持久化的状态。
+    // 「规格设置…」是规格数据的唯一编辑入口（原软件从菜单「系统设置 → 证照规格设置」进）；不进绑定表：纯入口按钮，点了弹对话框，没有可持久化的状态。
     auto *specSetBtn = new QPushButton(IdPhotoPage::tr("规格设置"));
     specSetBtn->setAccessibleName(IdPhotoPage::tr("规格设置"));
     specSetBtn->setToolTip(IdPhotoPage::tr("增删改规格，可搜内置规格库"));
@@ -308,7 +300,7 @@ void IdPhotoPage::buildSpecPage()
     auto *cardEdit = params()->addCard(IdPhotoPage::tr("旋转"), 250);
 
     auto *cardBg = params()->addCard(IdPhotoPage::tr("背景"), 250);
-    // 渐变/图片收进「默认背景设置」对话框。bgKind 由 int 成员承载（binder 键不变）。
+    // 渐变/图片背景在「默认背景设置」对话框里；bgKind 由 int 成员承载（binder 键不变）。
 
     auto *swRow = cardBg->addRowLayout(6);
     for (const BgPreset &p : kBgPresets) {
@@ -343,8 +335,7 @@ void IdPhotoPage::buildSpecPage()
     backEditBtn->setAccessibleName(IdPhotoPage::tr("智能背景替换"));
     backEditBtn->setToolTip(IdPhotoPage::tr("魔术擦涂满粘合区后挑背景"));
     connect(backEditBtn, &QPushButton::clicked, this, &IdPhotoPage::onBackEditDialog);
-    // 「AI复杂背景」（复刻原版 PM_Back → Item_ComBack）：点击即处理（原版无对话框/无进度窗），
-    // AI 抠图+所选底色，再点关闭。原版是破坏性处理一次；本项目落成管线状态（预览即成品口径）。
+    // 「AI复杂背景」（复刻原版 PM_Back → Item_ComBack）：点击即处理（原版无对话框/无进度窗），AI 抠图+所选底色再点关闭；原版破坏性处理一次，本项目落成管线状态（预览即成品口径）。
     aiBackBtn_ = new QPushButton(IdPhotoPage::tr("AI复杂背景"));
     aiBackBtn_->setObjectName(QStringLiteral("Btn_AiBack"));   // 门禁（combackgate）按它定位
     aiBackBtn_->setAccessibleName(IdPhotoPage::tr("AI复杂背景"));
@@ -394,13 +385,12 @@ void IdPhotoPage::buildSpecPage()
     addUndoHeadActions(srcPane_);
 }
 
-// 「调整」页：色彩优化 / 皮肤处理（含形体）/ 输出 三卡；⚠️ 三卡按本页实际卡数自然分宽（avail/3），不声明列数压窄。
-// ⚠️ 锐化上限 200 与「图像增强」对话框 TB_Sharp 对齐 —— 两处同一份数据，页面收窄会让对话框设的值被夹掉。
+// 「调整」页：色彩优化 / 皮肤处理（含形体）/ 输出 三卡；⚠️ 三卡按本页实际卡数自然分宽（avail/3），不声明列数压窄；⚠️ 锐化上限 200 与「图像增强」TB_Sharp 对齐（同一份数据，收窄会夹掉对话框设的值）。
 void IdPhotoPage::buildColorAdjustPage()
 {
     addParamPage(IdPhotoPage::tr("调整"));
 
-    // 参数改成员承载，键名与出厂默认不变 ⇒ paramgate 基线零变化）。
+    // 键名与出厂默认不变 ⇒ paramgate 基线零变化。
     auto *cardTone = params()->addCard(IdPhotoPage::tr("色彩优化"), 300);
 
     autoWb_ = new QCheckBox(IdPhotoPage::tr("自动色彩修正"));
@@ -453,8 +443,7 @@ void IdPhotoPage::buildColorAdjustPage()
     connect(rubberBtn, &QPushButton::clicked, this, &IdPhotoPage::onRubberDialog);
     cardSkin->addEvenRow({smoothBtn, rubberBtn});
 
-    // 瑕疵修复并入皮肤处理：去高光/去斑点同为皮肤类操作（原 PM_Other 两项），皮肤类全在一张卡。
-    // 破坏性编辑对话框入口，门禁按 objectName 定位。
+    // 去高光/去斑点同为皮肤类操作（原 PM_Other 两项），皮肤类全在一张卡；破坏性编辑对话框入口，门禁按 objectName 定位。
     auto *hlBtn = new QPushButton(IdPhotoPage::tr("去除皮肤高光"));
     hlBtn->setObjectName(QStringLiteral("Btn_Highlight"));
     hlBtn->setAccessibleName(IdPhotoPage::tr("去除皮肤高光"));
@@ -510,7 +499,7 @@ void IdPhotoPage::buildOutputCard()
                 ui::syncDirButton(btn, QString(), IdPhotoPage::tr("输出目录"),
                                   IdPhotoPage::tr("源目录"));
         };
-        // 后缀生效值（空 → 「_规格名」）：**用模块递进来的 raw**，别走 effectiveSuffix() ——
+        // 后缀生效值（空 → 「_规格名」）：**用模块递进来的 raw**，别走 effectiveSuffix()。
         spec.suffixText = [this](const QString &raw) { return suffixFallback(raw); };
         spec.hintText = [this](int mode, const QString &sfx, bool) {
             if (mode != 0)
@@ -655,7 +644,7 @@ void IdPhotoPage::loadSettings()
     const QString spec = state.value(QStringLiteral("spec")).toString();
     if (!spec.isEmpty() && spec_->findData(spec) >= 0)
         spec_->setCurrentIndex(spec_->findData(spec));
-    // 一致性兜底：恢复值解析不了（旧版本 ini / 乱码 key）时，以下拉当前项为准，
+    // 一致性兜底：恢复值解析不了（旧版本 ini / 乱码 key）时，以下拉当前项为准。
     const QString shown = spec_->currentData().toString();
     if (!shown.isEmpty() && spec_->findData(specId_) < 0)
         specId_ = shown;
@@ -700,8 +689,7 @@ const IdPhotoPage::Item &IdPhotoPage::item(const QString &path) const
     return items_.contains(path) ? items_.constFind(path).value() : kEmpty;
 }
 
-// 目录口径本体在 ui::OutputCard::outputDir()，这里只负责喂两个不同的基准：非「指定路径」档用
-//「当前选中图，没有就用列表当前目录」；回退「证件照」子目录那一支只看当前选中图 —— 合成一个参数会静默改掉其中一支。
+// 目录口径本体在 ui::OutputCard::outputDir()，这里只喂两个基准：非「指定路径」档用「当前选中图，没有就用列表当前目录」；回退「证件照」子目录那支只看当前选中图 —— 合成一个参数会静默改掉其中一支。
 QString IdPhotoPage::outputDir() const
 {
     const QString base = curPath_.isEmpty() ? files_->currentFolder() : curPath_;
@@ -724,8 +712,7 @@ QString IdPhotoPage::effectiveSuffix() const
     return suffixFallback(outCard_ ? outCard_->suffixEdit()->text() : QString());
 }
 
-// 上面那条的口径本体。**单独抽出来**是因为示例行（OutputSpec::suffixText）在 OutputCard
-// 构造期间就会被调一次 —— 那时 outCard_ 还没赋值，只能把模块递进来的 raw 转给这里。
+// 上面那条的口径本体。**单独抽出来**：示例行（OutputSpec::suffixText）在 OutputCard 构造期间就会被调一次 —— 那时 outCard_ 还没赋值，只能把模块递进来的 raw 转给这里。
 QString IdPhotoPage::suffixFallback(const QString &sfx) const
 {
     return sfx.isEmpty() ? QStringLiteral("_") + currentSpec().name : sfx;
@@ -751,8 +738,7 @@ algo::IdPhotoParams IdPhotoPage::pipelineParams() const
     const algo::IdSpec &spec = currentSpec();
     algo::IdPhotoParams p;
     p.outPx = algo::specPixelSize(spec);
-    // 换底状态在 Item::matting（原版无常驻抠图开关）；抠图参数固定出厂值（见 kMatting* 常量）。
-    // AI 抠图（aiMatte）由调用方供给：预览在池线程异步推理，保存/排版走 ensureAiMatte。
+    // 换底状态在 Item::matting（原版无常驻抠图开关）；抠图参数固定出厂值（见 kMatting* 常量）；AI 抠图（aiMatte）由调用方供给：预览在池线程异步推理，保存/排版走 ensureAiMatte。
     p.aiMatting = !curPath_.isEmpty() && item(curPath_).aiMatting;
     p.mattingOn = !curPath_.isEmpty() && item(curPath_).matting;
     p.matting = algo::MattingParams{kMattingTolerance, kMattingFeather, kMattingShift};
@@ -766,7 +752,7 @@ algo::IdPhotoParams IdPhotoPage::pipelineParams() const
     p.bg.horizontal = bgHorizontal_;
     p.bg.imagePath = p.bg.kind == algo::IdBgKind::Image ? bgImagePath_ : QString();
     p.adjust.autoWb = autoWb_->isChecked();
-    // 是「图像增强」对话框；brightness / temperature 原版无对应项，恒为出厂 0。
+    // 这些值由「图像增强」对话框编辑；brightness / temperature 原版无对应项，恒为出厂 0。
     p.adjust.brightness = brightness_;
     p.adjust.contrast = contrast_;
     p.adjust.saturation = saturation_;
@@ -962,8 +948,8 @@ void IdPhotoPage::restoreSnapshot(const ui::PageSnapshot &s)
     Item &it = item(curPath_);
     it.base = s.image;
     it.skinRegion = s.region;
-    // 参数先回写：binder_.apply 里 spec 一变就走 onSpecChanged（清空裁剪框）⇒ 裁剪框必须在它之后再钉一次。
-    // 期间 undoRestoring_ 为真 ⇒ 回写链路触发的 pushUndo 全部落空（否则「上一步」自己会记一步，截掉 redo 尾巴）。
+    // 参数先回写：binder_.apply 里 spec 一变就走 onSpecChanged（清空裁剪框）⇒ 裁剪框必须在它之后再钉一次；期间 undoRestoring_ 为真
+    // ⇒ 回写链路触发的 pushUndo 全落空（否则「上一步」自己记一步，截掉 redo 尾巴）。
     binder_.apply(s.params);
     it.crop = s.crop;
     it.matting = s.matting;
@@ -1026,7 +1012,7 @@ QString IdPhotoPage::specsDir() const
 
 const algo::IdSpec &IdPhotoPage::currentSpec() const
 {
-    // 兜底用出厂表第一条：specs_ 理论上不会是空的（specList 解不出条目就回出厂表），
+    // 兜底用出厂表第一条：specs_ 理论上不会是空的（specList 解不出条目就回出厂表）。
     static const algo::IdSpec kFallback = algo::allSpecs().first();
     const algo::IdSpec *s = algo::specByIdIn(specs_, specId_);
     return s ? *s : kFallback;
@@ -1072,7 +1058,7 @@ void IdPhotoPage::onSizeDialog()
     }
 }
 
-// 「图像增强」（复刻 TFRM_ADJUST）：对话框是同一份 AdjustParams 的超集编辑器 —— 进来喂全套参数，
+// 「图像增强」（复刻 TFRM_ADJUST）：对话框是同一份 AdjustParams 的超集编辑器 —— 进来喂全套参数，确定后整份写回。
 void IdPhotoPage::onAdjustDialog()
 {
     const algo::AdjustParams before = pipelineParams().adjust;
@@ -1154,9 +1140,8 @@ void IdPhotoPage::onSkinRegionDialog()
     pushUndo(IdPhotoPage::tr("基于肤色修正"));
 }
 
-// 对话框落地口（对话框吃的是**裁剪图**，区域是裁剪坐标 ⇒ 换算回原图坐标再存 —— Item::skinRegion
-// 的契约是原图坐标，pipelineParams 会按裁剪偏移平移；少了这步换算，有裁剪框时测量区整体偏移
-// 裁剪偏移量、圈脸测成别处，肤色修正效果全错）。tools/skingate.cpp 驱动口。
+// 对话框吃的是**裁剪图**，区域是裁剪坐标 ⇒ 换算回原图坐标再存（Item::skinRegion 契约是原图坐标，pipelineParams 按裁剪偏移平移；
+// 少这步换算，有裁剪框时圈脸测成别处，肤色修正全错）。tools/skingate.cpp 驱动口。
 void IdPhotoPage::applySkinRegionFromDialog(const QPolygonF &croppedRegion)
 {
     if (curPath_.isEmpty())
@@ -1172,7 +1157,7 @@ void IdPhotoPage::applySkinRegionFromDialog(const QPolygonF &croppedRegion)
     applySkinRegion(reg);
 }
 
-// 「肤色参数设置」（复刻 TFRM_COLOR）：编辑目标肤色。实时预览口径同「图像增强」——
+// 「肤色参数设置」（复刻 TFRM_COLOR）：编辑目标肤色。实时预览口径同「图像增强」。
 void IdPhotoPage::onSkinColorDialog()
 {
     const algo::SkinParams before = skinTarget();
@@ -1211,8 +1196,7 @@ bool IdPhotoPage::applyDetailEdit(const QImage &editedCropped)
     return true;
 }
 
-// 对话框空图兜底（口径同 onSkinRegionDialog）。细节调整与旋转共用。
-// 禁用态（syncUiEnabled），能走到这里的只剩后台解码未落地的空窗，静默忽略即可。
+// 对话框空图兜底（口径同 onSkinRegionDialog），细节调整与旋转共用；禁用态（syncUiEnabled）下能走到这里的只剩后台解码未落地的空窗，静默忽略即可。
 bool IdPhotoPage::editEntryGuard()
 {
     return !croppedSource().isNull();
@@ -1257,8 +1241,7 @@ void IdPhotoPage::onRubberDialog()
     pushUndo(IdPhotoPage::tr("精细橡皮擦"));
 }
 
-// 「证照服装替换…」（复刻 TFRM_CLOTH / 主菜单 Item_ClothClick）：画颈线 → 选服装 → 微调，
-// 确定后把合成结果烘进裁剪区（与上面四项同语义：破坏性、流水线不动）。
+// 「证照服装替换…」（复刻 TFRM_CLOTH / 主菜单 Item_ClothClick）：画颈线 → 选服装 → 微调，确定后把合成结果烘进裁剪区（与上面四项同语义：破坏性、流水线不动）。
 void IdPhotoPage::onClothDialog()
 {
     if (!editEntryGuard())
@@ -1271,8 +1254,7 @@ void IdPhotoPage::onClothDialog()
     pushUndo(IdPhotoPage::tr("服装替换"));
 }
 
-// 「一键磨皮」（原 PM_Other 菜单动作，无对话框）：磨皮滑杆给中档值 50（自定 ——
-// 原动作的强度无逆向产物，detailgate 冻结此值），valueChanged 已连 onParamChanged。
+// 「一键磨皮」（原 PM_Other 菜单动作，无对话框）：磨皮滑杆给中档值 50（自定：原动作的强度无逆向产物，detailgate 冻结此值），valueChanged 已连 onParamChanged。
 void IdPhotoPage::onOneClickSmooth()
 {
     smooth_ = 50;   // CUT6：原动作强度无逆向产物 ⇒ 自定中档 50
@@ -1280,8 +1262,7 @@ void IdPhotoPage::onOneClickSmooth()
     pushUndo(IdPhotoPage::tr("一键磨皮"));
 }
 
-// 「转黑白照片」（原 Item_RemoveColor，无对话框）：整张工作图去色；尺寸不变 ⇒ 裁剪框与肤色测量区保留。
-// 恒等守卫：图已全灰度 ⇒ 不动图、不记步 —— 连点两次第二次是纯 no-op（同 rotategate 的 0° 恒等思路）。
+// 「转黑白照片」（原 Item_RemoveColor，无对话框）：整张工作图去色；尺寸不变 ⇒ 裁剪框与肤色测量区保留。恒等守卫：图已全灰度 ⇒ 不动图、不记步，连点两次第二次是纯 no-op（同 rotategate 的 0° 恒等思路）。
 void IdPhotoPage::onBlackWhite()
 {
     if (!editEntryGuard())
@@ -1295,8 +1276,7 @@ void IdPhotoPage::onBlackWhite()
 }
 
 
-// 破坏性回写：整图替换 + 裁剪框与肤色测量区失效重锚（rotategate 驱动口）。
-// 旋转改变像素坐标系，旧 crop/skinRegion 无意义 ⇒ 一律清空（不自动重摆）。
+// 破坏性回写：整图替换 + 裁剪框与肤色测量区失效重锚（rotategate 驱动口）；旋转改变像素坐标系，旧 crop/skinRegion 无意义 ⇒ 一律清空（不自动重摆）。
 bool IdPhotoPage::applyRotate(const QImage &rotatedBase)
 {
     if (curPath_.isEmpty())
@@ -1312,8 +1292,7 @@ bool IdPhotoPage::applyRotate(const QImage &rotatedBase)
     return true;
 }
 
-// 没检到脸 → 「错误信息/自动倾斜矫正失败，请进行手动旋转！」（原版同文案）；|deg| < 0.5°
-// → 「当前人像端正，无需矫正！」（阈值原版值取不到证，0.5° 自定）。顺时针旋转 90 度等同款 pushUndo。
+// 没检到脸 → 「错误信息/自动倾斜矫正失败，请进行手动旋转！」（原版同文案）；|deg| < 0.5° → 「当前人像端正，无需矫正！」（阈值原版值取不到证，0.5° 自定）。顺时针旋转 90 度等同款 pushUndo。
 void IdPhotoPage::onRotateAuto()
 {
     if (!editEntryGuard())
@@ -1365,8 +1344,7 @@ void IdPhotoPage::onRotateDegree()
 }
 
 
-// 「默认背景设置…」（复刻 TFRM_BACKSET）：确定后落到本页背景状态（与底色色板同一条链路）。
-// 打开时按当前背景反推初始选中：能对上色板就高亮那一格，否则当自定值（无高亮）。
+// 「默认背景设置…」（复刻 TFRM_BACKSET）：确定后落到本页背景状态（与底色色板同一条链路）；打开时按当前背景反推初始选中：能对上色板就高亮那一格，否则当自定值（无高亮）。
 void IdPhotoPage::onBackSetDialog()
 {
     idui::BackSetDialog dlg(specsDir(), algo::IdBgKind(bgKind_), bgColor_, bgImagePath_, this);
@@ -1409,8 +1387,7 @@ bool IdPhotoPage::applyBacksetResult(const algo::BackgroundPreset &p)
 }
 
 
-// 「调整肩膀高低…」（复刻 TFRM_SHOULDER）：拿裁剪后的工作图（与细节四项同口径），确定后把矫正结果烘回裁剪区（破坏性）。
-// 打开时按 FormShow 的摆放公式摆好四块标识牌（估肩行失败则回退 3/4 高）。
+// 「调整肩膀高低…」（复刻 TFRM_SHOULDER）：拿裁剪后的工作图（与细节四项同口径），确定后把矫正结果烘回裁剪区（破坏性）；打开时按 FormShow 公式摆好四块标识牌（估肩行失败则回退 3/4 高）。
 void IdPhotoPage::onShoulderDialog()
 {
     if (!editEntryGuard())
@@ -1423,8 +1400,7 @@ void IdPhotoPage::onShoulderDialog()
         pushUndo(IdPhotoPage::tr("调整肩膀高低"));
 }
 
-// 门禁缝（tools/shouldergate.cpp 的驱动口）：把矫正结果烘回裁剪区。
-// 尺寸与当前裁剪区不一致 ⇒ 调用方出错，拒绝且不动任何状态。
+// 门禁缝（tools/shouldergate.cpp 的驱动口）：把矫正结果烘回裁剪区；尺寸与当前裁剪区不一致 ⇒ 调用方出错，拒绝且不动任何状态。
 bool IdPhotoPage::applyShoulderCorrect(const QImage &corrected)
 {
     if (corrected.isNull() || curPath_.isEmpty())
@@ -1436,8 +1412,7 @@ bool IdPhotoPage::applyShoulderCorrect(const QImage &corrected)
 }
 
 
-// 「智能背景替换…」（复刻 TFRM_BACK）。对话框自己抠图（魔术擦 → 处理 → 挑背景），
-// 拿的是**裁剪后的工作图**（与细节四项/肩膀矫正同口径）；确定后把合成图烘回裁剪区。
+// 「智能背景替换…」（复刻 TFRM_BACK）：对话框自己抠图（魔术擦 → 处理 → 挑背景），拿**裁剪后的工作图**（与细节四项/肩膀矫正同口径）；确定后把合成图烘回裁剪区。
 void IdPhotoPage::onBackEditDialog()
 {
     if (!editEntryGuard())
@@ -1454,8 +1429,7 @@ void IdPhotoPage::onBackEditDialog()
     }
 }
 
-// 门禁缝（tools/backeditgate.cpp 的驱动口）：把「抠图 + 新背景」的合成图烘回裁剪区。
-// 尺寸与当前裁剪区不一致 ⇒ 调用方出错，拒绝且不动任何状态。
+// 门禁缝（tools/backeditgate.cpp 的驱动口）：把「抠图 + 新背景」的合成图烘回裁剪区；尺寸与当前裁剪区不一致 ⇒ 调用方出错，拒绝且不动任何状态。
 bool IdPhotoPage::applyBackEditResult(const QImage &composed)
 {
     if (composed.isNull() || curPath_.isEmpty())
@@ -1489,8 +1463,7 @@ void IdPhotoPage::updateSpecUi()
     if (px.height() > 0)
         srcCanvas_->setCropAspect(double(px.width()) / px.height());
     syncRowColLimits();
-    // 后缀跟随规格：空着、或仍是某个规格的默认值时，换成当前规格名；
-    // 用户手改过的自定义后缀不动（口径同超分「后缀跟随模式」）。
+    // 后缀跟随规格：空着、或仍是某个规格的默认值时，换成当前规格名；用户手改过的自定义后缀不动（口径同超分「后缀跟随模式」）。
     {
         const QString cur = outCard_->suffixEdit()->text();
         bool isSpecDefault = cur.isEmpty();
@@ -1556,8 +1529,7 @@ void IdPhotoPage::ensureDefaultCrop()
     it.crop = QRectF(left, top, w, h);
 }
 
-// 门禁驱动口（见头文件）：钉一个已知裁剪框，**不记撤销步**（探针要的是状态，不是「用户动作」）。
-// 只要求已选中图片（base 可为空 —— skingate 用假路径验区域平移这类纯状态断言）。
+// 门禁驱动口（见头文件）：钉一个已知裁剪框，**不记撤销步**（探针要的是状态，不是「用户动作」）；只要求已选中图片（base 可为空 —— skingate 用假路径验区域平移这类纯状态断言）。
 void IdPhotoPage::setCropRectForGate(const QRectF &rect)
 {
     if (curPath_.isEmpty())
@@ -1598,16 +1570,14 @@ void IdPhotoPage::onManualCut()
     const algo::IdSpec &spec = currentSpec();
     const QSize px = algo::specPixelSize(spec);
     const double aspect = (px.height() > 0) ? double(px.width()) / double(px.height()) : 1.0;
-    // 已有裁剪框时预置进对话框（= 在当前框基础上微调）；原版是破坏性裁剪，重开工具时
-    // 框自然落在已裁的图上 —— 预置当前框等效复刻这一体验。
+    // 已有裁剪框时预置进对话框（= 在当前框基础上微调）；原版是破坏性裁剪，重开工具时框自然落在已裁的图上 —— 预置当前框等效复刻这一体验。
     idui::FrameCutDialog dlg(it.base, aspect, it.crop, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
     applyManualCrop(dlg.cropRect());
 }
 
-// 门禁驱动口（tools/framecutgate.cpp）：把「套框裁切工具」的结果落到裁剪框。
-// 与对话框的确定按钮走同一条路径（对话框只算矩形，落地全在这里）。
+// 门禁驱动口（tools/framecutgate.cpp）：把「套框裁切工具」的结果落到裁剪框；与对话框的确定按钮走同一条路径（对话框只算矩形，落地全在这里）。
 void IdPhotoPage::applyManualCrop(const QRect &rect)
 {
     if (rect.isEmpty() || curPath_.isEmpty() || item(curPath_).base.isNull())
@@ -1654,7 +1624,7 @@ void IdPhotoPage::schedulePreview()
 {
     if (curPath_.isEmpty())
         return;
-    // 单飞：上一条全管线还在池里跑时不再叠加任务（落地后按 pending 补跑最新的）——
+    // 单飞：上一条全管线还在池里跑时不再叠加任务（落地后按 pending 补跑最新的）。
     if (previewRunning_) {
         previewPending_ = true;
         return;
@@ -1662,8 +1632,7 @@ void IdPhotoPage::schedulePreview()
     const Item &it = item(curPath_);
     if (it.base.isNull())
         return;
-    // 有裁剪框 ⇒ 预览 = 保存同一管线（裁剪源 + 规格像素出图），所见即所得 ——
-    // 手动/自动裁切确定后画布直接呈现裁剪后的成品（原版裁剪是破坏性的，裁完预览就是裁后图）。
+    // 有裁剪框 ⇒ 预览 = 保存同一管线（裁剪源 + 规格像素出图），所见即所得 —— 手动/自动裁切确定后画布直接呈现裁剪后的成品（原版裁剪是破坏性的，裁完预览就是裁后图）。
     const QImage base = it.crop.isEmpty() ? it.base : croppedSource();
     if (base.isNull())
         return;
@@ -1719,8 +1688,7 @@ void IdPhotoPage::syncBgButtons()
 }
 
 
-// 换底动作（色板 / 类型 / 渐变色 / 方向）的公共入口：等价原版「纯色背景替换」里的选色 ——
-// 本图抠图随即开启（原版没有常驻抠图开关，抠图只随换底动作与一键完成发生）。
+// 换底动作（色板 / 类型 / 渐变色 / 方向）的公共入口：等价原版「纯色背景替换」里的选色 —— 本图抠图随即开启（原版没有常驻抠图开关，抠图只随换底动作与一键完成发生）。
 void IdPhotoPage::onBgChanged()
 {
     if (!curPath_.isEmpty() && !item(curPath_).aiMatting)
@@ -1728,8 +1696,7 @@ void IdPhotoPage::onBgChanged()
     onParamChanged();
 }
 
-// 「AI复杂背景」（复刻原版 PM_Back → Item_ComBack 点击即处理）：checkable 切换本图 AI 抠图。
-// 运行时/模型缺失时提示并拒绝开启（原版 ComBack.exe 不在场同样无事发生）。
+// 「AI复杂背景」（复刻原版 PM_Back → Item_ComBack 点击即处理）：checkable 切换本图 AI 抠图；运行时/模型缺失时提示并拒绝开启（原版 ComBack.exe 不在场同样无事发生）。
 void IdPhotoPage::onAiBack()
 {
     if (!editEntryGuard())
@@ -1754,8 +1721,7 @@ void IdPhotoPage::onAiBack()
     pushUndo(IdPhotoPage::tr("AI复杂背景"));
 }
 
-// AI matte 供给（保存/排版路径）：命中缓存直接用；未命中同步推理一次（预览路径在池线程异步供给）。
-// 失败返回空图 ⇒ 管线回退泛洪，并把原因弹给用户（保存路径不该无声降级）。
+// AI matte 供给（保存/排版路径）：命中缓存直接用；未命中同步推理一次（预览路径在池线程异步供给）；失败返回空图 ⇒ 管线回退泛洪，并把原因弹给用户（保存路径不该无声降级）。
 QImage IdPhotoPage::ensureAiMatte(const QImage &cropped)
 {
     Item &it = item(curPath_);
@@ -1812,7 +1778,7 @@ void IdPhotoPage::onSave()
         quality = algo::encodeQualityForLimit(photo, limitKb);
 
     const QString path = saveTargetPath(dir, stem, ext);
-    // 只有真写成功了才把列表项标绿 —— 写失败（文件被占用 / 目录不可写）还亮绿灯，
+    // 只有真写成功了才把列表项标绿 —— 写失败（文件被占用 / 目录不可写）还亮绿灯，用户会误以为已保存。
     if (!algo::saveImage(photo, path, quality)) {
         QMessageBox::warning(this, IdPhotoPage::tr("保存失败"), path);
         files_->setStatusColor(curPath_, QColor(Theme::kWarning));   // 主题只有成功/警告两档
@@ -1821,7 +1787,7 @@ void IdPhotoPage::onSave()
     files_->setStatusColor(curPath_, QColor(Theme::kSuccess));
 }
 
-// 已随「文件保存设置」删除（留着是生产端永远传同一个值的假缝）；只保留同名避让这条仍有真实逻辑的缝。
+// 同名避让这条仍有真实逻辑（其余参数缝已删，见 onSave 的口径）。
 QString IdPhotoPage::saveTargetPath(const QString &dir, const QString &stem,
                                     const QString &ext)
 {
@@ -1873,7 +1839,7 @@ void IdPhotoPage::onSheetDialog()
     if (photo.isNull())
         return;
 
-    // 打印类型（复刻 TFRM_PRINTTYPE：本机打印 / 送至冲印；DFM 默认送至冲印，
+    // 打印类型（复刻 TFRM_PRINTTYPE：本机打印 / 送至冲印；DFM 默认送至冲印）。
     idui::PrintTypeDialog typeDlg(printType_, this);
     if (typeDlg.exec() != QDialog::Accepted)
         return;

@@ -16,7 +16,7 @@
 namespace idui {
 
 namespace {
-// 原版 FormShow 的三个常数：起始宽 200 屏幕像素、左上角 (10,10) 屏幕像素、
+// 原版 FormShow 的常数：起始宽 200 屏幕像素、左上角 (10,10) 屏幕像素。
 constexpr double kStartWidthPx = 200.0;
 constexpr double kStartInsetPx = 10.0;
 constexpr double kShrinkStepPx = 10.0;
@@ -31,7 +31,6 @@ FrameCutDialog::FrameCutDialog(const QImage &image, double aspect,
     setWindowTitle(FrameCutDialog::tr("套框裁切工具"));
     setModal(true);
 
-    // 原版整宽 clSkyBlue 提示条与 3D 凸起的 Pnl_Zoom 面板一并撤掉。
     constexpr int kCanvasSide = 460;
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(10, 10, 10, 10);
@@ -53,7 +52,7 @@ FrameCutDialog::FrameCutDialog(const QImage &image, double aspect,
     headRow->addWidget(hint);
     root->addLayout(headRow);
 
-    // ⚠️ 不插裸 QWidget：容器给 objectName + 控件级 QSS，免得吃全局 QWidget{background}（硬规则 7）。
+    // ⚠️ 不插裸 QWidget：容器给 objectName + 控件级 QSS，免得吃全局 QWidget{background}。
     auto *frame = new QFrame(this);
     frame->setObjectName(QStringLiteral("FrameCanvasWrap"));
     frame->setStyleSheet(QStringLiteral(

@@ -50,8 +50,7 @@ const char *statusColorName(int status)
                        : Theme::kText;
 }
 
-// 橡皮笔迹贴回：遮罩 alpha 处按不透明度往结果上混白。尺寸不符（几何参数改了结果尺寸）
-// 直接原样返回 —— 调用方负责按同条件丢弃失效遮罩。
+// 橡皮笔迹贴回：遮罩 alpha 处按不透明度往结果上混白。尺寸不符（几何参数改了结果尺寸）直接原样返回 —— 调用方负责按同条件丢弃失效遮罩。
 QImage applyEraseMask(const QImage &src, const QImage &mask)
 {
     if (mask.isNull() || mask.size() != src.size())
@@ -277,7 +276,6 @@ void DocCleanPage::buildWorkArea()
     auto *pane = makeCanvasPane(DocCleanPage::tr("工作区"), srcCanvas_);
     pane->setZoomControlsVisible(false);
 
-    //    隐藏的缩放控件仍占 index，不影响插入位置。
     cropBtn_ = Theme::glyphButton(QStringLiteral("crop"), DocCleanPage::tr("裁剪"));
     cropBtn_->setCheckable(true);
     cropBtn_->setToolTip(DocCleanPage::tr("重新框选裁剪范围"));
@@ -289,7 +287,7 @@ void DocCleanPage::buildWorkArea()
     eraserBtn_->setCheckable(true);
     eraserBtn_->setToolTip(DocCleanPage::tr("在漂白结果上涂白；滚轮调半径，Esc 退出"));
 
-    // ⚠️ glyphButton 造出来的按钮没有父对象，先挂到 pane 上再进布局，
+    // ⚠️ glyphButton 造出来的按钮没有父对象，先挂到 pane 上再进布局。
     for (QPushButton *b : {cropBtn_, finishCropBtn_, cancelCropBtn_, eraserBtn_}) {
         b->setParent(pane);
         b->setProperty("inHead", true);
@@ -566,8 +564,7 @@ void DocCleanPage::buildOutputCard()
         halves.second->addStretch(1);
     }
 
-    // 无效即灰显：横向 / DPI / 格式都只作用于「规格化」输出，
-    // 「按原图」时控件留着但置灰。JPG 质量不设滑块，保存一律用最好档（见 PaperOutput.h）。
+    // 无效即灰显：横向 / DPI / 格式都只作用于「规格化」输出，「按原图」时控件留着但置灰；JPG 质量不设滑块，保存一律用最好档（见 PaperOutput.h）。
     const auto updateSpecEnabled = [this] {
         const bool normalize = params_.paper != algo::PaperSize::Original;
         landscape_->setEnabled(normalize);
@@ -689,7 +686,7 @@ void DocCleanPage::buildActions()
     requireImagesFor({saveBtn_, printBtn, batchBtn_});
 
     connect(batchBtn_, &QPushButton::clicked, this, &DocCleanPage::onBatchRun);
-    // 「范围」变了 → 按钮提示换口径 + 立刻落盘：scope 也是 binder 的键，从前只改它时根本没机会保存。
+    // 「范围」变了 → 按钮提示换口径 + 立刻落盘：scope 也是 binder 的键。
     connect(files_, &ImageListPanel::scopeChanged, this, [this] {
         refreshActionTips();
         saveSettings();
@@ -717,11 +714,11 @@ void DocCleanPage::applyState(const QHash<QString, QVariant> &state)
 
 void DocCleanPage::loadSettings()
 {
-    // 输出目录绑在 outCard_ 的 pickedDir 上由 load() 直接回填，「applyState 改控件触发防抖 → saveSettings 把未赋值的 outDir 写回」这个坑从根上没有了。
+    // 输出目录绑在 outCard_ 的 pickedDir 上由 load() 直接回填，避免 applyState 触发防抖把未赋值的 outDir 写回。
     const QHash<QString, QVariant> state = binder_.load();
     applyState(state);
-    // 旧配置迁移（仅服务 outMode 还没进 ini 的老配置）：outMode 出现前 outDir 非空 = 「指定路径」语义，
-    // 别让升级把老用户输出悄悄改到「漂白输出」子目录。⚠️ 必须放在 applyState() 之后，否则会被回填的出厂默认（子目录）盖掉。
+    // 旧配置迁移（仅服务 outMode 还没进 ini 的老配置）：outMode 出现前 outDir 非空 = 「指定路径」语义，别让升级把
+    // 老用户输出悄悄改到「漂白输出」子目录。⚠️ 必须放在 applyState() 之后，否则会被回填的出厂默认（子目录）盖掉。
     {
         QSettings s = AppConfig::settings(binder_.module());
         if (!s.contains(QStringLiteral("outMode")) && !outCard_->pickedDir().isEmpty())
@@ -898,8 +895,7 @@ void DocCleanPage::redoEdit()
     syncToolEnabled();
 }
 
-// 标题行按钮位置恒定，用户不会看到按钮跳位。
-// ⚠️ cropBtn_ 恒启用（模式出口），checked 高亮表示正在裁剪。
+// 标题行按钮位置恒定，用户不会看到按钮跳位；⚠️ cropBtn_ 恒启用（模式出口），checked 高亮表示正在裁剪。
 void DocCleanPage::setCropEditActive(bool editing)
 {
     cropEditing_ = editing;
@@ -912,8 +908,7 @@ void DocCleanPage::cancelCrop()
 {
     if (!cropBtn_ || !cropBtn_->isChecked())
         return;
-    // setChecked(false) 会发 toggled → onCropToggle；cancelingCrop_ 让那条分支
-    // 走「只退出编辑、不写回 item」（即不覆盖 it.quad / it.crop）。
+    // setChecked(false) 会发 toggled → onCropToggle；cancelingCrop_ 让那条分支走「只退出编辑、不写回 item」（即不覆盖 it.quad / it.crop）。
     cancelingCrop_ = true;
     cropBtn_->setChecked(false);
     cancelingCrop_ = false;
@@ -949,7 +944,7 @@ void DocCleanPage::schedulePreview()
     const algo::DocParams p = params_;
     previewPath_ = it.path;
     previewRunning_ = true;
-    // 「四点校正/自动检测 → 漂白流水线」整条搬后台 —— 原来 buildBase（含全分辨率透视重采样）在主线程跑，12MP 图每次调参冻结几百毫秒
+    // 「四点校正/自动检测 → 漂白流水线」整条搬后台：全分辨率透视重采样在主线程跑会让 12MP 图每次调参冻结几百毫秒
     previewJob_ = QtConcurrent::run([base, rotate, inverted, crop, quad, p] {
         const QImage img = applyItemEdits(base, rotate, inverted, crop, quad, p);
         if (img.isNull())
@@ -967,7 +962,6 @@ void DocCleanPage::onParamChanged()
 
 void DocCleanPage::onImageChanged(const QString &path)
 {
-    // 释放上一张的即时缓存
     if (!curPath_.isEmpty() && curPath_ != path) {
         auto it = items_.find(curPath_);
         if (it != items_.end())
@@ -979,8 +973,7 @@ void DocCleanPage::onImageChanged(const QString &path)
     // 几何快照不跨图：撤销/重做栈是「当前图」语义，换图后套到别的图上是静默破坏
     undoStack_.clear();
     redoStack_.clear();
-    // 上一张的预览结果立即作废（画布/打印/橡皮启用判定都读它）——
-    // 不作废的话，命中缓存分支会让画布/打印多显示上一张 ~1 个预览周期
+    // 上一张的预览结果立即作废（画布/打印/橡皮启用判定都读它）—— 不作废的话，命中缓存分支会让画布/打印多显示上一张 ~1 个预览周期
     lastResult_ = {};
     resultShown_ = false;
     if (!item(path).base.isNull()) {
@@ -995,8 +988,7 @@ void DocCleanPage::onImageChanged(const QString &path)
     const QPointer<DocCleanPage> self(this);
     QThreadPool::globalInstance()->start([self, path] {
         const QImage img = algo::loadImage(path);
-        // 投递给 qApp 而不是 self：QPointer 判空之后、传参之前对象仍可能刚好析构，
-        // post 给必死的接收者是 UB（与 EditPageActions 同口径）；落地段开头守卫兜住。
+        // 投递给 qApp 而不是 self：QPointer 判空之后、传参之前对象仍可能刚好析构，post 给必死的接收者是 UB（与 EditPageActions 同口径）；落地段开头守卫兜住。
         QMetaObject::invokeMethod(qApp, [self, path, img] {
             if (!self)
                 return;
@@ -1016,8 +1008,7 @@ void DocCleanPage::onImageChanged(const QString &path)
 
 void DocCleanPage::onImagesChanged()
 {
-    // 列表里已移除的图：清掉缓存条目（base 是 12MP 级 QImage，常驻只会吃内存；
-    // 磁盘文件被替换后旧 quad/crop/eraseMask 再套回来是静默错误）
+    // 列表里已移除的图：清掉缓存条目（base 是 12MP 级 QImage，常驻只会吃内存；磁盘文件被替换后旧 quad/crop/eraseMask 再套回来是静默错误）
     const QStringList alive = files_->currentImages();
     for (auto it = items_.begin(); it != items_.end();) {
         if (!alive.contains(it.key()))
@@ -1118,7 +1109,7 @@ void DocCleanPage::onInvert()
 
 void DocCleanPage::onEraserToggled(bool on)
 {
-    // 进橡皮必须作用在「漂白结果」上：结果还没上屏（刚换图/预览没算完/在裁剪编辑态）就不进，
+    // 进橡皮必须作用在「漂白结果」上：结果还没上屏（刚换图/预览没算完/在裁剪编辑态）就不进。
     if (on && (curPath_.isEmpty() || lastResult_.isNull() || cropEditing_ || batchRunning_)) {
         if (eraserBtn_->isChecked())
             eraserBtn_->setChecked(false);
@@ -1131,8 +1122,7 @@ void DocCleanPage::onEraserToggled(bool on)
         srcCanvas_->setBrushRadius(eraserRadius_);
         canvasBar_->setInfo(DocCleanPage::tr("橡皮  R=%1 px（滚轮调节）").arg(eraserRadius_));
     } else if (resultShown_) {
-        // 退出橡皮：信息条回「漂白结果」口径。⚠️ 不重设画布图像 —— 笔迹已实时涂进画布，
-        // 页面侧由遮罩记录，重设反而会拿未涂的 lastResult_ 把画面洗回没擦的样子。
+        // 退出橡皮：信息条回「漂白结果」口径。⚠️ 不重设画布图像 —— 笔迹已实时涂进画布，页面侧由遮罩记录，重设反而会拿未涂的 lastResult_ 把画面洗回没擦的样子。
         canvasBar_->setInfo(DocCleanPage::tr("漂白结果   %1 × %2 px")
                                 .arg(lastResult_.width()).arg(lastResult_.height()));
     }
@@ -1303,8 +1293,7 @@ void DocCleanPage::saveCurrentAsync(bool interactive)
         bool ok = !img.isNull();
         if (ok)
             img = algo::runDocPipeline(img, cap.p);
-        // 橡皮笔迹与结果尺寸不符（画完又改了几何参数）⇒ 笔迹失效：清遮罩、回「未保存」，
-        // 让用户在画布上看到笔迹消失（与预览完成处同一语义），而不是静默把输出写成没擦过的样子。
+        // 橡皮笔迹与结果尺寸不符（画完又改了几何参数）⇒ 笔迹失效：清遮罩、回「未保存」，让用户在画布上看到笔迹消失（与预览完成处同一语义），而不是静默把输出写成没擦过的样子。
         bool maskDropped = false;
         if (ok && !cap.eraseMask.isNull() && cap.eraseMask.size() != img.size()) {
             maskDropped = true;
@@ -1321,7 +1310,7 @@ void DocCleanPage::saveCurrentAsync(bool interactive)
                 return;
             self->savingBusy_ = false;
             if (interactive)
-                self->setBatchRunning(false);   // 旧实现只冻结不归还，存一次后按钮全灰
+                self->setBatchRunning(false);   // 必须归还：不归还则存一次后按钮全灰
             if (maskDropped) {
                 if (self->curPath_ == srcPath)
                     self->items_[srcPath].eraseMask = {};

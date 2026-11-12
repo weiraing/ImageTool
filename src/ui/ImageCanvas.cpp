@@ -20,7 +20,7 @@ namespace {
 constexpr double kAbsMinZoom = 0.02;
 constexpr double kAbsMaxZoom = 40.0;
 // 「适应窗口」自身的倍率上限（只对绝对模式生效）。
-// ⚠️ 比 kAbsMaxZoom 小：小图自动适配不要一下顶到 40 倍 —— 既有口径，别顺手统一掉（会改变另外 7 个画布的行为）。
+// ⚠️ 比 kAbsMaxZoom 小：小图自动适配别一下顶到 40 倍 —— 既有口径，别顺手统一掉（会改变另外 7 个画布的行为）。
 constexpr double kAbsFitMaxZoom = 20.0;
 
 constexpr double kQuadCornerTol = 12.0;
@@ -63,8 +63,7 @@ ImageCanvas::ImageCanvas(QWidget *parent)
     setMinimumSize(200, 150);
 }
 
-// 空态入口，懒建：有图的画布不必白白多一个子控件。
-// 做成子控件而非画在 paintEvent 里，是为了让 UIA 能看见、能 Invoke（画的像素定位不到也点不了）。
+// 空态入口，懒建：有图的画布不必白白多一个子控件；做成子控件而非画在 paintEvent 里，为的是 UIA 能看见、能 Invoke（画的像素定位不到也点不了）。
 CanvasDropZone *ImageCanvas::dropZone()
 {
     if (dropZone_)
@@ -179,8 +178,7 @@ void ImageCanvas::fitView()
         emit zoomChanged(zoom_);
 }
 
-// 「适应窗口」的倍率。⚠️ 不改任何状态：相对缩放下限要拿它**现算**（窗口一改，
-// 适应窗口倍率就变，上下限必须跟着变），所以不能只在 fitView() 里算一遍。
+// 「适应窗口」的倍率。⚠️ 不改任何状态：相对缩放下限要拿它**现算**（窗口一改它就变，上下限必须跟着变），所以不能只在 fitView() 里算一遍。
 double ImageCanvas::fitZoom() const
 {
     if (image_.isNull() || image_.width() <= 0 || image_.height() <= 0)
@@ -231,8 +229,7 @@ void ImageCanvas::setFitRelativeZoom(double minFactor, double maxFactor)
     clampZoomIntoRange();
 }
 
-// 「取景两端」：下限 = 适应窗口（最长边贴边）、上限 = 填满窗口（最短边贴边）。
-// 见头文件里为什么上限不能写成固定因子。
+// 「取景两端」：下限 = 适应窗口（最长边贴边）、上限 = 填满窗口（最短边贴边）；见头文件里为什么上限不能写成固定因子。
 void ImageCanvas::setFitToCoverZoomRange()
 {
     fitRelative_ = true;
@@ -451,8 +448,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
         p.drawImage(QPointF(-image_.width() / 2.0, -image_.height() / 2.0), image_);
         p.restore();
-        // 拖拽中叠「三分构图」网格：转没转平靠它读参照（Lightroom 拉直的同款做法）。
-        // ⚠️ 线不跟着图转 —— 水平参照必须是屏幕水平/垂直，转了就失去意义。
+        // 拖拽中叠「三分构图」网格：转没转平靠它读参照（Lightroom 拉直的同款做法）；⚠️ 线不跟图转 —— 水平参照必须是屏幕水平/垂直，转了就无意义。
         if (rotating_) {
             p.setRenderHint(QPainter::Antialiasing, false);
             QPen gp(QColor(Theme::kOverlayGrid));
@@ -464,7 +460,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
                 p.drawLine(QPointF(0, height() * i / 3.0), QPointF(width(), height() * i / 3.0));
             }
         }
-        // 角度徽标：拖拽时跟着指针走（指针右下 18/22，避免压在手型光标下；贴边收回画布内），
+        // 角度徽标：拖拽时跟着指针走（指针右下 18/22，避免压在手型光标下；贴边收回画布内）。
         const QString badge = QString::number(rotAngle_, 'f', 1) + QStringLiteral("°");
         p.setFont(font());
         QRectF tr = p.boundingRect(QRectF(0, 0, double(width()), 1), Qt::AlignCenter, badge);
@@ -605,7 +601,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
             p.drawEllipse(pt, 5.0, 5.0);
     }
 
-    // 注意：上面的橡皮筋绘制会把画刷改成白色/半透明色，
+    // 注意：上面的橡皮筋绘制会把画刷改成白色/半透明色，这里重置画刷。
     p.setBrush(Qt::NoBrush);
     p.setPen(QColor(Theme::kBorderStrong));
     p.drawRect(frame);
@@ -736,7 +732,7 @@ void ImageCanvas::mousePressEvent(QMouseEvent *event)
         handleDrag_ = true;
         dragHandle_ = h;
     } else if (inCropRect(event->position())) {
-        // 框内按下 = 拖动裁剪框（不再平移整图）；手柄优先（见 inCropRect 注释），
+        // 框内按下 = 拖动裁剪框（不再平移整图）；手柄优先（见 inCropRect 注释），没中手柄且点在框内才进这里。
         cropDrag_ = true;
         cropDragStart_ = viewToImage(event->position());
         cropDragOrigin_ = crop_;
@@ -868,8 +864,7 @@ void ImageCanvas::mouseMoveEvent(QMouseEvent *event)
         return;
     }
     if (editMode_ == EditMode::QuadCrop && !image_.isNull()) {
-        // 悬停光标按手柄方向给：上下边 = 上下箭头、左右边 = 左右箭头（按边法向判定），
-        // 角点 = 四向、框内 = 手型，其余 = 箭头。
+        // 悬停光标按手柄方向给：上下边 = 上下箭头、左右边 = 左右箭头（按边法向判定），角点 = 四向、框内 = 手型，其余 = 箭头。
         const int k = hitQuadHandle(event->position());
         setCursor(k < 0 ? Qt::ArrowCursor
                         : (k == 8 ? Qt::OpenHandCursor
@@ -877,8 +872,7 @@ void ImageCanvas::mouseMoveEvent(QMouseEvent *event)
         return;
     }
     if (!image_.isNull()) {
-        // 手柄上、裁剪框内都是「可拖动手型」；其余位置恢复箭头。
-        // ⚠️ 命中顺序：先手柄（贴着框边的那 10px 归手柄，不是移框）再框内。
+        // 手柄上、裁剪框内都是「可拖动手型」；其余位置恢复箭头；⚠️ 命中顺序：先手柄（贴着框边的那 10px 归手柄，不是移框）再框内。
         const int h = hitHandle(event->position());
         setCursor(h >= 0 || inCropRect(event->position()) ? Qt::OpenHandCursor
                                                           : Qt::ArrowCursor);
@@ -925,8 +919,7 @@ void ImageCanvas::keyPressEvent(QKeyEvent *event)
         return;
     }
     if (editMode_ == EditMode::QuadCrop) {
-        // Enter = 确认裁剪，与「确认裁剪」按钮同一条管线（页面接 cropConfirmed）；
-        // 其余键 ignore 上抛，别吞页面/对话框的快捷键。
+        // Enter = 确认裁剪，与「确认裁剪」按钮同一条管线（页面接 cropConfirmed）；其余键 ignore 上抛，别吞页面/对话框的快捷键。
         if (quad_.size() == 4
             && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
             emit cropConfirmed();
@@ -985,8 +978,7 @@ void ImageCanvas::resizeEvent(QResizeEvent *event)
     if (!image_.isNull() && !userZoomed_) {
         fitView();
     } else if (!image_.isNull()) {
-        // 画布尺寸变了 → 适应窗口倍率变 → 相对上下限也跟着变（cover 上限同理）。
-        // 用户已手动缩放所以不重新适配，但当前倍率可能掉到新范围外，须夹回。
+        // 画布尺寸变了 → 适应窗口倍率变 → 相对上下限也跟着变（cover 上限同理）；已手动缩放故不重新适配，但当前倍率可能掉到新范围外，须夹回。
         clampZoomIntoRange();
     }
     layoutDropZone();

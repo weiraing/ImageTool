@@ -174,7 +174,7 @@ void MainWindow::rememberModule(const QString &moduleKey)
 void MainWindow::saveShellState()
 {
     QSettings shell = AppConfig::settings(QStringLiteral("app"));
-    // 最大化/全屏时不能取 normalGeometry()（Windows 给的是含隐形边框的窗口框，比客户区大，
+    // 最大化/全屏时不能取 normalGeometry()（Windows 给的是含隐形边框的窗口框，比客户区大）。
     const QRect geom = normalGeom_.isValid() ? normalGeom_ : geometry();
     shell.setValue(QLatin1String(kShellRect),
                    AppConfig::joinCommaInts({geom.x(), geom.y(), geom.width(), geom.height()}));

@@ -53,7 +53,7 @@ public:
     void saveSettings();
     void flushParams() { saveSettings(); }
 
-    // 门禁探针用的口子：paramBinder 键表、takeParamSavePending（连续型接线判据）、
+    // 门禁探针用的口子：paramBinder 键表、takeParamSavePending（连续型接线判据）。
     ParamBinder &paramBinder() { return binder_; }
     const ParamBinder &paramBinder() const { return binder_; }
     bool takeParamSavePending();   // 返回「刚才是否在等」，并把防抖清掉（等价于它到期）

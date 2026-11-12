@@ -16,8 +16,7 @@
 #include "ui/widgets/ParamCard.h"
 #include "ui/widgets/ParamTabs.h"    // ⚠️ 不是死 include：params() 来自基类 WorkbenchPage，返回 ParamTabs*
 #include "ui/widgets/ColorPickerDialog.h"
-                                     //    （M5 教训：grep 判死 include 必错，只有编译是判据）
-// ⚠️ `<QSplitter>` / `<QTimer>` 不是死 include：前向声明成员的完整类型在这里用到，只是类型名不出现在正文。
+// ⚠️ `<QSplitter>` / `<QTimer>` 不是死 include：前向声明成员的完整类型在这里用到，只是类型名不出现在正文（M5 教训：grep 判死 include 必错，只有编译是判据）。
 
 #include <QAbstractSpinBox>
 #include <QButtonGroup>
@@ -62,8 +61,8 @@ QString assetRoot()
     return AppConfig::moduleDataDir(QString::fromUtf8(kModule));
 }
 
-// 参数预设 = 参考软件的 18 行纯文本，顺序**不能改**（两边的预设可互相直接用）。
-// ⚠️ 字段序表与解析/序列化/列表装配已搬到 features/hwsim/HwSimPreset.{h,cpp}（有 hwsimprestgate 门禁）。
+// 参数预设 = 参考软件的 18 行纯文本，顺序**不能改**（两边预设可互相直接用）；字段序表与解析/序列化/列表装配
+// 已搬到 features/hwsim/HwSimPreset.{h,cpp}（hwsimprestgate 门禁）。
 
 constexpr int kDefFontSize = 100;
 constexpr int kDefLineGap = 50;
@@ -72,16 +71,15 @@ constexpr int kDefMarginUp = 200;
 constexpr int kDefMarginDown = 500;
 constexpr int kDefMarginLeft = 250;
 constexpr int kDefMarginRight = 20;
-// 边距 UI 单位毫米；像素换算比例取纸张资产的 20 px/mm（A4 = 210×297 mm = 4200×5940 px）。
-// ini 与 18 行预设仍存像素（参考软件契约 + 老配置不动），换算只发生在界面两端（见 binder 边距四键）。
+// 边距 UI 单位毫米，按纸张资产 20 px/mm 换算（A4 = 210×297 mm = 4200×5940 px）；ini 与 18 行预设仍存像素
+// （参考软件契约 + 老配置不动），换算只发生在界面两端（见 binder 边距四键）。
 constexpr double kPxPerMm = 20.0;
 // 段落缩进出厂默认 0（= 参考软件行为，不加缩进）——保证老用户的输出逐字节不变。
 constexpr int kDefParagraphIndent = 0;
 constexpr int kDefPerturbX = 4;
 constexpr int kDefPerturbY = 4;
 constexpr double kDefPerturbTheta = 0.05;
-// 笔迹深浅出厂 10%（2026-11-13 用户要求；⚠️ HwSim.h 引擎默认仍是 0 —— 直接调引擎的调用方
-// 与旧版逐字节兼容的口径不动，只改界面出厂值）。
+// 笔迹深浅出厂 10%；⚠️ HwSim.h 引擎默认仍是 0 —— 直接调引擎的调用方与旧版逐字节兼容的口径不动，只改界面出厂值。
 constexpr int kDefInkJitter = 10;
 constexpr const char *kDefFontFile = "华阳手写体.ttf";
 constexpr const char *kDefBgFile = "A4本子.jpg";
@@ -118,15 +116,6 @@ constexpr const char *kInkCustomLabel = "自定义…";
 // 本页两个 Tab 的卡片宽度下限（每张卡都按它设 setPageCardMinWidth）。
 // ⚠️ 卡内布局按最窄情况算：卡宽 148 → 内容区 122，每行「标签+4+控件」必须 ≤122 否则被边框静默裁掉；改布局前把窗口缩到最小量一遍。
 constexpr int kHwSimCardMin = 148;
-
-// 窄卡（内容区 122）里的下拉框：保留 hugContents 的「弹层按最长条目定宽」，控件本身可压缩。
-// hugContents 的 Fixed 策略会顶出卡片右边界；setMinimumWidth 顶掉 minimumSizeHint，窄卡缩到 minW、拉宽跟着变宽。
-void makeComboCompact(QComboBox *combo, int minW)
-{
-    ParamCard::hugContents(combo);
-    combo->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    combo->setMinimumWidth(minW);
-}
 
 } // namespace
 
@@ -167,8 +156,8 @@ void HwSimPage::buildParamPages()
 {
     // 数字框统一走 ParamCard::makeSpin / hugSpin（范围 + 初值 + 提示 + 按上限位数贴合宽度），别写死宽度：
 
-    // ⚠️ 每个 Tab 都按 3 列算宽（setPageCardSlots(3)，同形状拼图口径）：两 Tab 卡片逐像素等宽，切页不跳。
-    // ⚠️ 必须显式 setPageCardMinWidth：ParamTabs 默认按 kMinWidth(176) 夹卡宽会顶出右侧操作区。
+    // ⚠️ 每个 Tab 都按 3 列算宽（setPageCardSlots(3)，同形状拼图口径）：两 Tab 卡片逐像素等宽，切页不跳；
+    // 必须显式 setPageCardMinWidth：ParamTabs 默认按 kMinWidth(176) 夹卡宽会顶出右侧操作区。
     addParamPage(HwSimPage::tr("字体与排版"));
     params()->setPageCardMinWidth(kHwSimCardMin);
     params()->setPageCardSlots(3);
@@ -178,7 +167,7 @@ void HwSimPage::buildParamPages()
         fontCombo_ = new QComboBox;
         fontCombo_->setAccessibleName(HwSimPage::tr("内置字体"));
         fontCombo_->setToolTip(HwSimPage::tr("换自己的字体，选「选择字体…」"));
-        makeComboCompact(fontCombo_, 60);
+        ui::hugCombo(fontCombo_, 60);
         card->addRow(HwSimPage::tr("内置"), fontCombo_);
 
         fontSize_ = ParamCard::makeSpin(1, 2000, kDefFontSize,
@@ -189,7 +178,7 @@ void HwSimPage::buildParamPages()
                                 HwSimPage::tr("波动"), fontSizeSigma_);
         card->alignPairColumns();
 
-        // 「字体颜色」行：常见手写墨色下拉 + 当前颜色色块（原 R/G/B 三框）；末尾「自定义…」/点色块弹取色器。
+        // 「字体颜色」行：常见手写墨色下拉 + 当前颜色色块；末尾「自定义…」/点色块弹取色器。
         // ⚠️ 下拉不参与 binder_.bind()：真参数是 red/green/blue 三键（预设格式要与参考软件互通），取值/回填在 paramsFromUi()/syncInkCombo()。
         inkCombo_ = new QComboBox;
         inkCombo_->setAccessibleName(HwSimPage::tr("字体颜色"));
@@ -202,10 +191,9 @@ void HwSimPage::buildParamPages()
         inkCombo_->addItem(kInkCustomLabel,
                            QVariant::fromValue(QColor()));
         // 窄卡里标签+色块已占 80，下拉只剩 42 连 2 字墨色名都显示不全 ⇒ 标签用「墨色」；无障碍名仍是「字体颜色」（自动化契约）。
-        makeComboCompact(inkCombo_, 64);
+        ui::hugCombo(inkCombo_, 64);
 
-        // 色块做成**纯图标按钮**（Theme::iconButton），图标就是当前颜色，点它开取色器。
-        // ⚠️ 绝不能 setText —— setFixedSize(24,24) 会把文字裁成一条缝。
+        // 色块是纯图标按钮（Theme::iconButton），图标即当前颜色，点它开取色器；⚠️ 绝不能 setText —— setFixedSize(24,24) 会把文字裁成一条缝。
         inkBtn_ = Theme::iconButton(QStringLiteral("image"),
                                     HwSimPage::tr("当前字体颜色；点击打开取色器"),
                                     24);
@@ -219,12 +207,11 @@ void HwSimPage::buildParamPages()
         // ⚠️ 无障碍名保持「内置底图」不变 —— 自动化脚本的定位契约（标签可缩，契约名不动）。
         bgCombo_->setAccessibleName(HwSimPage::tr("内置底图"));
         bgCombo_->setToolTip(HwSimPage::tr("用自己的图，选「选择底图…」"));
-        makeComboCompact(bgCombo_, 60);
+        ui::hugCombo(bgCombo_, 60);
         card->addRow(HwSimPage::tr("纸张"), bgCombo_);
 
-        // 「纸张方向」：竖版（默认）/ 横版（底图顺时针转 90°，见 paperImage()）。本项目扩展参数，
-        // 不进 18 行预设只落 ini。⚠️ 可见文字与「字距与排版」卡的横/竖单选同文 ——
-        // 无障碍名加「纸张」前缀防 UIA 撞名（项目约定：标签可缩，契约名唯一）。
+        // 「纸张方向」：竖版（默认）/ 横版（底图顺时针转 90°，见 paperImage()）。本项目扩展参数，不进 18 行预设只落 ini。
+        // ⚠️ 可见文字与「字距与排版」卡的横/竖单选同文 —— 无障碍名加「纸张」前缀防 UIA 撞名（项目约定：标签可缩，契约名唯一）。
         paperPortrait_ = new QRadioButton(HwSimPage::tr("竖版"));
         paperPortrait_->setChecked(true);
         paperPortrait_->setAccessibleName(HwSimPage::tr("纸张竖版"));
@@ -237,7 +224,7 @@ void HwSimPage::buildParamPages()
         paperGroup_->addButton(paperLandscape_, 1);
         card->addInlineRow({new QLabel(HwSimPage::tr("纸张方向")), paperPortrait_, paperLandscape_});
 
-        // 边距四框：UI 单位毫米（两位小数 —— 0.01 mm = 0.2 px，像素值来回换算不丢精度）。
+        // 边距四框：UI 单位毫米（两位小数 —— 0.01 mm = 0.2 px，像素值来回换算不丢精度）；
         // ⚠️ 去上下箭头 + 后缀「 mm」：带箭头再带后缀一行装不下（1100 窗宽卡内容区 ~285 的行预算）。
         const auto makeMarginSpin = [](int defPx, const QString &tip) {
             auto *spin = new QDoubleSpinBox;
@@ -260,8 +247,8 @@ void HwSimPage::buildParamPages()
                            HwSimPage::tr("每行右侧留白（毫米），可为负；"
                                           "实际右边距还要减去 2 倍字水平间距（与参考软件一致）"));
 
-        // 边距行中缝的「联动」开关：勾选后两边保持相等（点开先把 下=上 / 右=左 对齐，之后改任一边
-        // 另一边跟着走，见 wireSignals）。miniTool 属性给勾选态 accent 边框（同「移动」开关的选中观感）。
+        // 边距行中缝的「联动」开关：勾选后两边保持相等（点开先把 下=上 / 右=左 对齐，之后改任一边另一边跟着走，
+        // 见 wireSignals）；miniTool 属性给勾选态 accent 边框（同「移动」开关的选中观感）。
         const auto makeLink = [](const QString &accName, const QString &tip) {
             auto *btn = Theme::iconButton(QStringLiteral("link"), tip, 22, 14);
             btn->setProperty("miniTool", true);
@@ -275,8 +262,7 @@ void HwSimPage::buildParamPages()
         linkLeftRight_ = makeLink(HwSimPage::tr("左右边距联动"),
                                   HwSimPage::tr("点开后左右边距保持相等（右 = 左）；再点解除"));
 
-        // 每行：组 A 贴卡片左缘、组 B 贴卡片右缘，中缝放联动开关（两侧等宽 stretch ⇒ 开关恒居中）。
-        // 3 字标签 + 数字框 ~120（1100 窗宽卡内容区 ~285），两侧组对称放得下。
+        // 每行：组 A 贴卡片左缘、组 B 贴卡片右缘，中缝放联动开关（两侧等宽 stretch ⇒ 开关恒居中）；3 字标签 + 数字框 ~120（1100 窗宽卡内容区 ~285），两侧组对称放得下。
         const auto marginRow = [card](const QString &a, QDoubleSpinBox *sa, QPushButton *link,
                                       const QString &b, QDoubleSpinBox *sb) {
             auto *row = card->addRowLayout(4);
@@ -294,13 +280,11 @@ void HwSimPage::buildParamPages()
                   HwSimPage::tr("右边距"), marginRight_);
     }
     {
-        // 「字距与行距」+「排版」合并为一张卡（2026-11-13 每个 Tab 三等分，4 卡并 3 卡）。
-        // ⚠️ 卡高上限 4 参数行：字距对 / 行距对 / 排版+方向行 / 缩进行；
-        //     原来两条分割线让位（挤行靠行距分组），所有控件先创建、后统一摆行。
+        // 「字距与行距」+「排版」合并为一张卡（每个 Tab 三等分，4 卡并 3 卡）。
+        // ⚠️ 卡高上限 4 参数行：字距对 / 行距对 / 排版+方向行 / 缩进行；分割线让位（挤行靠行距分组），所有控件先创建、后统一摆行。
         auto *card = params()->addCard(HwSimPage::tr("字距与排版"), kHwSimCardMin);
 
-        // 两列严格 50/50 等分（2026-11-13 用户要求）：卡内容区 ~296、半栏 ~148 ≥「字距+数字框」~96
-        // （旧 226 宽卡 97/98 的挤行问题已不存在）→ 用 addPairRow，两行两列天然对齐，不再要 alignPairColumns。
+        // 两列严格 50/50 等分：卡内容区 ~296、半栏 ~148 ≥「字距+数字框」~96 → 用 addPairRow，两行两列天然对齐，不再要 alignPairColumns。
         wordSpacing_ = ParamCard::makeSpin(-500, 2000, kDefWordSpacing,
                                 HwSimPage::tr("相邻两字之间额外留出的空隙（像素）"));
         wordSpacingSigma_ = ParamCard::makeSpin(0, 200, 0,
@@ -336,16 +320,14 @@ void HwSimPage::buildParamPages()
         directionGroup_->addButton(directionLeft_, int(hwsim::TextLayout::VerticalLeft));
         directionGroup_->addButton(directionRight_, int(hwsim::TextLayout::VerticalRight));
 
-        // 可见标签恢复全名「段落缩进」（2026-11-13 用户要求；原先 2 字「缩进」是 226 宽卡挤行年代的妥协），
-        // 无障碍名同为「段落缩进」（契约名不变）。
+        // 标签用全名「段落缩进」，无障碍名同为「段落缩进」（契约名不变）。
         paragraphIndent_ = ParamCard::makeSpin(
             0, 5000, kDefParagraphIndent,
             HwSimPage::tr("每段第一行向右缩进的像素（0 = 不缩进）；竖版时是每段首列向下缩进。\n"
                           "中文习惯缩进 2 个字 ≈ 2 × 字号。"));
 
-        // 「排版 | 方向」两列严格等分 + 中缝竖分割线（2026-11-13 用户要求）；「格子排版 | 缩进」
-        // 两列等分（无分割线）。半栏 ~145：左半「排版+横+竖」~123、右半「方向+左+右」~115、
-        // 「按格子排版」81、「缩进+数字框」93，都放得下。
+        // 「排版 | 方向」两列严格等分 + 中缝竖分割线；「格子排版 | 缩进」两列等分（无分割线）。
+        // 半栏 ~145：左半「排版+横+竖」~123、右半「方向+左+右」~115、「按格子排版」81、「缩进+数字框」93，都放得下。
         const auto dirRow = card->addSplitHalfRow(true);
         dirRow.first->addWidget(new QLabel(HwSimPage::tr("排版")));
         dirRow.first->addWidget(layoutHorizontal_);
@@ -370,10 +352,8 @@ void HwSimPage::buildParamPages()
     params()->setPageCardMinWidth(kHwSimCardMin);
     params()->setPageCardSlots(3);
     {
-        // 「笔画抖动」+「墨迹随机」合并为一张卡（2026-11-13 用户要求）：位移对 / 旋转种子对 / 深浅滑杆 3 行，
-        // 前两行沿用「字距与排版」卡的两列严格等分口径（半栏 ~145：种子行 ~128 放得下）。
-        // ⚠️ Tab 2 仍是 slots(3)（与 Tab 1 逐像素等宽、切页不跳）；合并后本 Tab 2 张卡，第三格留空。
-        // 卡名「笔迹随机」不与行标签同文（行：水平位移/竖直位移/旋转/种子/笔迹深浅）。
+        // 「笔画抖动」+「墨迹随机」合并为一张卡：位移对 / 旋转种子对 / 深浅滑杆 3 行，前两行沿用「字距与排版」卡的两列严格等分口径（半栏 ~145：种子行 ~128 放得下）。
+        // ⚠️ Tab 2 仍是 slots(3)（与 Tab 1 逐像素等宽、切页不跳），合并后本 Tab 2 张卡、第三格留空；卡名「笔迹随机」不与行标签同文（行：水平位移/竖直位移/旋转/种子/笔迹深浅）。
         auto *card = params()->addCard(HwSimPage::tr("笔迹随机"), kHwSimCardMin);
 
         perturbX_ = ParamCard::makeSpin(0, 200, kDefPerturbX,
@@ -384,8 +364,7 @@ void HwSimPage::buildParamPages()
                          HwSimPage::tr("竖直位移"), perturbY_);
 
         perturbTheta_ = new QDoubleSpinBox;
-        // 上限 0.79 rad ≈ 45°：旋转幅度的合理极值（出厂预设 0.05 ≈ 3°；原 3.14 = 半圈，字已不成形）。
-        // ⚠️ 旧用户预设里 >0.79 的值载入时会被夹到上限 —— 用户要求加合适上限的取舍。
+        // 上限 0.79 rad ≈ 45°：旋转幅度的合理极值（出厂预设 0.05 ≈ 3°；3.14 = 半圈，字已不成形）；⚠️ 旧用户预设里 >0.79 的值载入时会被夹到上限。
         perturbTheta_->setRange(0.0, 0.79);
         perturbTheta_->setSingleStep(0.01);
         perturbTheta_->setDecimals(2);
@@ -487,12 +466,12 @@ void HwSimPage::buildParamPages()
     binder_.bind("perturbTheta", perturbTheta_);
     binder_.bind("inkJitter", inkJitter_);
     binder_.bind("gridLayout", gridLayout_);
-    // 排版方向存成 int（hwsim::TextLayout）：0 横版 / 1 竖版右起 / 2 竖版左起。
-    // ⚠️ 不进 18 行预设（参考软件格式，加了就对不上）只落 ini；读预设时用当前值补齐（同 gridLayout/seed/outDir）。
+    // 排版方向存成 int（hwsim::TextLayout）：0 横版 / 1 竖版右起 / 2 竖版左起；⚠️ 不进 18 行预设（参考软件格式，加了就对不上）
+    // 只落 ini，读预设用当前值补齐（同 gridLayout/seed/outDir）。
     binder_.bindValue("layout",
                       [this] { return int(layoutMode()); },
                       [this](const QVariant &v) { setLayoutMode(hwsim::TextLayout(v.toInt())); });
-    // 纸张方向存成 int：0 竖版 / 1 横版。⚠️ 不进 18 行预设（参考软件格式，加了就对不上）只落 ini；
+    // 纸张方向存成 int：0 竖版 / 1 横版。⚠️ 不进 18 行预设（同上：参考软件格式，加了就对不上）只落 ini，
     // 读预设时用当前值补齐（同 layout/gridLayout，见 loadPresetFile）。
     binder_.bindValue("paperOrientation",
                       [this] { return paperLandscape() ? 1 : 0; },
@@ -512,8 +491,7 @@ void HwSimPage::buildActions()
                         HwSimPage::tr("按当前参数把右侧文字渲染到纸张上（每次结果都不一样）"),
                         /*accent=*/true);
 
-    // 「保存结果」取代原「导出 + 打开」两钮（2026-11-13 用户要求）：整行单钮，弹目录选择框，
-    // 把预览结果（可能多页）按序号命名落盘，见 onSaveResults。
+    // 「保存结果」：整行单钮，弹目录选择框，把预览结果（可能多页）按序号命名落盘，见 onSaveResults。
     saveResultBtn_ = addAction(HwSimPage::tr("保存结果"), QStringLiteral("save"),
                                HwSimPage::tr("把预览结果保存到指定目录；多页自动按序号命名"));
 
@@ -526,8 +504,7 @@ void HwSimPage::buildActions()
 
 void HwSimPage::buildWorkArea()
 {
-    // 纵向滑动多页预览（参考 ommcmm 手写文字生成器）：所有页上下堆叠，滚轮/滚动条滑过全部页，
-    // 不再有「页码下拉框」翻页。页序号由 PageStackView 在每页上方小字画出。
+    // 纵向滑动多页预览（参考 ommcmm 手写文字生成器）：所有页上下堆叠，滚轮/滚动条滑过全部页，页序号由 PageStackView 在每页上方小字画出。
     pageView_ = new PageStackView;
     auto *pane = makeCanvasPane(HwSimPage::tr("预览"), pageView_);
     pane->setZoomControlsVisible(false);
@@ -544,11 +521,10 @@ void HwSimPage::buildWorkArea()
     leftBox->addWidget(pane, 1);
     leftBox->addWidget(hintLabel_);
 
-    // 标题与左栏「预览」表头同一套样式（#PanelTitle）：从前用 #Hint，两栏标题深浅/字重不一致（用户报过）。
+    // 标题与左栏「预览」表头同一套样式（#PanelTitle），保证两栏标题深浅/字重一致。
     auto *title = new QLabel(HwSimPage::tr("文字内容"));
     title->setObjectName(QStringLiteral("PanelTitle"));
-    // 行高钉到 Theme::kHeadButtonHeight（= 24，与画布窗格标题行同高）：不钉住标题比左边矮一截、
-    // 画布与输入框顶边错位；两处钉成同值后两个标题对齐、顶边同线。
+    // 行高钉到 Theme::kHeadButtonHeight（= 24，与画布窗格标题行同高），否则两栏标题错位、顶边不齐。
     title->setFixedHeight(Theme::kHeadButtonHeight);
 
     countLabel_ = new QLabel;
@@ -559,8 +535,7 @@ void HwSimPage::buildWorkArea()
     headRow->addWidget(title);
     headRow->addStretch(1);
 
-    // 标题行右端三个按键：填入示例 / 导入 TXT / DOCX / 清空（基础 QSS = 24 高，与标题行同高；
-    // 基础按钮样式就是截图里的圆角胶囊，不再加属性）。
+    // 标题行右端三个按键：填入示例 / 导入 TXT / DOCX / 清空（基础 QSS = 24 高，与标题行同高；基础按钮样式就是截图里的圆角胶囊，不再加属性）。
     const auto headBtn = [](const QString &text, const QString &tip) {
         auto *btn = new QPushButton(text);
         btn->setToolTip(tip);
@@ -619,8 +594,7 @@ void HwSimPage::wireSignals()
     connect(fontCombo_, &QComboBox::currentIndexChanged, this, &HwSimPage::onFontComboChanged);
     connect(bgCombo_, &QComboBox::currentIndexChanged, this, &HwSimPage::onBgComboChanged);
     connect(preset_, &QComboBox::currentIndexChanged, this, &HwSimPage::onPresetChanged);
-    // 拖到画布空态 / 页面任意处 → 第一张当纸张底图：filesDropped → loadInitialFiles
-    // 的接线在基类（WorkbenchPage 构造函数）里，这里覆盖了虚函数就自动走自己的语义。
+    // 拖到画布空态 / 页面任意处 → 第一张当纸张底图：filesDropped → loadInitialFiles 接线在基类（WorkbenchPage 构造函数）里，覆盖虚函数即自动走自己的语义。
 
     // 防抖自动预览：参数改动后重画（只在已经出过图之后，避免一进页面就狂算）
     setupParamDebounce(kAutoPreviewMs);
@@ -648,8 +622,7 @@ void HwSimPage::wireSignals()
     connect(gridLayout_, &QCheckBox::toggled, this, [schedule](bool) { schedule(); });
     connect(inkCombo_, &QComboBox::currentIndexChanged, this, &HwSimPage::onInkComboChanged);
 
-    // 「排版」卡：横/竖切换要顺带刷新「方向」那一行的可用性；方向本身只改参数。
-    // ⚠️ 一组单选里「取消选中」和「选中」都会发 toggled，只认 checked == true 的那次。
+    // 「排版」卡：横/竖切换要顺带刷新「方向」那一行的可用性，方向本身只改参数；⚠️ 一组单选里「取消选中」和「选中」都会发 toggled，只认 checked == true 的那次。
     connect(layoutGroup_, &QButtonGroup::buttonToggled, this,
             [this, schedule](QAbstractButton *, bool checked) {
                 if (!checked)
@@ -663,8 +636,7 @@ void HwSimPage::wireSignals()
                     schedule();
             });
 
-    // 边距「联动」开关：点开先把 下=上 / 右=左 对齐（值相同不发 valueChanged），之后双向同步。
-    // ⚠️ 加载期（读 ini/重置/套预设）不动作 —— 预设与出厂默认里两边允许不相等，要逐键落位。
+    // 边距「联动」开关：点开先把 下=上 / 右=左 对齐（值相同不发 valueChanged），之后双向同步；⚠️ 加载期（读 ini/重置/套预设）不动作 —— 预设与出厂默认里两边允许不相等，要逐键落位。
     connect(linkUpDown_, &QPushButton::toggled, this, [this](bool on) {
         if (on && !binder_.isLoading())
             marginDown_->setValue(marginUp_->value());
@@ -673,8 +645,7 @@ void HwSimPage::wireSignals()
         if (on && !binder_.isLoading())
             marginRight_->setValue(marginLeft_->value());
     });
-    // 双向同步：setValue 用 QSignalBlocker 防回环。被同步的那边 valueChanged 不发，
-    // 防抖/提示由「用户正在改的那边」的 schedule 统一做，这里不重复。
+    // 双向同步：setValue 用 QSignalBlocker 防回环；被同步的那边 valueChanged 不发，防抖/提示由「用户正在改的那边」的 schedule 统一做，这里不重复。
     connect(marginUp_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
         if (!binder_.isLoading() && linkUpDown_->isChecked()) {
             QSignalBlocker b(marginDown_);
@@ -753,24 +724,10 @@ void HwSimPage::syncInkSwatch()
 {
     if (!inkBtn_)
         return;
-    const QColor c = inkColor_;
-
-    // 按钮是纯图标按钮（Theme::iconButton，固定 24×24），图标就是当前颜色的 14×14 色块。
-    // ⚠️ 绝不能 setText —— setFixedSize(24,24) 会把文字裁成一条缝；按 devicePixelRatioF() 出图，1.5× 屏幕描边不发虚。
-    constexpr int kSide = 14;
-    const qreal dpr = inkBtn_->devicePixelRatioF();
-    QPixmap pm(qRound(kSide * dpr), qRound(kSide * dpr));
-    pm.setDevicePixelRatio(dpr);
-    pm.fill(c);
-    QPainter p(&pm);
-    p.setPen(QColor(0, 0, 0, 70));
-    p.setBrush(Qt::NoBrush);
-    p.drawRect(QRectF(0.5, 0.5, kSide - 1.0, kSide - 1.0));
-    p.end();
-
-    inkBtn_->setIcon(QIcon(pm));
-    inkBtn_->setIconSize(QSize(kSide, kSide));
-    inkBtn_->setToolTip(HwSimPage::tr("当前字体颜色 %1；点击打开取色器").arg(c.name().toUpper()));
+    // 按钮是纯图标按钮（Theme::iconButton，固定 24×24），图标就是当前颜色的色块。
+    ui::setSwatchIcon(inkBtn_, inkColor_,
+                      HwSimPage::tr("当前字体颜色 %1；点击打开取色器")
+                          .arg(inkColor_.name().toUpper()));
 }
 
 void HwSimPage::setInkColor(const QColor &c)
@@ -829,8 +786,7 @@ void HwSimPage::setLayoutMode(hwsim::TextLayout m)
     refreshDirectionEnabled();
 }
 
-// 横版时「方向」那一行整体禁用 —— 横版没有「第一列从哪一侧起」这回事。
-// ⚠️ 禁用的只是方向行，横/竖两个单选永远可点（模式切换出口不能禁用）。
+// 横版时「方向」那一行整体禁用 —— 横版没有「第一列从哪一侧起」这回事；⚠️ 禁用的只是方向行，横/竖两个单选永远可点（模式切换出口不能禁用）。
 void HwSimPage::refreshDirectionEnabled()
 {
     if (!directionLabel_)
@@ -859,9 +815,8 @@ void HwSimPage::setPaperLandscape(bool landscape)
     paperPortrait_->setChecked(!landscape);
 }
 
-// 纸张方向应用后的纸：横版 = 底图顺时针转 90°（纸横过来），渲染管线不动。
-// 预览画布（syncBackgroundPreview）、提示行（updateDerivedHints）、渲染与校验（onRender）统一取这版，
-// 保证「看到的纸 = 出图的纸」；边距仍是文字块到转后纸边的留白。
+// 纸张方向应用后的纸：横版 = 底图顺时针转 90°（纸横过来），渲染管线不动；预览画布、提示行、渲染与校验统一取这版，
+// 保证「看到的纸 = 出图的纸」（syncBackgroundPreview / updateDerivedHints / onRender）；边距仍是文字块到转后纸边的留白。
 QImage HwSimPage::paperImage() const
 {
     if (background_.isNull() || !paperLandscape())
@@ -947,7 +902,7 @@ void HwSimPage::refreshAssetCombos()
     syncAssetComboTips();
 }
 
-// 卡片窄（一页 4 张时只有 ~176px）时下拉框放不下长名字会显示省略号，
+// 卡片窄（一页 4 张时只有 ~176px）时下拉框放不下长名字会显示省略号，故用 tooltip 补全名。
 void HwSimPage::syncAssetComboTips()
 {
     if (fontCombo_)
@@ -1121,7 +1076,7 @@ bool HwSimPage::savePresetFile(const QString &file) const
 
 void HwSimPage::applyState(const QHash<QString, QVariant> &state)
 {
-    // ⚠️ 路径必须先落地：紧接着 binder_.apply() 会改 SpinBox 触发 valueChanged → schedule() → saveSettings()，
+    // ⚠️ 路径必须先落地：紧接着 binder_.apply() 会改 SpinBox 触发 valueChanged → schedule() → saveSettings()。
     applyPaths(state);
     // 参数交给 ParamBinder：内部有 LoadingGuard，期间的一切 save() 都会被跳过
     binder_.apply(state);
@@ -1131,7 +1086,7 @@ void HwSimPage::applyState(const QHash<QString, QVariant> &state)
 
 void HwSimPage::applyPaths(const QHash<QString, QVariant> &state)
 {
-    // state 里没带的键（loadSettings 只带参数）回退到 binder_ 的路径表；空串一律自愈为出厂素材 ——
+    // state 里没带的键（loadSettings 只带参数）回退到 binder_ 的路径表；空串一律自愈为出厂素材。
     const auto pick = [&state, this](const char *key) {
         const QString k = QString::fromLatin1(key);
         const QString v = state.contains(k) ? state.value(k).toString() : binder_.path(key);
@@ -1161,15 +1116,15 @@ void HwSimPage::saveSettings()
 }
 
 
-// 素材下拉（字体 / 底图）改选的共用骨架：动作项分支、同路径短路、落盘时机完全一样，
+// 素材下拉（字体 / 底图）改选的共用骨架：动作项分支、同路径短路、落盘时机完全一样，故收敛到此。
 void HwSimPage::onAssetComboChanged(int index, const AssetSlot &slot)
 {
     syncAssetComboTips();
     if (index < 0)
         return;
 
-    // 列表最后一项是动作项「选择字体… / 选择底图…」（UserRole + 1 标记），不是素材 —— 弹文件对话框。
-    // ⚠️ 无论选没选成都要 refreshAssetCombos() 把下拉挪回真实素材：取消时 currentIndex 会停在动作项上。
+    // 列表最后一项是动作项「选择字体… / 选择底图…」（UserRole + 1 标记），不是素材 —— 弹文件对话框；
+    // ⚠️ 选没选中都要 refreshAssetCombos() 把下拉挪回真实素材（取消时 currentIndex 会停在动作项上）。
     if (slot.combo->itemData(index, Qt::UserRole + 1).toBool()) {
         slot.pick();
         refreshAssetCombos();
@@ -1416,8 +1371,7 @@ void HwSimPage::onRender()
 
 void HwSimPage::onRenderFinished()
 {
-    // 「迟到的 finished」守卫已由 BackgroundJob 负责（旧任务的 finished 不会走到这里）。
-    // 零结果按失败走，交给下面的 error 分支收尾。
+    // 「迟到的 finished」守卫已由 BackgroundJob 负责（旧任务的 finished 不会走到这里）；零结果按失败走，交给下面的 error 分支收尾。
     hwsim::Result r;
     if (renderJob_.resultCount() > 0)
         r = renderJob_.result();
@@ -1443,7 +1397,6 @@ void HwSimPage::onRenderFinished()
     pages_ = r.pages;
     if (!pages_.isEmpty()) {
         hasRendered_ = true;
-        // 全部页铺进滑动栈：滚轮/滚动条从第 1 页滑到最后一页，页码小字画在每页上方
         pageView_->setImages(pages_);
         pageView_->setInfoTip(pages_.size() > 1
                                   ? HwSimPage::tr("文字较长，共 %1 页；滚动浏览，导出会写出全部页")
@@ -1457,8 +1410,7 @@ void HwSimPage::onRenderFinished()
         onRender();
 }
 
-// 「导入 TXT / DOCX」：选文件 → hwsim::hwsimLoadTextFromFile（编码/docx 解析见 HwSimTextImport）
-// → 整体替换输入框内容。不自动重排，交给「生成预览」。
+// 「导入 TXT / DOCX」：选文件 → hwsim::hwsimLoadTextFromFile（编码/docx 解析见 HwSimTextImport）→ 整体替换输入框内容；不自动重排，交给「生成预览」。
 void HwSimPage::onImportText()
 {
     const QString path = QFileDialog::getOpenFileName(
@@ -1482,9 +1434,8 @@ void HwSimPage::onImportText()
 }
 
 
-// 「保存结果」：选一个目录，把预览结果（可能多页）按序号命名写入 PNG。
+// 「保存结果」：选一个目录，把预览结果（可能多页）按序号命名写入 PNG；outDir_ 记住本次选择（ini 持久化），下次打开对话框默认落在上次的目录。
 // 序号 3 位补零（001/002/…）—— 文件管理器按名排序才不会 1、10、100 乱序；同号文件覆盖。
-// outDir_ 记住本次选择（ini 持久化），下次打开对话框默认落在上次的目录。
 void HwSimPage::onSaveResults()
 {
     if (pages_.isEmpty()) {

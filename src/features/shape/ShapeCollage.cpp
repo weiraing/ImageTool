@@ -37,7 +37,7 @@ Result create(const QStringList &paths, const Params &p, const std::atomic_bool 
 
     const double repAspect = representativePhotoAspect(paths);
     const double repLongEdge = representativePhotoLongEdge(paths);
-    // ⚠️ 必须把**原图长边**一起传进去：原版从照片原始像素出发解缩放（FUN_0043f07c，
+    // ⚠️ 必须把**原图长边**一起传进去：原版从照片原始像素出发解缩放（FUN_0043f07c）。
     const Params q = resolveAuto(p, paths.size(), repAspect, repLongEdge);
 
     const int W = clampi(unitToPx(q.collageW, q.collageUnit), 16, 20000);
@@ -110,7 +110,7 @@ Result create(const QStringList &paths, const Params &p, const std::atomic_bool 
             geom.ox = ox;
             geom.oy = oy;
             mask = maskToCanvas(geom, QSize(W, H));
-            // ⚠️ maskRect 取**画布呈现尺寸**（= 分配尺寸 × 映射系数；心形 @1200 = 645×575，
+            // ⚠️ maskRect 取**画布呈现尺寸**（= 分配尺寸 × 映射系数；心形 @1200 = 645×575）。
             r.maskRect = QRect(int(ox), int(oy), int(double(mw) * ms), int(double(mh) * ms));
             if (qEnvironmentVariableIsSet("IMTOOL_SHAPE_DBG"))
                 fprintf(stderr, "[dbg] create: shape=%d W=%d H=%d want=%d A0=%f B0=%f s=%f A=%f B=%f "

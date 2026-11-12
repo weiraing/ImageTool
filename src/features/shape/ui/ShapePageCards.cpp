@@ -41,7 +41,7 @@ constexpr int kBgRowGap = 5;
 constexpr int kDropSide = 60;
 // 预览小样（原「预览」卡的画布，已并入背景卡右栏下部）：原版那块**小画布**基准 134×109，
 // 绘制端（ShapePreviewPainter）把内容按基准比例缩放居中到控件里 ⇒ 控件可自由缩放不改绘制。
-// 2026-11-07 压到 74×60：右栏「颜色行 + 尺寸行 + 小样」恰与左栏三行等高（118），小样不再撑高整卡。
+// 74×60 = 60 × 134/109：右栏「颜色行 + 尺寸行 + 小样」恰与左栏三行等高（118），不撑高整卡。
 constexpr int kPreviewW = 74;    // = 60 × 134/109，保持基准宽高比，画布正好铺满控件不留边
 constexpr int kPreviewH = 60;
 // 卡内容高 = max(左栏三行 118, 右栏「颜色行 + 尺寸行 + 预览小样」118)。
@@ -58,11 +58,9 @@ QComboBox *makeUnitCombo()
     combo->addItem(ShapePage::tr("英寸"), int(Unit::Inch));
     combo->addItem(ShapePage::tr("毫米"), int(Unit::Mm));
 
-    // 尽量小（2026-11-07 用户要求）：QSS 基础规则（padding 0 5px + drop-down 16px）把两字
-    // 单位下拉撑到 ~56px；控件级样式表收成 padding 0 2px + drop-down 12px（down-arrow 的
-    // 图仍由全局规则给，控件级只覆盖宽度）→ 实宽 ~44px。
-    // ⚠️ 弹层宽度也要跟控件对齐：hugContents 给弹层的 +36 余量会让弹层比控件宽出一截，
-    //    四个选项全是两字根本用不上 —— 改成弹层最小宽 = 控件宽。
+    // 尽量小：QSS 基础规则（padding 0 5px + drop-down 16px）把两字单位下拉撑到 ~56px；
+    // 控件级样式表收成 padding 0 2px + drop-down 12px（down-arrow 的图仍由全局规则给）→ 实宽 ~44px。
+    // ⚠️ 弹层宽度也要跟控件对齐：hugContents 给弹层的 +36 余量会让弹层比控件宽出一截，四个选项全是两字用不上 —— 改成弹层最小宽 = 控件宽。
     combo->ensurePolished();   // 主题字体要在量文字前生效
     const int textW = QFontMetrics(combo->font()).horizontalAdvance(ShapePage::tr("毫米"));
     const int w = textW + 2 /*左边距*/ + 2 /*右边距*/ + 12 /*drop-down*/ + 2 /*左右边框*/ + 2 /*余量*/;
@@ -84,8 +82,8 @@ QPushButton *makeAutoButton(const QString &tip)
     btn->setCheckable(true);
     btn->setCursor(Qt::PointingHandCursor);
     btn->setToolTip(tip);
-    // 46 = 「自动/手动」两字 ~26 + QSS compact 左右 padding 14 + 边框 2，再加 4px 余量。
-    // 原 58 有 16px 冗余 —— 1100 最小窗宽下「拼贴尺寸」一行挤不下，从这里回收（2026-11-07）。
+    // 46 = 「自动/手动」两字 ~26 + QSS compact 左右 padding 14 + 边框 2，再加 4px 余量；
+    // 原 58 的 16px 冗余在 1100 最小窗宽下会把「拼贴尺寸」一行挤爆，从这里回收。
     btn->setFixedWidth(46);
     return btn;
 }
@@ -141,7 +139,7 @@ ParamCard *ShapePage::buildShapeCard()
         shapeTextEdit_->setAccessibleName(ShapePage::tr("形状文字"));
         shapeTextEdit_->setToolTip(ShapePage::tr("要铺成形状的文字"));
         shapeTextEdit_->setMinimumWidth(48);
-        // 文字右侧的「...」按钮 —— 原版这里就是一颗省略号按钮（accName 实测 '...'，52x24），
+        // 文字右侧的「...」按钮 —— 原版这里就是一颗省略号按钮（accName 实测 '...'，52x24）。
         textDialogBtn_ = new QPushButton(QStringLiteral("..."));
         textDialogBtn_->setProperty("compact", true);
         textDialogBtn_->setFixedSize(34, 24);
@@ -185,13 +183,12 @@ ParamCard *ShapePage::buildShapeCard()
         row->addSpacing(14);
         row->addLayout(right, 1);
     }
-    // ⚠️ 卡片上**没有**「字距 / 竖排」这一行 —— 原版把这些全放进「...」弹出的对话框里；
-    //    加回来会让本卡比同分区其它卡高，多出的高度全变成别的卡的空档。
+    // ⚠️ 卡片上**没有**「字距 / 竖排」行 —— 原版把这些全放进「...」对话框里；加回来会让本卡比同分区其它卡高，多出的高度全变成别的卡的空档。
     refreshCustomPreview();
     return card;
 }
 
-// 「尺寸」与「排布」两卡合并（2026-11-07 用户要求）：四行 = 拼贴尺寸 / 照片尺寸 / 图片数目 / 图片间距。
+// 「尺寸」与「排布」两卡合并：四行 = 拼贴尺寸 / 照片尺寸 / 图片数目 / 图片间距。
 // 前两行与后两行本是同一组「恒有一个自动」的参数（kAutoTip 同源），合卡才顺理成章。
 ParamCard *ShapePage::buildSizeArrangeCard()
 {
@@ -202,8 +199,7 @@ ParamCard *ShapePage::buildSizeArrangeCard()
     // 行 1：拼贴尺寸（名称 + 模式按钮 + 宽 × 高 + 单位，**挤一行**）。
     // ⚠️ 数字框用无箭头版 hugSpinBare、模式按钮收窄到 46、**不摆「宽」「高」独立标签**：
     //    1100 最小窗宽下卡片内容区只有 ~285，带标签的行最少 ~308 —— 怎么挤都裁字。
-    //    去掉标签后 ~278 才放得下；「1280 × 800」本身即宽 × 高通用读法，语义无损
-    //    （控件的 accessibleName「拼贴宽度/拼贴高度」保留，读屏不受影响）。
+    //    去掉标签后 ~278 才放得下；「1280 × 800」本身即宽 × 高通用读法，语义无损（accessibleName「拼贴宽度/拼贴高度」保留，读屏不受影响）。
     autoCollageBtn_ = makeAutoButton(kAutoTip);
     autoCollageBtn_->setAccessibleName(ShapePage::tr("拼贴尺寸自动"));
 
@@ -301,9 +297,6 @@ ParamCard *ShapePage::buildSizeArrangeCard()
     return card;
 }
 
-// 「排布」卡已并入「尺寸与排布」卡（2026-11-07）—— buildArrangeCard 连同本注释一并删除。
-
-
 ParamCard *ShapePage::buildBackgroundCard()
 {
     auto *card = params()->addCard(ShapePage::tr("背景和边框"));
@@ -325,8 +318,7 @@ ParamCard *ShapePage::buildBackgroundCard()
     // 点它 = 选文件；拖图进来 = 直接当背景；无论哪个单选被选中都**始终可用**（原版 accState 无 UNAVAILABLE）。
     bgPhotoDrop_ = new BgPhotoDropZone;
 
-    // 预览小样（原「预览」卡的控件，2026-11-07 并入本卡右栏下部）。
-    // 控件尺寸 = 原版那块**小画布**的物理尺寸 134×109（内容区塞不下完整 331 宽的框）。
+    // 预览小样（原「预览」卡的控件，并入本卡右栏下部）；控件尺寸 = 原版那块**小画布**的物理尺寸 134×109（内容区塞不下完整 331 宽的框）。
     previewSwatch_ = new QLabel;
     previewSwatch_->setObjectName(QStringLiteral("ShapePreviewSwatch"));
     previewSwatch_->setAlignment(Qt::AlignCenter);
@@ -334,10 +326,9 @@ ParamCard *ShapePage::buildBackgroundCard()
     previewSwatch_->setAccessibleName(ShapePage::tr("外观预览"));
     previewSwatch_->setToolTip(ShapePage::tr("背景 + 照片边框的实际效果小样"));
 
-    // 左右等分两栏 + 中间一条竖分割线（2026-11-07 用户要求）：三个参数全部落在**左栏**竖排，
+    // 左右等分两栏 + 中间一条竖分割线：三个参数全部落在**左栏**竖排，
     // 右栏暂空（后续参数进右栏）。⚠️ 栏内仍是「上下排、控件紧跟单选」，**别改回 QGridLayout**：
-    //    栅格两列拉到等宽 ⇒ 方块落到卡片水平中点、离「照片」97px，与「靠近参数」冲突；
-    //    竖排后色块与方块都紧跟各自单选（x = 52），**两者天然对齐**。
+    //    栅格两列拉到等宽 ⇒ 方块落到水平中点、离「照片」97px，与「靠近参数」冲突；竖排后色块与方块都紧跟各自单选（x = 52），**两者天然对齐**。
     {
         auto *split = card->addRowLayout(10);
         auto *left = new QVBoxLayout;
@@ -375,14 +366,12 @@ ParamCard *ShapePage::buildBackgroundCard()
         sep->setFixedWidth(1);
         split->addWidget(sep);
 
-        // 右栏：照片边框（原「边界」卡并入，2026-11-07 用户要求）。
-        // 「尺寸」原来的可编辑数值框（QDoubleSpinBox）改成**只读数值显示**：滑块是唯一输入，
-        // 右边只回显当前值 —— 不再要上下箭头、也不能敲数。
+        // 右栏：照片边框（原「边界」卡并入）。
+            // 「尺寸」原来的可编辑数值框（QDoubleSpinBox）改成**只读数值显示**：滑块是唯一输入，右边只回显当前值 —— 不要上下箭头、不能敲数。
         borderColorBtn_ = makeColorButton(ShapePage::tr("照片边框颜色；点击打开取色器"));
         borderColorBtn_->setAccessibleName(ShapePage::tr("边框颜色色块"));
         borderSlider_ = new QSlider(Qt::Horizontal);
-        // 整数百分比（2026-11-07 用户要求）：滑块直接 0..100，不再用 ×10 的十分之一精度
-        //（kBorderMaxX10 那套随只读数值显示一并退役）。
+        // 整数百分比：滑块直接 0..100，不用 ×10 的十分之一精度。
         borderSlider_->setRange(0, 100);
         borderSlider_->setValue(3);
         borderSlider_->setAccessibleName(ShapePage::tr("边框尺寸"));
@@ -413,12 +402,12 @@ ParamCard *ShapePage::buildBackgroundCard()
                 row->addWidget(borderValueLabel_);
                 right->addLayout(row);
             }
-            // 预览小样（原「预览」卡的唯一控件，2026-11-07 并入右栏下部）：背景 + 照片边框的实际效果。
+            // 预览小样（原「预览」卡的唯一控件，并入右栏下部）：背景 + 照片边框的实际效果。
             // 高 60：与左栏三行等高（118），小样不再撑高整卡（顶部 static_assert 守卫）。
             {
                 auto *row = new QHBoxLayout;
                 row->setSpacing(0);
-                // 左右居中（2026-11-07 用户要求）：两侧等量弹性，小样落在右栏水平中点。
+                // 左右居中：两侧等量弹性，小样落在右栏水平中点。
                 row->addStretch(1);
                 row->addWidget(previewSwatch_, 0, Qt::AlignTop);
                 row->addStretch(1);
@@ -429,11 +418,6 @@ ParamCard *ShapePage::buildBackgroundCard()
     }
     return card;
 }
-
-// 「边界」卡已并入背景卡右栏（2026-11-07）—— buildBorderCard 连同本注释一并删除。
-
-// 「预览」卡已并入背景和边框卡右栏下部（2026-11-07）—— buildPreviewCard 连同本注释一并删除。
-
 
 ParamCard *ShapePage::buildRotationCard()
 {
@@ -546,12 +530,11 @@ ParamCard *ShapePage::buildOptionCard()
     sameSizeCheck_ = ParamCard::makeCheck(ShapePage::tr("所有照片的尺寸相同"),
                                           ShapePage::tr("勾上则照片最长边相同，取消保持相对大小"));
     sameSizeCheck_->setChecked(true);
-    // 参考软件把这一项放在「选项」菜单里（出厂打开）。本模块没有菜单栏，
-    // 摆到「高级 · 选项」这张卡里最贴近它的语义。
+    // 参考软件把这一项放在「选项」菜单里（出厂打开）；本模块没有菜单栏，摆到「高级 · 选项」这张卡里最贴近它的语义。
     animateCheck_ = ParamCard::makeCheck(ShapePage::tr("观赏布局动画"),
                                          ShapePage::tr("生成时回放照片逐张推到位的过程"));
     animateCheck_->setChecked(true);
-    // 「形状剪影」：原版在生成动画里会压一层淡淡的形状轮廓；用户反馈那片灰底碍眼，
+    // 「形状剪影」：原版在生成动画里会压一层淡淡的形状轮廓；用户反馈那片灰底碍眼，故做成可勾选。
     silhouetteCheck_ = ParamCard::makeCheck(
         ShapePage::tr("形状剪影"),
         ShapePage::tr("预览里显示形状轮廓提示，不影响成品"));

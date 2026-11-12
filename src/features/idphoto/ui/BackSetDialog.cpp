@@ -43,13 +43,12 @@ BackSetDialog::BackSetDialog(const QString &specsDir, algo::IdBgKind kind, QRgb 
     gradientActive_ = kind == algo::IdBgKind::Gradient;
     buildUi();
     refresh();
-    // 不再 DFM 的 559 定宽 + adjustSize() —— 后者会在右下撑出大片空白。
+    // 口径偏离 DFM：原版 559 定宽 + adjustSize() 会在右下撑出大片空白。
 }
 
 void BackSetDialog::buildUi()
 {
-    // + 一条扁平操作栏。旧版 559 定宽里右栏只有 134px（渐变色值放不下）、右下近
-    // 300px 高全是空白、确定在左且是灰按钮 —— 三处一并收掉；窗口锁到内容尺寸。
+    // 窗口锁到内容尺寸：旧版 559 定宽里右栏仅 134px（渐变色值放不下）、右下近 300px 空白。
     auto *root = new QVBoxLayout(this);
     root->setObjectName(QStringLiteral("BackSetRoot"));
     root->setContentsMargins(10, 10, 10, 10);
@@ -57,7 +56,7 @@ void BackSetDialog::buildUi()
     root->setSizeConstraint(QLayout::SetFixedSize);
 
     // 与 StainDialog / SkinRegionDialog / FrameCutDialog 同款扁平按钮；三个伪状态写全，
-    // 免得被全局规则反超（硬规则 9）。
+    // 免得被全局规则反超。
     const QString btnStyle = QStringLiteral(
         "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
         "padding:3px 10px;min-height:20px;}"
@@ -218,7 +217,6 @@ void BackSetDialog::buildUi()
     columns->addWidget(panel, 0, Qt::AlignTop);
     root->addLayout(columns);
 
-    // ⚠️ 旧版从未在构造时调 syncGradientUi() ⇒ Btn_GradientTo 初始是一枚没有文字的空按钮。
     syncGradientUi();
 
     auto *sep = new QFrame(this);

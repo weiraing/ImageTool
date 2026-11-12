@@ -135,7 +135,7 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
         detail::fillTexture(work, fillBits, w, h);
         break;
     case RemoveMode::Texture2:
-        // ⚠️ 与 Texture 不同，这一档**洞外一个像素都不动**（写回处都带「是洞」判据），
+        // ⚠️ 与 Texture 不同，这一档**洞外一个像素都不动**（写回处都带「是洞」判据）。
         detail::fillTexture2(work, fillBits, w, h);
         break;
     case RemoveMode::Ai:

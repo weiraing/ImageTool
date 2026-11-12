@@ -21,7 +21,7 @@ public:
     explicit SkinDialog(const algo::SkinParams &initial, QWidget *parent = nullptr);
 
     algo::SkinParams params() const { return p_; }
-    // 是否动过任何一项（照 AdjustDialog 的口径；本对话框原 DFM 的 Btn_Ok 并未禁用，
+    // 是否动过任何一项（照 AdjustDialog 的口径；本对话框原 DFM 的 Btn_Ok 并未禁用，这里补上 dirty 判据）。
     bool dirty() const { return dirty_; }
 
     // 门禁缝：把一张图当标准照灌进去（等价于点面板选文件），返回是否测到了肤色。

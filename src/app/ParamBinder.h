@@ -43,7 +43,7 @@ public:
     // 路径类参数：不参与 defaults_，因此「参数重置」不会动它
     void bindPath(const char *key, const QString &def = QString());
 
-    // 路径直接绑到页面的 QString 成员：save() 从成员现读（不会漏同步），
+    // 路径直接绑到页面的 QString 成员：save() 从成员现读（不会漏同步）。
     void bindPath(const char *key, QString *member, const QString &def = QString());
 
     void captureDefaults();
