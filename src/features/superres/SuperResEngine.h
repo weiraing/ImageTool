@@ -3,6 +3,7 @@
 #include "features/superres/SuperRes.h"
 
 #include <QElapsedTimer>
+#include <QImage>
 #include <QObject>
 #include <QStringList>
 
@@ -25,21 +26,22 @@ public:
 
     bool running() const { return running_; }
 
-    void start(const EngineEnv &env, const Params &params, const QStringList &files);
+    void start(const EngineEnv &env, const Params &params, const QStringList &files,
+               bool saveOutput = true);
     void cancel();
 
 signals:
     void fileStarted(int index, int total, const QString &path);
-    void fileProgress(int percent);   // 当前文件内的进度（0-100）
+    void fileProgress(int percent);
     void fileFinished(int index, bool ok, const QString &message, const QString &outPath,
-                      double seconds);
+                      double seconds, const QImage &image);
     void allFinished(int okCount, int failCount, bool cancelled);
     void logLine(const QString &line);
 
 private:
     void runNext();
     bool processOne(int index);            // 工作线程内执行
-    void ensureContext();                  // 惰性创建/复用模型会话
+    void ensureContext();
     void onFileDone();                     // watcher 回调（主线程）
 
     EngineEnv env_;
@@ -50,9 +52,12 @@ private:
     int failCount_ = 0;
     std::atomic_bool cancel_{false};
     std::atomic_bool running_{false};
+    bool saveOutput_ = true;    // 「自动保存」开关：false = 结果只进预览对比，不写任何文件
     QFutureWatcher<bool> *watcher_ = nullptr;
     QString lastMessage_;
     QString lastOutPath_;
+    bool lastOk_ = false;       // processOne 的成败记账（不保存的成功 outPath 为空，别再反推）
+    QImage lastImage_;          // 成功时的产物（隐式共享，随 fileFinished 带给页面）
     double lastSeconds_ = 0;
     QElapsedTimer fileTimer_;
     class Context;

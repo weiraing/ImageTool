@@ -1,5 +1,7 @@
 #include "features/superres/SuperResEngine.h"
 
+#include "core/io/ImageIO.h"
+
 #include "features/superres/Onnx.h"
 #include "features/superres/Pipelines.h"
 
@@ -14,23 +16,20 @@
 namespace superres {
 
 namespace {
-// 会话缓存键：模型/设备变了就重建（界面改参数后下次跑批生效）
+// 会话缓存键：模型/设备/切片参数/上色档位变了就重建。Upscaler 构造时把 tile/padding
+// colorLarge 现在真实选择上色模型文件（tiny = ddcolor_tiny.onnx），同样必须进键。
 QString cacheKey(const Params &p)
 {
     return p.modelKey + QLatin1Char('|') + p.device + QLatin1Char('|')
-        + (p.colorLarge ? QStringLiteral("L") : QStringLiteral("T"));
+        + QStringLiteral("t%1|p%2|%3").arg(p.tile).arg(p.padding)
+              .arg(p.colorLarge ? QStringLiteral("L") : QStringLiteral("T"));
 }
 } // namespace
 
 class Engine::Context
 {
 public:
-    std::unique_ptr<Upscaler> upscaler;      // 超分 & 人像增强背景
-    std::unique_ptr<OnnxSession> u2net;
-    std::unique_ptr<OnnxSession> ddcolor;
-    std::unique_ptr<OnnxSession> det;
-    std::unique_ptr<OnnxSession> parse;
-    std::unique_ptr<OnnxSession> gfpgan;
+    std::unique_ptr<Upscaler> upscaler;
     QString key;
 };
 
@@ -41,10 +40,14 @@ Engine::Engine(QObject *parent)
 
 Engine::~Engine()
 {
+    // ⚠️ 只 cancel() 不够：取消在 tile 边界才检查，单次 Run() 可跑几秒，而工作 lambda 捕获裸 this
     cancel();
+    if (watcher_ && watcher_->isRunning())
+        watcher_->waitForFinished();
 }
 
-void Engine::start(const EngineEnv &env, const Params &params, const QStringList &files)
+void Engine::start(const EngineEnv &env, const Params &params, const QStringList &files,
+                   bool saveOutput)
 {
     if (running_)
         return;
@@ -56,13 +59,14 @@ void Engine::start(const EngineEnv &env, const Params &params, const QStringList
     env_ = env;
     params_ = params;
     files_ = files;
+    saveOutput_ = saveOutput;
     index_ = -1;
     okCount_ = 0;
     failCount_ = 0;
     cancel_ = false;
     running_ = true;
     if (!context_ || context_->key != cacheKey(params_))
-        context_.reset();   // 参数变化 → 下一轮 processOne 重建会话
+        context_.reset();
     runNext();
 }
 
@@ -107,7 +111,7 @@ bool Engine::processOne(int index)
 {
     const QString input = files_.at(index);
     const QString output = outputPathFor(params_, input);
-    if (!params_.outputDir.isEmpty())
+    if (saveOutput_ && !params_.outputDir.isEmpty())
         QDir().mkpath(params_.outputDir);
 
     const int totalPasses = (params_.mode == Mode::Upscale) ? std::max(1, params_.passes) : 1;
@@ -124,62 +128,89 @@ bool Engine::processOne(int index)
     QImage output_image;
     bool ok = false;
 
-    ensureContext();
-    switch (params_.mode) {
-    case Mode::Upscale: {
-        if (!context_->upscaler) {
-            const ModelSpec &m = modelByKey(params_.modelKey);
-            context_->upscaler = std::make_unique<Upscaler>(
-                modelFileFor(env_, params_.modelKey), m.scale, params_.tile, params_.padding,
-                params_.device);
-        }
-        QImage in(input);
-        for (pass = 0; pass < totalPasses && !cancel_; ++pass) {
-            int tiles = 0;
-            if (!context_->upscaler->run(in, output_image, progress, tiles)) {
-                error = context_->upscaler->error();
-                return false;
+    try {
+        [&] {
+            ensureContext();
+            switch (params_.mode) {
+            case Mode::Upscale: {
+                if (!context_->upscaler) {
+                    const ModelSpec &m = modelByKey(params_.modelKey);
+                    context_->upscaler = std::make_unique<Upscaler>(
+                        modelFileFor(env_, params_.modelKey), m.scale, params_.tile, params_.padding,
+                        params_.device);
+                }
+                QImage in = algo::loadImage(input);
+                // ⚠️ 别在这里 return：失败/取消也要落到底部统一记账（failCount_/lastSeconds_/fileProgress(100)），
+                //    提前 return 会以「失败：」（无原因）收场、结尾汇总少计一次。
+                for (pass = 0; pass < totalPasses && !cancel_; ++pass) {
+                    int tiles = 0;
+                    if (!context_->upscaler->run(in, output_image, progress, tiles)) {
+                        error = context_->upscaler->error();
+                        break;
+                    }
+                    in = output_image;   // 16x = 同一 4x 模型连续推理两遍
+                }
+                ok = !cancel_ && error.isEmpty();
+                break;   // 失败/取消都落到底部的统一记账，别在这里 return
             }
-            in = output_image;   // 16x = 同一 4x 模型连续推理两遍
-        }
-        if (cancel_)
-            return false;
-        ok = true;
-        break;
-    }
-    case Mode::Matting: {
-        if (!context_->u2net)
-            context_->u2net = std::make_unique<OnnxSession>();
-        // removeBackground 内部自建会话（轻量模型，创建开销可忽略）
-        ok = removeBackground(env_.modelsRoot + QStringLiteral("/matting/u2netp.onnx"),
-                              QImage(input), output_image,
-                              params_.mattingSoft ? 0 : 127, params_.device, error, progress);
-        break;
-    }
-    case Mode::FaceEnhance: {
-        FaceResult fr;
-        ok = enhanceFaces(env_.modelsRoot, QImage(input), fr, params_.enhanceBgUpscale,
-                          params_.device, modelFileFor(env_, params_.modelKey), progress, error);
-        if (ok)
-            output_image = fr.image;
-        break;
-    }
-    case Mode::Colorize: {
-        ok = colorize(env_.modelsRoot + QStringLiteral("/ddcolor/ddcolor_modelscope.onnx"),
-                      QImage(input), output_image, params_.device, error);
-        break;
-    }
+            case Mode::Matting: {
+                ok = removeBackground(env_.modelsRoot + QStringLiteral("/matting/u2netp.onnx"),
+                                      algo::loadImage(input), output_image,
+                                      params_.mattingSoft ? 0 : 127, params_.device, error, progress);
+                break;
+            }
+            case Mode::FaceEnhance: {
+                FaceResult fr;
+                ok = enhanceFaces(env_.modelsRoot, algo::loadImage(input), fr, params_.enhanceBgUpscale,
+                                  params_.device, modelFileFor(env_, params_.modelKey), progress, error);
+                if (ok)
+                    output_image = fr.image;
+                break;
+            }
+            case Mode::Colorize: {
+                // 档位接真实模型：large = ddcolor_modelscope（效果优先），tiny = paper_tiny
+                // 缺文件直接报错 —— 不静默回退 large（那等于档位是摆设）。
+                const QString ddFile = params_.colorLarge
+                    ? QStringLiteral("ddcolor_modelscope.onnx") : QStringLiteral("ddcolor_tiny.onnx");
+                const QString ddPath = env_.modelsRoot + QStringLiteral("/ddcolor/") + ddFile;
+                if (!QFileInfo::exists(ddPath)) {
+                    ok = false;
+                    error = QCoreApplication::translate("superres::Engine",
+                              params_.colorLarge
+                                  ? "缺少上色模型 models/ddcolor/ddcolor_modelscope.onnx"
+                                  : "缺少上色 tiny 模型 models/ddcolor/ddcolor_tiny.onnx，"
+                                    "请执行 FULL=1 bash tools/superres/download_models.sh 下载");
+                    break;
+                }
+                ok = colorize(ddPath, algo::loadImage(input), output_image, params_.device, error);
+                break;
+            }
+            }
+        }();
+    } catch (const std::bad_alloc &) {
+        ok = false;
+        error = QCoreApplication::translate("superres::Engine", "内存不足：图像或参数过大");
+    } catch (const std::exception &e) {
+        ok = false;
+        error = QCoreApplication::translate("superres::Engine", "处理失败: %1").arg(QString::fromUtf8(e.what()));
+    } catch (...) {
+        ok = false;
+        error = QCoreApplication::translate("superres::Engine", "处理失败: 未知异常");
     }
 
     if (ok) {
-        ok = output_image.save(output);
+        if (saveOutput_)
+            ok = output_image.save(output);
         if (!ok)
             error = QCoreApplication::translate("superres::Engine", "写入输出文件失败: %1").arg(output);
     }
     lastMessage_ = ok ? QCoreApplication::translate("superres::Engine", "完成")
                       : (cancel_ ? QCoreApplication::translate("superres::Engine", "已取消")
                                  : error);
-    lastOutPath_ = ok ? output : QString();
+    // 不保存也算成功：ok 单独记账，别再从 outPath 反推（不保存时 outPath 为空是正常的）。
+    lastOk_ = ok;
+    lastOutPath_ = (ok && saveOutput_) ? output : QString();
+    lastImage_ = ok ? output_image : QImage();
     lastSeconds_ = fileTimer_.elapsed() / 1000.0;
     if (ok)
         ++okCount_;
@@ -195,8 +226,8 @@ void Engine::onFileDone()
         watcher_->deleteLater();
         watcher_ = nullptr;
     }
-    const bool ok = !lastOutPath_.isEmpty();
-    emit fileFinished(index_, ok, lastMessage_, lastOutPath_, lastSeconds_);
+    const bool ok = lastOk_;
+    emit fileFinished(index_, ok, lastMessage_, lastOutPath_, lastSeconds_, lastImage_);
     runNext();
 }
 

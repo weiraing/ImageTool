@@ -4,31 +4,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QPainter>
+#include <QSaveFile>
 #include <QtEndian>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 namespace algo {
-
-int snapStandardDpi(int dpi)
-{
-    static const int kStandard[] = {72, 96, 150, 300, 600, 1200, 1440, 2880};
-    if (dpi <= 0)
-        return 72;
-    int best = kStandard[0];
-    int bestDiff = std::abs(dpi - best);
-    for (int value : kStandard) {
-        const int diff = std::abs(dpi - value);
-        if (diff < bestDiff) {
-            bestDiff = diff;
-            best = value;
-        }
-    }
-    // 只修正「轻微误差」，偏差过大时保留原值
-    const int tolerance = std::max(2, int(best * 0.03));
-    return bestDiff <= tolerance ? best : dpi;
-}
 
 QImage normalizeToPaper(const QImage &src, PaperSize paper, bool landscape, int dpi)
 {
@@ -87,7 +69,6 @@ bool patchPngDpi(QByteArray &bytes, int dpi)
     const quint32 ihdrLen = qFromBigEndian<quint32>(bytes.constData() + 8);
     const int ihdrEnd = 8 + 4 + 4 + int(ihdrLen) + 4;
 
-    // 已有 pHYs 则替换
     const QByteArray physType = "pHYs";
     int pos = ihdrEnd;
     while (pos + 8 <= bytes.size()) {
@@ -119,7 +100,6 @@ bool patchPngDpi(QByteArray &bytes, int dpi)
         pos += 12 + int(len);
     }
 
-    // 插入新 pHYs
     QByteArray chunk;
     QByteArray data;
     data.resize(9);
@@ -144,25 +124,23 @@ bool patchJpegDpi(QByteArray &bytes, int dpi)
     if (bytes.size() < 20 || uchar(bytes[0]) != 0xFF || uchar(bytes[1]) != 0xD8)
         return false;
     const int unit = dpi;
-    // 查找 APP0 JFIF
     if (uchar(bytes[2]) == 0xFF && uchar(bytes[3]) == 0xE0
         && bytes.mid(6, 5) == "JFIF\0") {
         const int segLen = (uchar(bytes[4]) << 8) | uchar(bytes[5]);
         if (segLen >= 14) {
-            bytes[13] = char(1); // units = DPI
+            bytes[13] = char(1);
             bytes[14] = char(unit >> 8); bytes[15] = char(unit & 0xFF);
             bytes[16] = char(unit >> 8); bytes[17] = char(unit & 0xFF);
             return true;
         }
     }
-    // 插入 APP0
     QByteArray app0;
     app0.append(char(0xFF)); app0.append(char(0xE0));
     const int len = 16;
     app0.append(char(len >> 8)); app0.append(char(len & 0xFF));
     app0 += "JFIF\0";
-    app0.append(char(1)); app0.append(char(2)); // version
-    app0.append(char(0));                        // units 0
+    app0.append(char(1)); app0.append(char(2));
+    app0.append(char(0));
     app0.append(char(unit >> 8)); app0.append(char(unit & 0xFF));
     app0.append(char(unit >> 8)); app0.append(char(unit & 0xFF));
     app0.append(char(0)); app0.append(char(0));
@@ -195,11 +173,14 @@ bool saveWithDpi(const QImage &img, const QString &path, int dpi, int jpegQualit
         else if (format == "JPG")
             patchJpegDpi(bytes, dpi);
     }
-    QFile f(path);
+    // QSaveFile：先写同目录临时文件，commit() 时才原子替换 —— 磁盘满/被占用时不会
+    // 把写了一半的坏文件留在目标路径，也不会漏报「已保存」（compress 模块同款做法）。
+    QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly))
         return false;
-    f.write(bytes);
-    return true;
+    if (f.write(bytes) != bytes.size())
+        return false;
+    return f.commit();
 }
 
 }

@@ -65,8 +65,8 @@ QStringList defaultModelRoots()
 {
     const QString exeDir = QCoreApplication::applicationDirPath();
     return {
-        exeDir + QStringLiteral("/data/superres/models"),      // 发布布局（data/ 用户数据树）
-        exeDir + QStringLiteral("/../models"),                 // 开发布局（build/ 在仓库根下）
+        exeDir + QStringLiteral("/data/superres/models"),
+        exeDir + QStringLiteral("/../models"),
         exeDir + QStringLiteral("/../../models"),
         QDir::currentPath() + QStringLiteral("/models"),
     };
@@ -95,15 +95,15 @@ EngineEnv detectEngine(const QString &modelsRoot)
         env.missing << QCoreApplication::translate("SuperRes", "缺少上色模型 models/ddcolor/ddcolor_modelscope.onnx");
     const auto models = upscaleModels();
     for (const ModelSpec &m : models)
-        if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/onnx/") + QLatin1String(m.file)))
-            env.missing << QCoreApplication::translate("SuperRes", "缺少超分模型 models/onnx/%1").arg(QLatin1String(m.file));
+        if (!QFileInfo::exists(env.modelsRoot + QStringLiteral("/upscale/") + QLatin1String(m.file)))
+            env.missing << QCoreApplication::translate("SuperRes", "缺少超分模型 models/upscale/%1").arg(QLatin1String(m.file));
 
     return env;
 }
 
 QString modelFileFor(const EngineEnv &env, const QString &key)
 {
-    return env.modelsRoot + QStringLiteral("/onnx/") + modelByKey(key).file;
+    return env.modelsRoot + QStringLiteral("/upscale/") + modelByKey(key).file;
 }
 
 } // namespace superres

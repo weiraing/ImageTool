@@ -8,6 +8,17 @@
 
 namespace algo {
 
+namespace {
+// 下面的滤镜把 scanLine 当 QRgb* 逐像素读，前提是 4 字节/像素；灰度/索引格式
+// 深度已是 32 的原样返回（字节级行为不变），只在需要时转换。
+QImage ensureArgb(const QImage &src, bool wantAlpha)
+{
+    if (src.depth() == 32)
+        return src;
+    return src.convertToFormat(wantAlpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+}
+} // namespace
+
 QImage rotateLeft(const QImage &src)
 {
     return src.transformed(QTransform().rotate(-90), Qt::SmoothTransformation);
@@ -20,13 +31,14 @@ QImage rotateRight(const QImage &src)
 
 QImage adjustContrast(const QImage &src, int delta)
 {
+    const QImage rgb = ensureArgb(src, false);
     const float c = delta / 100.f * 127.f;
     const float f = (259.f * (c + 255.f)) / (255.f * (259.f - c));
-    QImage out(src.size(), QImage::Format_RGB32);
-    for (int y = 0; y < src.height(); ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(src.constScanLine(y));
+    QImage out(rgb.size(), QImage::Format_RGB32);
+    for (int y = 0; y < rgb.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
         QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < src.width(); ++x) {
+        for (int x = 0; x < rgb.width(); ++x) {
             const QRgb p = line[x];
             dst[x] = qRgb(
                 int(std::clamp(f * (qRed(p) - 128) + 128.f, 0.f, 255.f)),
@@ -40,11 +52,14 @@ QImage adjustContrast(const QImage &src, int delta)
 QImage autoQuantize(const QImage &src)
 {
     GrayBuf g = toGray(src);
-    // 百分位黑白场（0.5% / 99.5%）
+    // 百分位黑白场（0.5% / 99.5%）。⚠️ 空图 / 少于 200 像素的小图要兜住：
+    if (g.d.empty())
+        return src;
     std::vector<float> sorted = g.d;
     std::sort(sorted.begin(), sorted.end());
-    const float lo = sorted[sorted.size() / 200];
-    const float hi = sorted[sorted.size() - sorted.size() / 200];
+    const auto cut = std::min<qsizetype>(sorted.size() / 200, sorted.size() / 2);
+    const float lo = sorted[cut];
+    const float hi = sorted[sorted.size() - 1 - cut];
     const float span = std::max(hi - lo, 1.f);
     for (float &v : g.d)
         v = (v - lo) * 255.f / span;
@@ -53,14 +68,15 @@ QImage autoQuantize(const QImage &src)
 
 QImage adjustGamma(const QImage &src, double gamma)
 {
+    const QImage rgb = ensureArgb(src, false);
     uchar lut[256];
     for (int i = 0; i < 256; ++i)
         lut[i] = uchar(std::clamp(std::pow(i / 255.0, 1.0 / gamma) * 255.0, 0.0, 255.0) + 0.5);
-    QImage out(src.size(), QImage::Format_RGB32);
-    for (int y = 0; y < src.height(); ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(src.constScanLine(y));
+    QImage out(rgb.size(), QImage::Format_RGB32);
+    for (int y = 0; y < rgb.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
         QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < src.width(); ++x) {
+        for (int x = 0; x < rgb.width(); ++x) {
             const QRgb p = line[x];
             dst[x] = qRgb(lut[qRed(p)], lut[qGreen(p)], lut[qBlue(p)]);
         }
@@ -99,11 +115,12 @@ QImage sharpen(const QImage &src, double amount)
 
 QImage invert(const QImage &src)
 {
-    QImage out(src.size(), QImage::Format_RGB32);
-    for (int y = 0; y < src.height(); ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(src.constScanLine(y));
+    const QImage rgb = ensureArgb(src, false);
+    QImage out(rgb.size(), QImage::Format_RGB32);
+    for (int y = 0; y < rgb.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
         QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < src.width(); ++x) {
+        for (int x = 0; x < rgb.width(); ++x) {
             const QRgb p = line[x];
             dst[x] = qRgb(255 - qRed(p), 255 - qGreen(p), 255 - qBlue(p));
         }
@@ -113,9 +130,8 @@ QImage invert(const QImage &src)
 
 QImage grayEnhance(const QImage &src, int strength)
 {
-    // 灰度增强：先转灰，再按强度做 S 形对比拉伸，让灰字更实、底色更净
     const double s = std::clamp(strength, 0, 100) / 100.0;
-    const double k = 1.0 + s * 3.0; // 1..4 对比系数
+    const double k = 1.0 + s * 3.0;
     uchar lut[256];
     for (int i = 0; i < 256; ++i) {
         const double v = std::clamp(0.5 + (i / 255.0 - 0.5) * k, 0.0, 1.0);
@@ -129,7 +145,6 @@ QImage grayEnhance(const QImage &src, int strength)
 
 QImage reduceNoise(const QImage &src, int strength)
 {
-    // 降噪：3x3 中值滤波，强度决定迭代次数（1..3 次）
     const int passes = std::clamp(1 + strength / 34, 1, 3);
     QImage img = src.convertToFormat(QImage::Format_RGB32);
     for (int p = 0; p < passes; ++p) {
@@ -163,7 +178,6 @@ QImage reduceNoise(const QImage &src, int strength)
 
 QImage despeckle(const QImage &src, int maxRadius)
 {
-    // 3x3 中值滤波，仅替换“孤立深色点”（与邻域中值差异大且周围为亮区）
     QImage rgb = src.convertToFormat(QImage::Format_RGB32);
     const int w = rgb.width(), h = rgb.height();
     QImage out = rgb;
@@ -184,7 +198,6 @@ QImage despeckle(const QImage &src, int maxRadius)
             const int median = window[window.size() / 2];
             const QRgb cur = dst[x];
             const int curLum = (qRed(cur) * 3 + qGreen(cur) * 6 + qBlue(cur)) / 10;
-            // 仅处理明显暗于中值、且中值处于亮区（背景）的麻点
             if (median > 140 && curLum < median - 90) {
                 const int v = median;
                 dst[x] = qRgb(v, v, v);
@@ -194,57 +207,15 @@ QImage despeckle(const QImage &src, int maxRadius)
     return out;
 }
 
-QImage darkenGrayText(const QImage &src, int strength)
-{
-    // 灰度加黑：以 gamma<1 反相曲线压暗中间调，strength 越大字越黑
-    const double gamma = 1.0 / (1.0 + strength / 25.0); // 0.2..1
-    QImage out(src.size(), QImage::Format_RGB32);
-    uchar lut[256];
-    for (int i = 0; i < 256; ++i) {
-        double v = i / 255.0;
-        v = std::pow(v, 1.0 / gamma); // 中间调压暗
-        lut[i] = uchar(std::clamp(v * 255.0, 0.0, 255.0) + 0.5);
-    }
-    for (int y = 0; y < src.height(); ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(src.constScanLine(y));
-        QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < src.width(); ++x) {
-            const QRgb p = line[x];
-            dst[x] = qRgb(lut[qRed(p)], lut[qGreen(p)], lut[qBlue(p)]);
-        }
-    }
-    return out;
-}
-
-QImage replaceBackground(const QImage &src, QRgb color, int tolerance)
-{
-    QImage out(src.size(), QImage::Format_ARGB32);
-    const int tol = tolerance;
-    for (int y = 0; y < src.height(); ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(src.constScanLine(y));
-        QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < src.width(); ++x) {
-            const QRgb p = line[x];
-            const int mx = std::max({qRed(p), qGreen(p), qBlue(p)});
-            const int mn = std::min({qRed(p), qGreen(p), qBlue(p)});
-            const int sat = mx == 0 ? 0 : (mx - mn) * 255 / mx;
-            if (mn >= 255 - tol * 2 && sat < tol) {
-                dst[x] = color;
-            } else {
-                dst[x] = p;
-            }
-        }
-    }
-    return out;
-}
-
 QImage makeTransparent(const QImage &src, int threshold)
 {
-    QImage out(src.size(), QImage::Format_ARGB32);
-    for (int y = 0; y < src.height(); ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(src.constScanLine(y));
+    // 读 qAlpha(p)，必须保住 alpha（ARGB32 原样，其他非 32 位转 ARGB32）
+    const QImage argb = ensureArgb(src, true);
+    QImage out(argb.size(), QImage::Format_ARGB32);
+    for (int y = 0; y < argb.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
         QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < src.width(); ++x) {
+        for (int x = 0; x < argb.width(); ++x) {
             const QRgb p = line[x];
             const int mn = std::min({qRed(p), qGreen(p), qBlue(p)});
             if (mn >= threshold) {

@@ -27,6 +27,12 @@
 - **含中文的 .ps1 必须存 UTF-8 with BOM**（否则 PS 5.1 按 GBK 解码解析失败：exit 1、无日志）。
   → **每次用 Edit/Write 改过 `docs/*.ps1` 之后，都要跑一遍 `docs/fix-encoding.ps1`** 把它改回 BOM+CRLF。
   踩过：`Edit` 工具写出的是无 BOM UTF-8 → `-Nav 马赛克拼图` 按 GBK 解码变乱码 → 找不到控件。
+  ⚠️ **`fix-encoding.ps1` 曾经不幂等，跑两次会变两个 BOM**（2026-10-09 修好）：文件头 `efbbbf efbbbf`，
+  PowerShell 只认第一个，第二个成了普通字符，第一行 `# 注释` 不再是注释 → 报
+  「无法将 `#` 项识别为 cmdlet」（脚本还能继续跑，所以极易忽略）。
+  根因：PS 5.1 的 `Get-Content -Raw -Encoding UTF8` 会把 BOM 当正文里的 U+FEFF 留着，`WriteAllText(BOM=true)` 再加一个。
+  已加 `$c = $c.TrimStart([char]0xFEFF)`。**自查手法**：
+  `for f in docs/*.ps1; do head -c 12 "$f" | xxd -p | grep -o efbbbf | wc -l; done` —— 必须全是 1。
 - ⚠️ **注释符是 `#`，不是 `//`**（2026-10-07 踩过）：在 .ps1 里写 C# 风格的 `// 说明` 是**解析错误**，
   而 `& script.ps1 *>&1 | Out-File` **捕获不到解析错误** —— 现象是「exit 1 + 日志文件是空的」，
   没有任何错误信息，非常容易误判成「脚本逻辑跑挂了」或「工具没生效」。
@@ -36,6 +42,10 @@
   `[string]` 的类型约束把脚本块**转成了字符串**，于是 `& $click $Nav` 变成
   「无法将"param($name)…"项识别为 cmdlet」。报错信息里把整个脚本块当命令名打出来，就是这个原因。
   → 参数名/局部名**别只靠大小写区分**（这次改成 `$doClick`）。同类坑：`$Args`、`$Host`、`$Error` 等自动变量也别占用。
+  **第二次踩（2026-10-09）**：`_dropzone.ps1` 里加了循环计数器 `$shot = 0`，把上面的输出路径 `$Shot` 覆盖成整数
+  → `$bmp.Save($Shot, …)` 把对话框截图写成**名为 `0` / `1` 的裸文件**（落在 CWD 根目录），
+  而日志一路 `OK`、`RESULT: PASS`，**完全看不出来**（隔了一轮才发现 docs 里那张 dialog.png 时间戳没变）。
+  → 排查手法：**截图/日志文件的 mtime 对不对得上本次运行**。写脚本时宁可叫 `$shotIdx` 这种带后缀的名字。
 - ⚠️ **本机 `Remove-Item` 被 safe-delete 包装（第三十五阶段踩到）**：脚本里写
   `Remove-Item $cfg -Force -ErrorAction SilentlyContinue` 会抛 `Remove-Item: missing path operand`
   —— 那个包装函数的参数解析器不认 `-ErrorAction`，直接终止整段脚本；
@@ -135,6 +145,12 @@
   - 早期（`uidropdown.ps1`）记录「下拉项**能**通过 `combo.FindAll(Descendants)` 找到 `ControlType.ListItem`」；
     ⚠️ 第三十三阶段 `_probe.ps1` 复测时**没找到**（点击展开后 `ListWindows` 只有主窗口、`ListItem` 全是别的程序的）
     → **Qt6 的下拉弹窗是否进 UIA 树不稳定/随版本而异，别依赖它**。
+  - ⚠️ **下拉「未展开」时 Qt6/UIA 一个 `ListItem` 都不暴露**（原版 Qt4/MSAA 反而会把 12 项全列出来）；
+    展开后也**只实例化可见的那几行**（实测弹窗 1028 物理高 ⇒ 只出现 24 个 `ListItem`，第 25 项以后没有）。
+    ⇒ **条目总数不能从 UI 读**。判据改成：①总数用**静态检查脚本**数源码里的表
+    （`docs/_shape_presets_check.py` 解析 `kDefs[]` 与 `resources/shape/shapes/` 对表）；
+    ②UI 只验**可见行**：按 `End` 滚到底 → 重新枚举 → 断言末行文字，再 `Return` 提交看副作用（见 `_shape_entry.ps1` [D1]/[D2]）。
+    ⚠️ 键盘 `End`/`Return` 必须 `keybd_event`（`VK_END=0x23` / `VK_RETURN=0x0D`），且点之前 `SetForegroundWindow`。
   - ⚠️ **要点下拉框右侧箭头、不是控件中心**：可编辑下拉（`setEditable(true)`）点中间只把光标放进输入框、
     **不展开弹层**（实测 `FindPopup` 返回 0）。箭头区在右边缘往里 ~15 逻辑像素，两种下拉都吃这一下。
   - ⚠️ **`Click-Name` 四种模式都要试**：侧栏导航按钮是可勾选 `QPushButton`，UIA 里是
@@ -175,7 +191,47 @@
   对 disabled 按钮是**静默忽略**（不报错也不触发 clicked）；②`QComboBox` 的 UIA `Name` 是
   `accessibleName`（恒为「内置底图」），**拿不到当前项文字** → 判断「换纸成功没」要读
   `build/config/hwsim.ini` 的 `bgPath`。
+- ⚠️⚠️ **`Add-Type` 里的 `GetWindowTextW` / `GetClassNameW` 必须写 `CharSet = CharSet.Unicode`**
+  （2026-10-11 踩到，排查了一个来回）：不写时默认按 ANSI 编组 `StringBuilder`，
+  而 W 版 API 往里写的是 UTF-16 ⇒ 拿到的标题是**乱码**（`多功能图片处理工具` → `Y烺齹GrYt錧wQ`），
+  于是「按标题找对话框」永远匹配不上，脚本只报「没找到窗口」——**看着像对话框没弹出来，其实是读错了标题**。
+- ⚠️⚠️ **`QRadioButton` 的 `SelectionItemPattern.Select()` 不改变 Qt 的选中态**（2026-10-11 实测）：
+  和 `QComboBox` 那条（第 140 行）同源。症状极具误导性 —— 点了「文字」但没选中 ⇒ 依赖它的
+  `...` 按钮**仍是 disabled** ⇒ UIA `Invoke()` 被**静默忽略** ⇒ 「点开了但什么都没发生」，
+  很容易误判成「对话框没实现」。**改真实鼠标点击**（UIA 只用来取 `BoundingRectangle` 算中心点）后一次通过。
+  ⇒ **凡是「点完要触发 Qt 信号」的控件（radio / 下拉 / 会弹模态框的按钮）一律用真实鼠标点击**，
+  UIA 的 Invoke/Select 只用来**读**（`IsEnabled` / `Name` / `ValuePattern` / `RangeValuePattern` / 矩形）。
+- `docs/_shape_textdlg2.ps1`（2026-10-11 新建）是这套做法的**模板**：UIA 取矩形 + `SetCursorPos`/`mouse_event`
+  真实点击 + `EnumWindows`（带 Unicode CharSet）按标题找 Qt 对话框 + `FromHandle` 转 `AutomationElement`
+  转储控件 + `PrintWindow` 截图；末尾还做了「对话框里改值 → 关闭 → 回读主窗口控件」的回写验证。
+  ⚠️ 切到别的 Tab 后，原 Tab 的控件会**从 UIA 树里消失**（`FindFirst` 返回 `null`）⇒ 要填值的操作必须
+  排在切 Tab **之前**（踩过：`不能对 Null 值表达式调用方法`）。
 - 顺带：QMessageBox / QInputDialog 渲染正常，前面「对话框一片空白」是 CopyFromScreen 的假象。
+- ⚠️⚠️ **真实点击必须「每次点击前重新 SetForegroundWindow」**（2026-10-11 第五轮踩到，极难排查）：
+  脚本第一版只在开头 `SetForegroundWindow` 一次，**第二次运行整轮点击全部落空**（鼠标事件进了别的窗口），
+  而日志里只表现为「单选没变 / 没弹窗」—— 看起来像功能坏了，其实是点击没送到。
+  现在 `RealClick` 每次都用 `$root.Current.NativeWindowHandle` 把**拥有该元素的顶层窗口**拉到前台再点，
+  并给单选加了「点完读 `SelectionItemPattern.IsSelected` 校验，没选上再点两次」的重试。
+- ⚠️⚠️ **`accLocation` 是屏幕坐标，`GetWindowRect` 含标题栏 ⇒ 两者原点差 ~61 物理像素**。
+  想点「对话框里的第 N 个控件」时，**别用「窗口矩形 + 猜的偏移」**（第一版按窗口矩形算，y 偏 61 ⇒ 点空了，
+  下拉纹丝不动）。直接拿该控件 `accLocation` 的中心点（屏幕坐标）去点，一次就对。
+- ⚠️⚠️ **抓 Qt 的下拉弹层（`QPopup` / `QComboBoxPrivateContainer`）前绝对不能 `SetForegroundWindow`**：
+  弹层一失焦就关。第一版点击后照旧 `Snap()`（里面 `SetForegroundWindow`）⇒ 截出来的图和「没点」那张
+  **逐字节相同**，误判成「点击没生效」。正确做法：点完直接 `CopyFromScreen` **整屏**，之后再裁。
+  （原版 Qt4 的弹层是独立顶层窗口 `cls='QPopup'`，可用 `EnumWindows` 拿到 164x424 这种真实尺寸。）
+- ⚠️⚠️ **GUI 探针跑之前必须把被测状态复位**（2026-10-11 第五轮）：形状卡的单选会被 `saveSettings()` 写进
+  `build/config/shape.ini`，上一轮点过「文字」⇒ 下一次启动直接是「文字」选中，脚本 [A] 段的前提就没了
+  （日志显示「文字 SELECTED」，看着像代码坏了）。现在脚本开头用正则把 `^shape=\d+` 改成 `shape=0`。
+- ⚠️⚠️ **`QComboBox` 的弹出条目字号只能靠 item 的 `Qt::FontRole` 压**（2026-10-11 第五轮）：
+  「组合框当前项要大字号、弹出条目要小字号」这个组合，给 **view 挂 `setStyleSheet("font-size:12px")`
+  没用** —— 组合框自己那条 20px 的控件样式表会盖过它（实测条目仍是 43 物理高、文字被省略成 `C...m`）；
+  改成 `setItemData(i, font, Qt::FontRole)` 立刻生效（条目 36 物理、与 Qt4 原版一致）。
+  同源结论见 `RULES.md` 的「item 字体不受样式表影响」。
+- ⚠️ **按名字在 UIA 里找控件时注意同名 Group**：`FindIn $dlg "Preset"` 命中的是 `Group`（Preset 组框）而不是
+  组合框 —— 点它的中心「碰巧」还在组合框里才没出错。要找组合框得用 `AndCondition(ControlType=ComboBox, Name=...)`。
+- ⚠️ **探针自己会写日志的，外层别把 stdout 重定向到同一个路径**：`docs/_shape_entry.ps1` 末尾
+  自己 `$lines | Out-File …docs/_shape_entry.log`，若外面再 `*>&1 | Out-File …_shape_entry.log`
+  ⇒ 文件被占用，脚本抛 `该进程无法访问此文件`、整轮白跑。重定向换 `_shape_entry_stdout.log`（跑完删）。
 - `docs/wintest.ps1`：`SetCursorPos` + `mouse_event` 发**真实鼠标事件**测拖动 / 双击最大化 / 窗口按钮 / 边缘缩放 / 关闭。
   ⚠️ 必须真实鼠标事件（UIA 的 `InvokePattern` 绕过 `WM_NCHITTEST`）；⚠️ 双击两次 down 间隔 < 500ms；
   用例间要 `SetForegroundWindow` 并校验 `IsIconic`。
@@ -202,6 +258,92 @@
   ⚠️ 裁之前先确认坐标系：UIA 的 `BoundingRectangle` 是**屏幕坐标**，截图是**窗口坐标**，
   两者差一个窗口原点（实测窗口原点 333,144 → 卡片 `x=643` 在截图里是 `x=310`）。
   拿 dump 的坐标直接裁截图会整体偏出目标区（这条第 588 行也记过，裁之前务必先读）。
+- **`docs/_ascii.py`（把 PNG 一块区域打成 ASCII 点阵，2026-10-09 新增）**：
+  `python docs/_ascii.py shot.png x0 y0 x1 y1` → 每行 `#`(墨迹<205) / `+`(抗锯齿<230) / `.`(背景)，
+  末尾三行是 x 坐标标尺。**`_png.py scan` 一次只看一行，判断不了「两个三角形是不是一样大」这类形状问题**；
+  打成字符画后顶角、中缝、外沿一眼可量（这次就是靠它量出「描边半外沿比实心半多长一圈」）。
+  只吃 8-bit 非隔行 PNG（本项目截图都是），坐标同样是**物理像素**。
+- **用户给的参考图，先采样底色判断它来自哪个界面**（2026-10-09 用过，省掉一轮返工）：
+  用户说「全部页面」但没说是哪一页时，把参考图几处背景/边框色采出来对主题常量：
+  `#F0F1F3` = 窗口灰 = **CanvasPane 标题行**，`#FFFFFF` + 白色药丸按钮 = **编辑页小工具条**，
+  `#F2F2F4` = 页面底色。对上了就知道改哪几处。参考图自带外框时记得先 `scan` 掉它再裁
+  （见下面「与参考图对比」那条：6px 外框是 `#DCDCDC`）。
+  ⚠️ **同理：`find` 全图搜一遍那个颜色**。用户常在截图上**手画一个红框圈重点**（截图工具画的），
+  那是标注不是程序画的 —— 2026-10-09 用户圈编辑页画布空态用的 `#DA3A12`，`grep -r` 全库查不到，
+  一秒就能断定是标注；否则会顺着去代码里找根本不存在的红框。
+- **`docs/_dropzone.ps1`（画布空态入口的端到端回归，2026-10-09 扩到 7 个模块）**：
+  A 空态逐模块看那块在不在/在不在屏幕内 → B 后台 runspace 点它、等「打开图片」对话框弹出再 WM_CLOSE
+  → C 带图启动确认它收起。日志落 `docs/_dropzone_log.txt`，末行 `RESULT: PASS/FAIL`。
+  · 2026-10-09 把**「图像编辑」**加进 `$MODS`（`$Expect` = 1、`$ExpectImg` = 0）：它的空态在 `EditCanvas` 里
+    （不复用 `ImageCanvas`），必须一起验证。改造后实测 7 个模块**全是 `450x270`**，逐像素同规格。
+  · ⚠️ **`$Expect`/`$ExpectImg` 的值允许写成数组**（`Assert-Vis` 支持），语义 = 「落在集合内即可」。
+    **只有「手写模拟」用数组 `@(0,1)`**：它的画布兼作纸张底图预览，启动时有没有底图取决于
+    `config/hwsim.ini` 的 `bgPath` / `lastPreset` / 内置素材第一项，**同一份代码连跑两次 1 → 0**。
+    初始提交（77cb65f）里 `HwSimPage` 还没有 `syncBackgroundPreview()`（`grep -c` = 0），
+    那时写死 1 是对的，函数加进来后没维护 ⇒ **过期期望，不是回归**。别为了让它恒定去改 hwsim 的底图预览。
+    （试过「跑 A 阶段前抹掉 `bgPath`」让它确定 —— **无效**，清掉后仍是 0，已回滚。）
+  · ⚠️ 改完必须跑 `docs/fix-encoding.ps1`（UTF-8 BOM + CRLF），否则中文按 GBK 解析。
+- **验「按住拖动越过控件边界后是否仍生效」**（2026-10-10，`docs/_canvasdrag.ps1` + `docs/_dragdiff.py`，
+  图像编辑页是 `docs/_editdrag.ps1` + `docs/_editdragdiff.py`，走**中键**）：
+  `SetCursorPos` + `mouse_event(MIDDLE/LEFTDOWN)` → 分步 `SetCursorPos` 滑出控件 → 期间用 `PrintWindow`
+  抓图，**最后才 `UP`**。五个阶段：A 初始 → B 控件内拖过 → **C1 刚出界** → **C2 继续往界外拖很远**
+  → D 拖回控件内。
+  ⚠️⚠️ **判据是 `C1→C2 == 0`，不是 `B→C == 0`**：光标「跨出去的那一下」仍会把画面推到边缘
+  （那是界内位移的合法部分），拿 B→C 当判据会**把正确的实现判成 FAIL**（第一次就这么误判了）。
+  ⚠️ 也不能只看「两张图不一样」—— 必须量**具体位移**并与鼠标位移对齐，否则画面变了可能只是
+  重绘/悬停高亮。做法：量被拖对象的左右边缘（对纯背景列判「纵向极差 > 40」）。
+  ⚠️ `A→B` 与 `C2→D` 必须 > 0（前者是对照组，后者证明是「暂停」不是「作废」）。
+- ⚠️⚠️ **PowerShell 的成员名查找是「大小写不敏感」的**，所以 C# 里一个常量会把**同名方法**遮蔽掉
+  （2026-10-10，`docs/_canvasdrag.ps1`）：类里同时有 `public const uint WHEEL = 0x0800;` 和
+  `public static void Wheel(int,int,int)`，调 `[D32]::Wheel($cx,$cy,4)` 报
+  **「[D32] 不包含名为"Wheel"的方法」**，而 `[D32].GetMethods()` 里**明明列着 `Wheel`** ——
+  第一反应会去怀疑 `Add-Type` 没编译进去，其实是常量遮蔽。**给 P/Invoke 包装类起名时，
+  常量和静态方法别重名**（改成 `MOUSEEVENTF_WHEEL` 即可；`_hwsim_zoom.ps1` 没踩到是因为那边
+  方法叫 `Scroll`、常量叫 `WHEEL`，名字本来就不同）。
+  同理 `$dlg`/`$DLG`、`$dir`/`$Dir` 那类变量名冲突也是同一个根源。
+- ⚠️⚠️ **别想从截图量「缩放倍率」**（2026-10-10，手写模拟预览的滚轮范围）：
+  缩放的定义就是「适应窗口时**必有一边贴边**」，放大到 N 倍后两个方向都可能**溢出画布被裁**
+  ⇒ 纸的包围盒**饱和在画布尺寸上**，量出来的比值恒为 1.000（无论怎么推滚轮）。
+  退而求其次「量纸上横线的间距」同样不行：纸被裁到只剩部分周期，且 `bgPath` 可能是**用户自选的任意底图**
+  （当时是一张壁纸，横线周期未知）。**正确做法 = 写一个链界面层（`imtool_ui`）的离线算术探针**：
+  把画布 `resize()` 到固定尺寸、`setImage()` 固定图，直接断言 `zoom()/minZoom()/maxZoom()` 与 `fitZoom()` 的关系。
+  范例 **`tools/zoomprobe.cpp`**（新建，14 条断言；`CMakeLists.txt` 里 `qt_add_executable(zoomprobe tools/zoomprobe.cpp)`
+  + `target_link_libraries(zoomprobe PRIVATE imtool_ui)` + `imagetool_strict_warnings(zoomprobe)`）。
+  ⚠️ 探针输出：`fputs(qPrintable(...), stdout)` 在 Windows 控制台走**本地代码页**，中文会乱码
+  → 用 `QTextStream g_out(stdout)` + `Qt::endl`；且 `QString::arg(double)` **不认 `%.6f`**，要 `QString::number(v,'f',6)`。
+  ⚠️ 反过来，`docs/_hwsim_zoom.ps1` 只负责**按钮可见性 + 留三张目视截图**（`PrintWindow` 抓 `$hwnd`，
+  最大化窗口 `ShowWindow($hwnd,3)`），数值断言交给探针 —— 脚本头部注释已写明这条分工，别再往回改。
+- ⚠️ **验证脚本会被「用户手改的配置」污染**（2026-10-10 踩到）：`build/config/hwsim.ini` 里的
+  `bgPath` / `layout` / `lastPreset` 是**用户真在用的值**（当时 `bgPath` 被改成 `D:/幻灯片/…紫灵…jpg`、
+  `layout=0`），脚本写进去的测试键（如 `paragraphIndent=400`）**只还原自己那一条**，别整份覆盖、也别「顺手还原」用户改的值。
+  （当时就是拿这份被污染的 ini 去量截图，量出一堆对不上的数，白折腾一轮。）
+- **`docs/_editremove.ps1`（图像编辑「抹除」闭环 + 忙碌光标契约，2026-10-09 增强）**：
+  全程真实鼠标（`SetCursorPos` + `mouse_event`）在画布上涂出选区 → 点「移除」→ 截图 + 断言。
+  日志 `docs/_editremove_log.txt`，结果图 `docs/_editremove_result.png`。
+  · **光标断言 `Probe-Cursor <tag>`**：把鼠标移到画布内一个安静点，`GetCursorInfo` 拿句柄去比
+    `LoadCursor(0, IDC_WAIT/IDC_APPSTARTING/IDC_CROSS/IDC_ARROW)`。**拿到 WAIT/APPSTARTING 就是 FAIL**
+    （= 忙碌光标没还原，见 RULES.md 那条）。判据不能写死「应该是 CROSS」—— 抹除页画布是 CROSS、
+    滤镜页是 ARROW，**只要不是 WAIT 就算过**。
+    · 这一招是查「界面看着卡住」的通用手段：**算法跑完的时机会写在状态栏**（「已抹除 · 用时 2614 ms」），
+      拿它跟光标状态一对比，就能立刻分清「真卡住」和「只是光标没还原」。
+  · 覆盖 `setBusy()` 的**两个**调用点：④b 抹除、④c 滤镜→勾「自动优化」→「应用滤镜」。
+  · ⚠️ 点按钮一律「在所有同名候选里挑第一个**能 Invoke 的**」：Tab 标签「滤镜」和卡内「滤镜」下拉同名、
+    Tab「抹除」和卡片标题「抹除」也同名，`FindFirst` 撞上没 InvokePattern 的那个会**静默什么都不做**
+    （现象是「点了但界面没切」，极易误判成功能坏了）。
+  · ⚠️ **2026-10-09 两个「涂抹完全没反应」的环境坑（都已修）** —— 症状一样：**拖完掩码一点没画出来、
+    「移除」一直灰着**，看起来像功能坏了，其实产品没问题：
+    ① **拿不到前台焦点**：`SetForegroundWindow` 被系统前台锁拒绝（实测 `GetForegroundWindow()`
+       不是它、`WindowFromPoint(光标点)` 是别的 hwnd）→ 合成鼠标全打在压在上面的窗口上。
+       修法：拖动前 `SetWindowPos(hwnd, HWND_TOPMOST=-1, …SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW)`
+       临时置顶绕开前台锁（脚本末尾撤 `HWND_NOTOPMOST=-2`）。
+       **判断口诀**：UIA `Invoke` 有效但合成鼠标无效 ⇒ 先查前台，别查产品。
+    ② **画布定位对窗口高度敏感**：原来用「无名 Group 宽高比贴合载入图 ±8%」挑画布。本机虚拟屏
+       只有 1632x692，`config/app.ini` 存的 `rect=197,0,1310,720` 装不下 → 窗口被压到 ~625 高，
+       于是「画布窗格」822x523（差 4.8%，命中）压过「真画布」822x463（差 18%，落选），
+       算出的缩放/偏移整体偏上，涂抹全落在图外。改用**信息条锚定**：信息条那行名字形如
+       `_editdemo.png · 1200 × 800 · 54%`，它的 x/宽度就是画布窗格的 x/宽度 → 取「与它同宽、
+       底边不超过它、最高的无名 Group」。**与窗口高度无关**，矮窗口下也准。
+       （同类坑：`docs/_editsel.ps1` 曾作为临时探针验证过，已删；逻辑并进 `_editremove.ps1`。）
 - ⚠️ **别拿 Read 预览图上的坐标去扫帧**：截图实际 2000×1310，`Read` 预览会缩到约 1080 宽
   （≈×0.54），照预览坐标写扫描带会**整整差一倍** —— 实测进度条明明在帧里（y≈460），
   我按预览坐标写的 y 225~290 扫了个空，一度以为「改了没生效」。
@@ -351,11 +493,46 @@ ClearType 亚像素渲染会让**细笔画**的每个像素都带 R/G/B 三色�
    模块外层容器（w≈1698）包着所有卡片所以被排掉，卡片里只有 `h≈36` 的半栏容器所以卡片保留。
    **方向写反**（改成「被更大的 Group 包住就排除」）会把卡片全排掉、只剩模块容器，
    于是画布/操作栏这些本来就占满页宽的控件全被报成「超出 5px」。
+   ⚠️⚠️ **`h > 100` 这个前提会被「长高的行容器」打破**（2026-10-10 踩到，`_dump.ps1` 已修）：
+   Qt 里裸 `QWidget` 拼的行（`objectName="ActionRow"`）在 UIA 里也是 `Group`、
+   **名字直接继承外层 QGroupBox** ⇒ 行高一旦超过 100，它自己也会被当成一张「卡」，
+   卡内右边界被算成 `行.w - 20` 而不是 `卡.w - 20`。
+   实测：图像编辑「去除模式」从 2 列 × 2 行改成 **2 列 × 3 行**（行高 88 → **138**）后，
+   报 `OVERFLOW | CheckBox '边缘填充' 右=1976 > 卡[抹除]内右=1957 超出 19px` 两处 ——
+   而真卡 `x=1582 w=414` → 内右 `1976`，右列按钮右边界 `1792+184 = 1976` **正好贴边、完全合规**。
+   更危险的是**旧逻辑会同时把真卡排掉**（真卡包含这个行容器，命中「包含另一个 Group 就不算卡」）
+   ⇒ 两步都排 = **`cards: 0`**，整个检查**静默失效**（比误报糟得多）。
+   修法（`_dump.ps1` 里已实现，**顺序不能反**）：**先**排「同名、且被另一个同名 Group 严格包含」
+   的行容器，**再**做「包含另一个 Group 就不算卡」的筛选。
+   前提 = 卡片名两两不同、且没有卡片与页面容器同名（2026-10-10 核对全仓：31 个卡片名 + 6 个页面
+   容器名，无交集）。**加行 / 加卡之后先看 `cards: N` 与卡名列表对不对**，别只看 OK。
    ✅ **全站扫一遍**：`docs/_layoutaudit.ps1` 一次 dump 全部 6 模块 11 个 Tab 到一个日志
    （约 2 分 10 秒），然后
    `grep -nE "^cards:|^overflow check|^half check|OVERFLOW" docs/_layoutaudit.log`。
    新加双列行、改卡片内容宽度之后都值得跑一次 —— 这是**类问题**，会随新行不断复发。
-   ⚠️ **卡片左边界全站一致**（2026-10-07 实测 = **570 物理像素**）：顺手 `grep "Group.*|"` 看一眼
+   ⚠️ **跨次比较前先核对窗口尺寸**（2026-10-08 踩过）：`_layoutaudit.ps1` **不固定窗口大小**，
+   它用 `app.ini` 里存的上次窗口矩形。两次运行的窗口宽只要差几像素（1320 vs 1310），
+   卡片整体平移、每张卡宽差 ~3px → 那几个本来就卡在容差线上的 `Spinner` 会在
+   「超出 2px」与「不报」之间来回跳，看起来像回归，其实只是测量环境变了。
+   判读办法：看日志头两行的窗口 `Group ... w=`（和它的 `x` 原点），两次一样才有可比性；
+   不一样就先按「卡片是否平移了同一个量」判断，别直接比条数。
+   ✅ 想留基线就 `cp docs/_layoutaudit.log docs/_layoutaudit_base.log` 再跑（脚本会覆盖原文件）。
+   ⚠️ **窗口尺寸一样也不代表可比 —— 还要看显示缩放**（2026-10-08 下午又踩一次）：
+   `_dump.ps1` / `uishot.ps1` 报的全是**物理像素**，同一份窗口矩形在 100% 与 150% 下量出来差 1.5 倍
+   （实测同一天：04:51 截图 1324×658，13:06 截图 1985×1198 —— 期间显示缩放从 100% 变成了 150%）。
+   所以**跨次比较只能比逻辑像素**（÷ 缩放）；`cards:` 条数、卡宽、`x` 原点全部会随缩放变。
+   最快的自检：量一个**已知逻辑宽**的控件（左栏图片列表 `kFileColumnWidth`）——
+   `物理宽 ÷ kFileColumnWidth` 就是当前缩放（实测 303 ÷ 202 = 1.5）。
+   ⚠️ **`overflow check` 的余量写死了 20 物理 px，本身就是个随缩放漂移的假警报源**（根因已定位）：
+   `$limit = $card.x + $card.w - 20`，而卡片真实的**内容右边距是 13 逻辑 px**。
+   于是判据变成「`13×缩放 > 19` 才不报」→ **缩放 < 1.62 时（100% / 125%）**卡片里每一个
+   正常顶到内边距的控件都被报成「超出 7px」，**缩放 ≥ 1.62（150%）时又全部消失**。
+   实测：同一批界面，100% 那次报 9~20 条 / 每条**恒为 7px**（`右 = 卡右 − 13`，`limit = 卡右 − 20`），
+   150% 那次全站 `OK (0)`，而 `cards:` 段数与卡名逐段一致 —— **两组都"合规"，差别只在缩放**。
+   所以：① 看到「超出 7px」整片出现、且条数随页面复杂度走，先怀疑这条，别当回归；
+   ② 真要修就把 `- 20` 改成 `- [int](13 * $scale)`（缩放得先量，参照 `_cardcenter.py` 的
+   `detect_scale()`），**改之前先在两种缩放下各验一次**，别把唯一能抓真溢出的闸门调松。
+   ⚠️ **卡片左边界全站一致**（2026-10-07 实测 = **570 物理像素 @100%**）：顺手 `grep "Group.*|"` 看一眼
    各页首张卡的 `x`，某个 Tab 明显偏右就是 `ParamTabs` 行内弹性项位置错了（余量跑到了卡片左边，
    见 `PageInfo::gap`）。这个症状**在卡数多、余量小的页面完全看不出来**，只有 2 卡页会暴露。
    写检查器本身踩过三个**都会静默给出假结果**的坑（遍历方向、行界定、跨页索引），
@@ -445,6 +622,59 @@ ClearType 亚像素渲染会让**细笔画**的每个像素都带 R/G/B 三色�
 - ⚠️ **`pattern` 存的是「原版下拉下标」，不是枚举值**（见 MODULES.md）：`0=横版 1=横版2行 2=竖版
   3=竖版2行 6=花式（3横1竖） 10=混合（2.3横1竖）`。写错会得到另一个样式，别以为是叠加层画错了。
 - 验开关：`docs/_ovgrid.ps1`（同一进程里「开→关→再开」各拍一张；开态与关态 PNG 大小不同即说明生效）。
+- ★ **验「颜色对不对 / 线宽匀不匀」：`docs/_ovred.py <截图>`**（2026-10-10）。纯红判据
+  `r>170 && g<110 && b<110 && (r−max(g,b))>90`，输出红像素数 + **线宽直方**（只看没压到
+  横线的行 / 没压到竖线的列，避开交叉点）。判读：**关态红像素必须是 0**（证明红只来自网格线，
+  不是照片里的红色），**开态竖/横线宽直方必须全是 `[(1, N)]`**（「粗细一致」的硬证据）。
+  ⚠️ 截图是**物理像素**（150% → 1 逻辑 = 1.5 物理），但网格线是 1 **设备**像素，所以直方图
+  仍应是 1（不是 1.5/2）。实测：关 0 px；开 70177 px、竖 27050 / 横 30791 个采样全为 1 px。
+
+### ★ 逆向原版分格：MaskFile 工具链（2026-10-10，权威手段）
+- **优先用 MaskFile，别再用预览截图量缝**：原版设置文件里把 `CreateMaskFile = 1` 打开，
+  它生成成品时额外吐一个 `<名> MaskFile.bmp` = **图案本身**，每块镶元一个**唯一颜色**。
+  于是「颜色数 == 块数」「每块的 bbox == 真实像素矩形」都是**全分辨率**真值，
+  比 501×296 的预览截图硬得多（截图量缝只能到 ±1 预览像素 ≈ ±10 全分辨率像素）。
+- 采集：`docs/_amgen.ps1 -Patterns "9,10,11" -Border 0 -PaperIdx 8 -ResIdx 9 -TileIdx 6
+  -Out <掩码目录> -Dir <日志目录> -GenTimeout 180`。
+  - ⚠️ 掩码按**原版下拉下标**命名 `p<下标>_mask.bmp`；下拉第 21 项是分隔线
+    ⇒ 下标 22..31 对应 `kPatterns` 的 21..30，**不能按下标直接对表**（`_verify32.py` 改成按名配对）。
+  - ⚠️ 大档位（2000 块）要 `-GenTimeout 240`；偶发「只出前 4 个样式就 done」——
+    模态框自动回车把生成吞了，重跑一次即可。
+  - 参数口径：纸张 `-PaperIdx 8` = 5000 像素、`-ResIdx 9` = 300 PPI、`-TileIdx 6` = 100 块镶元
+    （`-TileIdx 11` = 2000 块）。100 块档出 4780×3222 / 4654×3346、镶元 478×358，秒级完成。
+  - 我们的侧口径用 `build/griddump.exe <下标> --tile 478 --aspect 1.454545`
+    （A3 纸张 + `--tile 478` 恰好复现同一画布：`floor(4960/478)=10`、`floor(3425/358)=9`）。
+- 对表脚本（都在 `docs/_amgrid/`）：
+  - `_verify32.py <无参>` —— 31 个样式的**画布口径**对 `_aminfo.txt`（按样式名配对）。
+  - `_final2.py <bmp> <pat> <tw> <th>` —— 花式**逐块**（内存安全版；`_final.py` 在大掩码上会 OOM）。
+  - `_mixrects.py <bmp> <pat> <tw>` —— 混合 / 横竖版**逐带 x 区间集合**（比朝向标签硬）。
+  - `_mixcmp.py <bmp> <pat> <tw> <th>` —— 带级（y 区间 / 块数 / 块宽区间 / 朝向）。
+  - 结构探针：`_edgeprobe.py`（极窄块）、`_rowprobe.py`（某 y 区间的 x 区间，看边缘交叠）、
+    `_sizehist.py`（块形直方图）、`_rowcount.py`（逐行块数，定位缺失块）、`_tailprobe.py`（指定行号）。
+  - `_rule2probe.py` —— 保留判据穷举，拿**已知真值**（面板「镶元合计」）筛出唯一正确规则。
+- ⚠️ **掩码解析必须用打包 `uint32` 颜色键**（`(r<<16)|(g<<8)|b`）：
+  `np.unique(a.reshape(-1,3), axis=0)` 在 16M 像素的掩码上会**被 SIGTERM 杀掉**（本机内存）。
+- ⚠️ 判定「模型 vs 掩码」时**别用 bbox 反推单位坐标**去比：掩码下/右边缘的碎块 bbox 不完整，
+  会大面积误报「歧义 / 多」。要比就比**像素矩形**（`_mixrects.py`）或**逐行块数**（`_rowcount.py`）。
+- ★★★ **比「模型 vs 掩码」必须带容差**（2026-10-10 定案）。原版按**整数镶元尺寸从 0 累加**
+  （列 478/836/1314/1672…），我们按 `round(单位坐标×U)`（478/837/1315/1673…）⇒ 逐块漂 1~3 px，
+  远角累积到 **5 px**。精确逐像素 / 精确元组集合差会把**每一块都判成不同**
+  （花式 p4 实测「只原版 90.23% / 只我们 89.06%」、「只原版 105 块 / 只我们 103 块」）—— **纯假阳性**。
+  正确口径：
+  - `_overlay_cmp.py <bmp> <pat> <tw> <out.png> [tol] [x y w h [k]]` —— 边界像素 ±tol 覆盖
+    + 三色差图（黑=完全重合 / 淡色=tol 内有偏移 / 红蓝=真缺真多），`x y w h k` 可裁窗放大。
+  - `_rectcmp.py <bmp> <pat> <tw> [tol]` —— 矩形贪心最近邻配对，直接列出未配对的块。
+  - 实测：混合 / 混合2 / 横版 / 竖版 **tol=3 → 真缺 0、真多 0**；花式 **tol=6 → 配对 104/106**
+    （剩 2 个就是端点碎块 `x=4776 w=4`，已知残差）。
+- ⚠️ **掩码比对必须排除画布外框**：我们的第一块一定会画左/上边（`x=0` 列、`y=0` 行），
+  但原版那里**没有「换色」**⇒ 恒定误报「只我们」。p9 实测 +7984 px = 3214(`x=0`) + 4771(`y=0`)；
+  排除后同一张图从「只我们 11.17%」直接变 **0.000%**。
+  ⚠️ 同理：原版的「格线」= **换色的那一列/行** = 下一块的**首像素**（列 `xb`，**不是** `xb−1`）
+  ⇒ 我们的矩形**只画左/上边缘**（左右各画一条会凭空多出一倍线，+122%）。
+- ⚠️ `_amgen.ps1` 的 `SetSel()` 是**用方向键走下拉**（先 VK_UP×40 再 VK_DOWN 到目标）。
+  对 **下标 ≥22**（分隔线之后那一段）会 `click=True` 但**生成不落地**（`_genband2/` 空、无 MaskFile）。
+  ⚠️ 好在**不必重跑**：`_amgen.txt` 里已经抄到了原版面板的权威数值，直接用**面板口径**对表即可
+  （见 `MODULES.md` 的「面板口径」段 / `coretest` 的同名断言）。
 
 ## 离线跑算法管线（CLI 探针，2026-10-06）
 - **验「某个功能模块是否真的生效」优先写 CLI 探针直接调算法层，不要一上来就走 GUI**：
@@ -480,6 +710,24 @@ ClearType 亚像素渲染会让**细笔画**的每个像素都带 R/G/B 三色�
   就是找错了。手工搭的裸 QWidget 行里的控件则报**空名字**（没有具名祖先可继承）。详见 skill
   `windows-gui-ui-verify` 的「Driving combo boxes」第 4 条。
 
+
+### 验「画布上的叠加层渲染」：`tools/maskprobe.cpp`（2026-10-09）
+
+用户报「选区边缘不光滑」这类**观感**问题时，别一上来就改掩码/算法 —— 先用这个探针把
+「掩码构造 + 叠加渲染」整条链搬到命令行，一次跑出三张对照图 + 跨边界扫描线：
+
+```
+build/maskprobe.exe docs/_maskprobe 0.63 90
+# → mask.png / overlay_cur.png / overlay_fix.png / overlay_fix_smooth.png + stdout 扫描线
+```
+
+- 它用**界面同款**的 `algo::makeMask / maskDrawCircle / maskDrawLine` 画 E2E 那套「9 横 + 7 纵」涂抹，
+  所以掩码一定是真实形状，不是手搓的。
+- 判据是**跨边界扫描线**：洞外 / 洞内各应是一个稳定值，中间只该有 1 个过渡像素。
+  出现「第三个值且成片」就是渲染 bug（2026-10-09 就是这样量出 `qRgba` 未预乘导致的亮青带）。
+- 顺带能证伪猜测：当时怀疑「降采样没做低通」，加了个 `QImage::scaled(SmoothTransformation)`
+  的变体，实测和 `drawImage + SmoothPixmapTransform` **逐像素相同**（都是 35 个抗锯齿像素）
+  → 不需要预缩放。**先量再改，能省掉一次无用的重构。**
 
 ### 验预设：一次跑 N 个，读参数文件而不是读像素
 预设改的是**参数值**，参数值对了界面才对 —— 所以别截 N 张图逐个看，直接读参数快照。
@@ -667,10 +915,426 @@ Copy-Item "$root\superres\models\matting\u2netp.onnx" "$dst\u2netp.onnx"
 - 结论：**「拖入」这条路径不做自动化**，靠代码审查（`dropEvent` 里复用页面级同一个
   `algo::expandDropUrls()`）+ 真机手动拖一次。别再花时间重造这个轮子。
 
-### `FolderTreePanel::navigateTo()` 遇到隐藏目录会半途而废（2026-10-06）
+### `FolderTreePanel::navigateTo()` 遇到隐藏目录会半途而废（2026-10-06）—— ⚠️ 该类已于 2026-10-08 删除
 `ensurePopulated()` 列目录用的是 `QDir::Dirs|QDir::Files|NoDotAndDotDot`（**不带 `QDir::Hidden`**），
 所以 `C:\Users\x\AppData\…` 这种隐藏层**不在树里** → `navigateTo` 的 `findChild` 落空 → `break`
 → 树停在半路、图没选中、画布仍是空的。
 ⚠️ 探针脚本传测试图时**不能有隐藏目录**（第一次把图拷到 `%TEMP%` 就踩了；症状是
 「A 段（空态）与 C 段（有图）坐标一模一样、`off` 全是 False」，差点误判成 `setDropZoneEnabled` 没生效）。
 `uishot.ps1 -Files` 的注释里早有这条提醒，这次是换了个入口又踩一遍 —— **测试素材一律放 `docs/` 下**。
+（`ImageListPanel` 直接收**路径**、不做目录导航，这条限制随之消失；但「测试素材放 `docs/` 下」仍然照旧。）
+
+### 合成「目标图 vs 实现图」对照图：用系统 Python 的 PIL（2026-10-08）
+`docs/_png.py` 只有 size/scan/crop/find 四个命令，**不能合成**。两条路试过：
+- ❌ **PowerShell `Add-Type -AssemblyName System.Drawing` 被安全策略拦**：
+  `Error: Command blocked for security: Add-Type compiles and loads .NET code at runtime`。
+  别在这上面绕（WPF `DrawingVisual` 一样要 `Add-Type`）。
+- ✅ **用系统 Python**：`D:\Develop\miniconda3\python.exe` 自带 **PIL 12.2.0**（隔离 venv 里没有，
+  且 `pip install pillow` 走镜像装不上）。一次性合成脚本直接 heredoc 喂给它即可：
+  ```bash
+  "D:/Develop/miniconda3/python.exe" - <<'PY'
+  from PIL import Image, ImageDraw, ImageFont
+  ...
+  PY
+  ```
+  中文字体用 `C:\Windows\Fonts\msyh.ttc`（`ImageFont.truetype`）。
+- 口径：**只缩不放** —— 把参考图缩到实现图的原生宽度（`Image.LANCZOS`），实现图保持 1:1，
+  放大截图会让 1px 边框和 12px 字发虚，看着像实现有问题。裁参考图前先 `_png.py scan` 掉它自带的
+  6px 外框（`y=6/524` 是 `#DCDCDC` 那条线）。
+
+#### ⚠️ 从整窗截图里裁某个面板：别写死坐标（2026-10-08 补）
+- **窗口位置每轮会漂**：`config/app.ini` 的 `[shell]rect` 恢复的是上次的窗口矩形，两轮截图之间
+  竖直方向实测差过 **30 物理像素**。写死裁剪坐标 → 标题行被裁掉一截（第一版对照图就是这么错的）。
+  同理，`_dump.ps1` 报的是**屏幕**坐标，得先知道本轮窗口原点才能换算，**跨轮复用不了**。
+- **改用「地标相对定位」**（脚本 `docs/_v_cmp.py` 是现成例子）：先找一条**结构上有辨识度**的
+  边线，再由它推别的。左栏面板那次用的地标是「列表区上下边框」——宽 250..330 物理像素、
+  左端落在左栏里的水平线（面板 root layout margin 全 0 ⇒ 列表宽度 == 面板宽度），
+  于是 `面板上沿 = 列表上沿 − 39`（标题行 20 逻辑 + 布局间距 6 逻辑，×1.5）、
+  `面板下沿 = 列表下沿 + 58`（底部工具条）。标题行右端那个图标按钮则用
+  **「该行里唯一的纯白块」**定位（面板底色 `#F0F1F3`、页面底色 `#F2F2F4` 都不是纯白）。
+- ⚠️ **颜色容差不能 > 11**：面板背景 `#F0F1F3` 与边框 `#E4E5E8` **只差 12**，容差 14 会把整片
+  背景认成边框线，检测出来的就不是边框而是随便一条背景行。
+- ⚠️ **别拿「通用边框色」当特征去搜控件**：`#D2D4D9` 这种分隔线颜色界面里到处都在用，
+  一搜就把整片区域框进来（按钮检测第一版就是这么错的）。要挑**只属于该控件**的特征。
+- 顺带：面板宽度写死也没关系（`kFileColumnWidth × 显示缩放`），它本来就是固定宽度；
+  但**显示缩放要先算出来**（`物理宽 ÷ 逻辑宽`），100% 和 150% 差 1.5 倍。
+
+## 调 32 位 DLL（原版软件引擎）—— 本机没有 32 位 Python / 工具链
+
+要 P/Invoke 一个 **32 位** DLL（例：原版 GiliSoft 的 `AntiWatermark.dll`），
+用 Windows 自带的 **32 位 PowerShell**：
+
+```
+C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File xxx.ps1
+```
+
+`Add-Type -TypeDefinition` 在那个进程里编出来的 `DllImport` 就是 32 位，直接可用
+（`[System.IntPtr]::Size*8` = 32 验证）。⚠️ Bash 工具里直接调 powershell 会被安全策略拦，
+要用 PowerShell 工具；且 PowerShell 工具的 `Write-Output` 有时不回显，**结果写文件再 Read**。
+
+坑（都踩过）：
+- `SetDllDirectory(AppDir)` **和** `[Environment]::CurrentDirectory = $AppDir` 都要设，
+  只 `Set-Location` 不够 → 报 `0x8007007E 找不到指定的模块`。
+- 目标 DLL 会 `LoadLibrary` 兄弟模块（`AVKernel.dll` 等），所以必须把程序目录放进搜索路径。
+- **异常输入会让原版引擎直接 AV 杀进程** → 批量跑时**每个用例单独起一个进程**，
+  否则第一个崩了后面全出不来。
+- 掩码类 PNG **必须带 alpha 通道**：GDI+ 的 `DrawImage` 默认 SourceOver，
+  24bpp 无 alpha 的源会被当成全不透明 → 整幅图 alpha=255 → 引擎把整张图当一个洞 → 崩。
+  （`CompositingMode.SourceCopy` 也救不了 24bpp 源。）
+- 反汇编工具：CLion 自带 mingw 的 `objdump`（`/d/Program Files/JetBrains/CLion */bin/mingw/bin/objdump`）。
+  PE 是 i386，用 `-M intel`。找字符串引用点：把 `.rdata` 的 VA 按小端 4 字节在 `.text` 里搜。
+- ⚠️ **传给子脚本的路径一律先 `Resolve-Path` 转绝对**。上面那条
+  `[Environment]::CurrentDirectory = $AppDir` 一旦设过，GDI+ 的 `Image::FromFile`
+  就再也认不得相对路径 —— 报「“1”个参数调用“FromFile”时发生异常」，exit=1 且
+  `out_<名>` 目录**建出来但是空的**（`docs/_awrun.ps1` 踩过，已修）。
+- ⚠️ 日志别用 `*> file.txt` 直接写：PowerShell 5.1 默认写 **UTF-16LE**，Read 工具会拒收
+  （「Cannot display content of binary file」）。转一手：`Get-Content -Encoding Unicode | Set-Content -Encoding UTF8`。
+
+---
+
+## 附：崩溃定位 & 原版 GUI 自动化（2026-10-10 从 `MEMORY.md` 外链过来）
+
+> `MEMORY.md` 是**每次对话整份注入**的索引（约 16 KB 就截断），所以把这两条只在
+> 「正在查崩溃 / 正在自动化原版」时才用得上的长条目挪到本文件。内容与挪动前**逐字一致**。
+
+### A. 崩溃只拿到「exe+偏移」怎么定位
+
+`nm -n --defined-only` + 把 WER 偏移当 **RVA** 换算成 VA（MinGW x64 基址 `0x140000000`）
+→ 找最近 `T/t` 符号。要行号得给单个 TU 加 `-g`：**改 `build/build.ninja` 里那个 build 块的
+`FLAGS` 行**（先备份！），`touch` 源文件后重建，完事还原再重建（`objdump -h` 看 `.debug_info`
+缩回才算干净）。gdb：`gdb -batch -x cmds.txt --args build/ImageTool.exe docs/_editdemo.png`
+（**PATH 需带 Qt bin**）；**GUI 由 `_editdrive.ps1` 并行驱动**。
+
+### B. 原版 GUI 自动化（2026-10-10，别再钻）
+
+原版 = **Delphi VCL**（`TfrmMain`/`TImagePanel`/`TMySpinEdit`/`TScrollBox`，标题
+`Gilisoft MarkEase 10.4.0`），**UIA 树全空**（整棵只有 11 个 anonymous `Pane`）⇒ 没有控件名可点。
+`PrintWindow` 对它**出全白**（flag 0/1/2 都试过）。窗口状态全正常（`vis=True`、`cloaked=0`、
+`IsWindowOnCurrentVirtualDesktop=1`、`WindowFromPoint` 命中的就是它），**但 `CopyFromScreen`
+抓到的却是别的应用**；`WinSta0\Default` session 1，**不是沙箱**。**未解释**。
+诊断脚本：`docs/_origwins.ps1`（枚举进程全部窗口，最有价值）、`_origprobe/_origvdesk/_origgz/_origremove.ps1`。
+唯一可用原版图 `docs/_orig_screen.png` 是**旧版 8.0**。
+
+### C. UIA 枚举 Qt 下拉项：popup 只实例化**可见行**（2026-10-10）
+
+`QComboBox` 的 popup 是一个**独立顶层窗口**（`ClassName = QComboBoxPrivateContainer`）。
+对它 `FindAll(Descendants, ListItem)` 时 **Qt 只实例化当前可见的那几行** —— 项多到出滚动条时，
+**最后一项枚举不到**，会误判成「项不存在」。踩过：「选择底图…」明明在模型里、二进制里也有
+（`grep -ac` 命中 3 次），但 `_combos.ps1` / `FindAll` 都只列出前 11 项 ⇒ 差点当成 bug 去改代码。
+
+**正确做法**（`docs/_hwsim_dropdown.ps1`）：
+1. `ExpandCollapsePattern.Expand()` 展开；
+2. 从进程的顶层窗口里找 `ClassName == 'QComboBoxPrivateContainer'` 的那个，取 `BoundingRectangle`；
+3. `SetForegroundWindow` 后把鼠标移到 popup 中心 **滚轮向下**（`MOUSEEVENTF_WHEEL`，见 `_hwsim_export.ps1` 的 `H32.Wheel`）；
+4. 再枚举一次 —— 末项就出来了。
+⚠️ 别用 `SendKeys("{END}")` 代替：焦点不一定真的落在下拉上，实测**毫无反应**（bgPath 不变、也不弹框）。
+⚠️ 判定「下拉末项是不是动作项」不要只看枚举到的最后一项 —— 先滚到底再判断。
+
+### D. Qt 的 tooltip 不在 UIA 树里；`Invoke()` 不改键盘焦点（2026-10-10）
+
+两条都是**自动化 harness 的坑**，踩一次记牢（见 `docs/_texture2.ps1` 的注释）：
+
+1. ⚠️ **`setToolTip()` 不会出现在 UIA 的 `HelpText` 里**（实测恒为空串）。
+   想验 tooltip 只能**悬停**：把鼠标移到控件中心 → 等 ~1.6 s → 去 **root 的 Children**
+   （不是 Descendants！tooltip 是 `Qt::ToolTip` **顶层窗**）里找本进程、名字非空的窗口，
+   它的 `Name` 就是 tooltip 全文。读完把鼠标移开，否则它会挡住后面的点击/截图。
+   踩过：拿 `HelpText` 当判据 → 报「tooltip 提到 HitPaw = False」的**假失败**。
+
+2. ⚠️ **`InvokePattern.Invoke()` 是程序化点击，不会改变键盘焦点**；而 `keybd_event`
+   只发给**前台窗口** ⇒ 用 UIA 点完按钮后紧接着发快捷键，键**很可能打到别处**
+   （实测两次 Ctrl+C 全进了 PowerShell 控制台，撤销栈一条没动，看起来像「撤销功能坏了」）。
+   两条对策：① 发键前 `SetForegroundWindow($hwnd)` + 等 250 ms；
+   ② **能点按钮就点按钮**（`InvokePattern`）—— 验「语义」比验「快捷键」稳得多，
+   快捷键本身另有脚本覆盖。
+
+### E. `[P3]::Wheel(...)` 报「不包含名为 Wheel 的方法」= PowerShell 成员名**大小写不敏感**（2026-10-11）
+
+C# 里同时写了 `public const uint WHEEL = 0x0800;` 和 `public static void Wheel(int x, int y, int n)`，
+脚本里 `[P3]::Wheel($x,$y,-10)` 报
+**「方法调用失败，因为 [P3] 不包含名为"Wheel"的方法。」** —— 重跑两轮都一样、`Add-Type` 也不报错。
+
+根因：**PowerShell 的类型成员查找是大小写不敏感的**，`Wheel` 先命中了**常量字段 `WHEEL`**；
+字段不可调用 ⇒ 报「没有这个方法」。加一行诊断把静态方法全打出来就露馅了：
+
+```powershell
+L ("[diag] P3 静态方法: " + (([P3].GetMethods() | ? { $_.IsStatic } | % { $_.Name }) -join ","))
+# → ...SetCursorPos,mouse_event,keybd_event,Key,Click,WindowsOf,Text,Cls     ← Key 在，Wheel 不在
+```
+
+**规矩**：内嵌 C# 里**别让方法名与常量/字段名只差大小写**（`WHEEL` vs `Wheel`、`RECT` vs `Rect`）。
+写探针时顺手把那行 `[diag]` 留着 —— 它把「类型编译得不全」和「调用写错」一眼分开。
+
+### F. Qt 弹窗 / 资源管理器窗口的类名与标题（2026-10-11）
+
+| 目标 | 实测值 |
+|---|---|
+| 原版（Qt4）`QComboBox` 弹窗 | `ClassName = 'QPopup'`，标题 = 主窗口名 |
+| 本工程（Qt6）`QComboBox` 弹窗 | `ClassName = 'Qt690QWindowPopupSaveBits'` —— **不含 "ComboBox"** |
+| Win11 资源管理器文件夹窗口 | `ClassName = 'CabinetWClass'`，标题 = **完整路径 + `" - 文件资源管理器"`** |
+
+⚠️ 两条都踩过、都表现为**静默数出 0**（看着像「功能没生效」，其实窗口就在屏幕上）：
+
+- `_shape_entry.ps1` 老版本按 `Cls($h) -notlike "*ComboBox*"` 过滤弹窗 ⇒ 一条都没匹配上，
+  条目列表静默为空（日志里连「条目数」那行都没有）。**改成 `-like "*Popup*"`**。
+- 数资源管理器窗口时先写 `Text($h) -eq "shapes"`、又写 `-like "*\shapes"` ⇒ 都是 0。
+  实测标题是 `C:\...\build\data\shape\shapes - 文件资源管理器`，**必须以 `-like "*\shapes*"` 结尾带星号**。
+  取证时**先把「所有匹配类的窗口 + 标题」原样打出来**，别直接下结论。
+
+关掉这些窗口：`PostMessageW($h, 0x0010 /*WM_CLOSE*/, 0, 0)`。
+⚠️ PowerShell 工具里 `New-Object -ComObject Shell.Application` 会被**安全策略拦掉**
+（「COM object instantiation can run arbitrary code」）⇒ 关窗脚本写成 `.ps1` 用 P/Invoke，
+现成工具：`docs/_closewin.ps1 -Class CabinetWClass -TitleLike "*\shapes*"`（`-DryRun` 只列不关）。
+
+### G. ⚠️⚠️ 探针「改了状态文件却没生效」：先查**刷新时机**，再查**谁写的**（2026-10-11）
+
+**症状**：探针改 `build/data/shape/custom_shape.png` 后点几下单选，方框（`更多` 旁的「订制形状」）纹丝不动；
+日志里四个用例**全量到同一个数**、结论全是 `True` ⇒ 看着全过，其实**四个都是假阳性**。
+
+**根因（两个独立坑，都踩了）**：
+
+1. **刷新时机**：那个方框的 `refreshCustomPreview()` **只在 ① `loadSettings()`（启动）② `pickCustomShape()`
+   （点「完成」返回 Accepted）时跑**；点形状单选**不**重读文件。⇒ 「改文件 + 点单选」**永远刷不出来**。
+   要测「画过」必须走**真实路径**：开对话框 → 点「完成」（无障碍名 = `完成`）；
+   要测「空白」必须**在 `Start-Process` 之前**就把文件写成纯白（启动那一刻就定死了）。
+   **通用教训：驱动 UI 做断言前，先问「这个状态是在哪个时机读进去的」——时机不对，改多少遍文件都白搭。**
+2. **归因错误**：文件末尾变成 11259 bytes / mtime 15:25:23（正好是上一轮探针的结束时刻）⇒ 一度以为
+   「探针把它写坏了」。加 `FP($tag)`（逐段打 `size + LastWriteTime`）后**证伪**：
+   `[A]→[D]` 全程 size 与 mtime **一个字节都没动**。真相 = 那张文件是**更早某次会话的陈旧产物**，
+   上一轮末尾的「还原」只是把**同样的字节**重写了一遍（`WriteAllBytes` 会更新 mtime）。
+   ⇒ **别用「时间对得上」推断是谁写的**；要判「谁写的」就逐段打 `size + mtime` 点。
+   顺带：备份必须**在最开头取**（探针中途开对话框点来点去，备份取晚了就备份到脏数据）。
+
+**另一个护栏**：键盘兜底（`End`+`Return`）**必须先确认弹窗还可见**再发键 —— 弹窗已关时 `Return` 会落到
+对话框的**默认按钮**（这里是「完成」）上 ⇒ Accepted ⇒ **误写盘**。凡是「用键盘兜底提交弹窗选项」的探针，
+都先 `IsWindowVisible($popup)` 判一下。
+
+## 从原版 PNG 描边还原 SVG 图标（2026-10-10，GiliSoft 两批）
+
+工具链在 `docs/_awicons/`：`trace.py`（选区 6 按钮，29×29 实心）、`trace_smartpen.py`（40×40 实心）、
+`trace_tabs.py`（顶部标签栏 5 个，57×48 **线稿**）、`render_tabs.py`（按真实尺寸回放对照）、
+`tab_proof.py`（三带证据图 原版/描边/应用内实拍）、`sheet_all.py`（70 个原版图标的接触印相，用来挑文件）。
+
+★ 固定配方：`PIL` 取 alpha → `LANCZOS` 上采样 **16×** → `>128` 二值 → `cv2.findContours(RETR_CCOMP)` →
+`approxPolyDP(eps≈4)` → 缩放居中到 `viewBox 0 0 256 256`，输出
+`<path fill="currentColor" fill-rule="evenodd" d="M…Z"/>`（**必须 `currentColor`**，否则 `Theme::icon` 没法重新着色）。
+⚠️ 判「是不是洞」用 `hierarchy[0][i][3] != -1`（RETR_CCOMP 第二层 = 洞）。
+
+⚠️⚠️ **两组原版图标必须用不同的归一化口径**：
+- **实心图标**（选区 6 个、智能笔）：字形撑满画布 ⇒ 按**自身 bbox** 铺满 viewBox。
+- **线稿图标**（`btnTab*`，57×48）：字形只有 14~21 px、四周大量空白 ⇒ 仍按自身 bbox 归一化会被放大到糊掉；
+  必须按 **5 个图标的并集 bbox** 归一化，顺带保住它们之间的**相对大小**（原版「T」14 px 就该比 21 px 的橡皮小）。
+  并集 bbox 实测（上采样后）`289,241 → 622,541`，`scale=0.768769`、`offset=(-222.17,-172.59)`。
+
+⚠️ **不是所有原版 PNG 都能这么描**：`btnHandPoint/btnClearShape/btnUndo` 那批 48×48 是**不透明底**
+（角像素 `[237,238,240,255]`），alpha 恒 255 ⇒ 描出来是整块方块，这条路走不通。
+
+⚠️ **回放校验图容易给出「假低 IoU」**：
+- **多子路径 SVG 必须按 even-odd 逐段 XOR**（对应 `fill-rule="evenodd"`），不能「按面积排序、填最大的再减掉其余」
+  —— 那会把**独立的外轮廓**一起减掉，IoU 假跌到 0.14。
+- 线稿笔画只有 1.5~2 px，**错半个像素 IoU 就腰斩**：1:1 回放 IoU 0.50~0.74 属正常，
+  有意义的是**实际显示尺寸**（20 px）下的 0.84~0.98。别拿 1:1 IoU 当失败判据。
+
+⚠️ 加 SVG **不用改 CMake**（`file(GLOB_RECURSE … CONFIGURE_DEPENDS)` + `qt_add_resources PREFIX /icons BASE resources/icons`），
+但**必须重新构建**；字形名登记在 `src/ui/Theme.cpp` 的 glyph 表（语义名 → `regular/xxx`）。
+⚠️ **一个字形被多处共用时不能覆盖**：编辑页顶部 5 标签另开 `tabCrop/tabRemove/tabDraw/tabFilter/tabText`
+（`crop` 还被「文档漂白」页与裁剪卡「裁剪所选」用、`text` 还被「添加文字」用、`filter` 就是 sparkle）。
+⚠️ 换图标**只换字形**：文字、顺序、无障碍名、`Tool` 枚举值一个都不动（自动化脚本按无障碍名定位）。
+
+⚠️ 裁「顶部标签栏」实拍用 `docs/_tabshot.ps1`：UIA 取 5 个按钮 bounds → `PrintWindow` → `bmp.Clone`。两个坑：
+① 那 5 个名字**同时命中卡片标题**（实测量出 1666×1153 的整窗区域）⇒ 必须筛 `ControlType.CheckBox`
++ `Height ≤ 140` + `Y ≤ 300`，并断言命中数 `≥ 5`；② **PowerShell 工具不回显 stdout** ⇒ 脚本必须自己写日志文件
+（`Say()` 同时 `Add-Content`），否则失败时只看到 `exit 1` + 空日志。✅ 实测标签栏 bounds = `569,241 607x97`（物理像素）。
+
+---
+
+## 离线探针（tools/*.cpp）的两个必踩坑（2026-10-10，做 shapeprobe 时踩的）
+
+1. ⚠️⚠️ **探针必须自己建 `QGuiApplication`**。少了它：**字体**相关的调用（`QFontMetricsF`、
+   `QPainter::drawText`、`QFontDatabase`）会**直接把进程打崩**（不是报错，是静默死掉、
+   bash 只回报 `exit 127`、日志戛然而止），**图片格式插件也加载不了**（`QImage::save(…, "JPEG")`
+   静默返回 false，PNG 却能写 —— 因为 PNG 有内建支持）。`coretest` / `maskprobe` / `griddump`
+   都建了 `QGuiApplication app(argc, argv);`，新探针照抄。链接 `imtool_algo` 就够（Qt6Gui 在里面）。
+   ⚠️ 排查提示：`exit 127` + 日志停在某一例 = 大概率是这个，不是段错误。
+2. ⚠️ **`QTextStream` 必须是 `main` 里的局部变量，不能写成函数内 `static`**。
+   它靠**析构**才 flush；函数内 static 的析构永远不跑 ⇒ 程序跑完了、日志文件 0 字节。
+   稳妥做法：`main` 里 `QTextStream cout(stdout);` + 全局 `QTextStream *g_out`，并在每例之后
+   `out().flush()`（崩了也能看到「崩在哪一例」）。
+
+## 驱动原生文件对话框（QFileDialog 走 native 时）—— 别硬刚，认默认名
+
+`QFileDialog::getSaveFileName` 在 Windows 上是 **Vista+ 的 IFileDialog**，自绘的，UIA 里：
+- 文件名框 = **`Pane id=1001`**（在 `Pane id=FileNameControlHost` 底下，**`id=1001` 全窗出现两次**，
+  地址栏那个也是 1001 ⇒ 必须先定位到 `FileNameControlHost` 再往下找）；
+- 保存按钮 = **`Pane id=1`**（不是 `ControlType.Button`，**没有 `InvokePattern`**，用
+  `NativeWindowHandle` + `BM_CLICK` 最稳）；
+- ⚠️ **`LegacyIAccessiblePattern` 在本机 .NET 的 UIAutomationClient 里不存在**
+  （`[System.Windows.Automation.LegacyIAccessiblePattern]` 直接「找不到类型」，实测确认）。
+- ⚠️ 试过但**不通**的三条路：① `SendKeys` 敲路径 —— 对话框弹出时焦点在**文件列表**上，`^a`+路径全被列表吃掉；
+  ② `SetFocus()` 到文件名框 —— 报「**目标元素无法接收焦点**」（那个 Pane 不可聚焦）；
+  ③ `SetWindowText` 到底下的真 EDIT（`NativeWindowHandle`）—— **API 返回 True 但对话框不认**，
+  照样按默认建议名存盘。
+  ✅ 所以：**别指望改路径**，按「默认建议名 + 上次输出目录」验收，脚本里加一条回退
+  （认不到目标路径就去默认路径复制一份）。`docs/_shape_e2e.ps1` 就是这么做的。
+
+## PowerShell 脚本：`$host` 是只读自动变量
+
+⚠️ 变量名 `$host` 被 PowerShell 占用（`$Host`），赋值报
+「无法覆盖变量 Host，因为该变量为只读变量或常量」——**报错位置指向那一行，但错误类型是
+`SessionStateUnauthorizedAccessException`**，而且 `$ErrorActionPreference = "Stop"` 会让它
+**终止整条 `-Command` 管道**（连 `Out-File` 都不执行、日志文件根本不生成，只看到 `exit 1`）。
+排查手法：外面套一层 try/catch 把异常写进文件 —— 直接 `2>&1 | Out-File` 抓不到（管道被一起终止了）。
+同类雷：`$input` / `$error` / `$args` / `$profile` / `$psitem`。
+
+### ⚠️ 函数名也别用单字母：**别名优先级高于函数**（2026-10-13 踩）
+
+```powershell
+function R($win, $name) { ... }
+R $win "形状"      # ← 报「找不到接受实际参数"形状"的位置形式参数」
+```
+
+PowerShell 的解析顺序是 **别名 > 函数 > cmdlet > 外部命令**，`R` 会命中内置别名
+`r`（= `Invoke-History`），自定义函数**根本没被调用**。同理别用 `L`（易与 `ls`/`lp` 混）、
+`D`、`S` 这类。量测脚本里一律写 `RectOf` / `CardOf` / `LogLine` 这种名字。
+⚠️ 报错信息只指着调用行、不提别名，**第一眼会以为是参数传错了**。
+
+## 截图脚本偶发「使用"2"个参数调用".ctor"时发生异常:"参数无效。"」（2026-10-10，修 `docs/uishot.ps1`）
+
+⚠️⚠️ **症状**：`docs/_shape_shot.ps1` 偶发整批失败，日志只有 `start` + 这一条 EX，三张截图一张没出。
+单独跑 `docs/uishot.ps1` **却次次成功** ⇒ 看着像「wrapper 有问题」，其实不是。
+
+**根因**：`uishot.ps1` 老代码是 `Stop-Process -Force` 之后 **`Start-Sleep -Milliseconds 800`** 就
+`Start-Process`。旧进程还在销毁时新窗口起来，`$proc.MainWindowHandle` 会指向那个**正在死的窗口**，
+`GetWindowRect` 回 **0×0**，最后 `New-Object System.Drawing.Bitmap($rw, $rh)` 抛 GDI+ 的
+`ArgumentException: 参数无效`（= "Parameter is not valid"）。**报错信息完全指不到真正的原因**，
+且 `-Wait` 越短越容易撞上。
+
+**修法（两道防护，都已落地）**：
+1. 杀完进程**轮询到 `Get-Process ImageTool` 真返回空**（40 × 150ms）再起新进程，不用固定 sleep；
+2. 截图前对窗口矩形**重试 20 × 250ms**，并每轮 `$proc.Refresh()` 重取 `MainWindowHandle`；
+   仍为 0 就 `throw` 一条**带 hwnd / exited / 实际尺寸**的消息，而不是让 `Bitmap` 抛天书。
+3. `_shape_shot.ps1` 里**每个 Tab 各自 try**（原来三个调用串在一个 try，第一个失败后两个白跑），
+   末尾统一打 `== 失败项：N ==`。
+
+⚠️ 同类教训：**GDI+「参数无效」= 尺寸/句柄是 0**，先查窗口矩形，别怀疑路径或编码。
+⚠️ `docs/*.ps1` 改完照例跑 `python docs/_bom.py` 归一化（UTF-8 BOM + CRLF）。
+
+---
+
+## ⚠️ `/tmp` 在 bash 与 Windows Python 之间**不是同一个目录**（2026-10-12 踩）
+
+- **Git Bash 的 `/tmp`** = `C:\Users\rain\AppData\Local\Temp`
+- **Windows 版 Python（`D:/Develop/miniconda3/python.exe`）的 `/tmp`** = `C:\tmp`
+
+⇒ 用 Windows Python 读写 `/tmp/xxx` 会**静默操作另一个文件**：不报错、内容却对不上，
+   看起来像「写进去又被改回来」。本轮就是这样把 `build/config/shape.ini` 覆盖成了
+   另一份陈旧内容（5526/150 张/"Ku"），排查了半天以为是文件系统缓存或进程占用。
+
+**规矩**：跨 bash ↔ Windows Python 传文件**一律用绝对 Windows 路径**
+（`C:/Users/rain/Documents/ImageTool/...`），不要用 `/tmp`。
+`ls -la` 看到的 mtime 也可能是另一份文件的时间戳，别用它推断「写入有没有生效」——
+**判据只能是回读内容**。
+
+---
+
+## ⚠️ 验「0 警告」：`sh build.cmd.sh` 说 0 ≠ 真的验过（2026-10-13 踩）
+
+`build.cmd.sh` 是 `cmake --build build 2>&1 | grep -E "error:|FAILED|ninja: |Linking|Building" | head -30`
+—— **警告根本不在 grep 里**。增量构建遇到「无改动 ⇒ 不重编」时输出为空，
+于是「0 警告」和「什么都没编」长得一模一样。**这是最危险的一类假阴性**（同
+`_dump.ps1` 的 `cards: 0`）。
+
+**规矩**：改完代码验警告必须
+```sh
+touch <改过的 .cpp> <改过的 .h>        # 逼 ninja 重编
+export PATH="/c/Qt/6.9.0/mingw_64/bin:/c/Qt/Tools/mingw1310_64/bin:$PATH"
+cmake --build build > docs/_warncheck.log 2>&1
+grep -ciE "warning" docs/_warncheck.log     # 必须是 0
+grep -ciE "error:|FAILED" docs/_warncheck.log
+```
+`touch` 一个**被广泛包含的头**（如 `ParamCard.h`）能一次重编 ~29 个目标，
+是「一次覆盖全部受影响 TU」的省事做法（`[N/29] Building CXX …` 的 N 就是覆盖度）。
+
+---
+
+## ⚠️ 「卡片高度地板」怎么量（2026-10-13 立，脚本 `docs/_ap_height.ps1`）
+
+**症状**：把某个 Tab 的卡片内容压矮 20px，卡片高度却只掉 10px；或者压了完全没反应。
+
+**原因**：`ParamCard` 都摆在 `ParamTabs`（`QTabWidget`）的各个页里，
+`QStackedWidget::sizeHint` 取**所有页 sizeHint 的 max** ⇒ **所有 Tab 的卡片全部等高**。
+所以「是哪个 Tab 在撑高度」**不能看当前 Tab 内哪张卡内容最多**，
+必须量**底边富余**（= 卡片底边 − 最后一行控件底边）：
+
+| 底边富余 | 含义 |
+|---|---|
+| **10** | 理论最小值 ⇒ **这张卡正好卡在自己的 sizeHint，它就是全站地板** |
+| > 10 | 被行高拉伸了，富余 − 10 = 拉伸量 |
+
+10 的来历（`ParamCard` 的盒子账，**这两个常数记住**）：
+```
+顶距 = QSS margin-top 7 + padding 4 + border 1 + box_ 上 margin 5 = 17
+底边富余最小值 = 底衬(padding 4 + border 1) + 末尾弹性项**之前那 5px spacing** = 10
+⇒ 卡片 sizeHint = 5 + Σ(行高+行间距) + 5 + 17 = 内容 + 27
+```
+⚠️ 末尾那个 `addStretch(1)` **前面**也有一个 `box_->setSpacing(5)` 的间距，别漏算它。
+
+**手法**：`docs/_ap_height.ps1` 逐个 Tab 切过去，量每张卡的 rect + 若干「可能是末行」的
+控件 rect，直接打「底边富余」。判读顺序：
+1. 富余 = 10 的那张卡 = 地板，改别的卡没用；
+2. 想让卡片更矮，必须动**地板那张卡**（可能在另一个 Tab）；
+3. 富余最小的**当前 Tab** 卡如果 > 10，说明本 Tab 已不是瓶颈。
+
+---
+
+## ⚠️ PowerShell 抓原生程序的**中文 stdout** 会变成乱码（2026-10-13 立）
+
+**症状**：`& .\build\shapeprobe.exe $dir | Out-File -Encoding utf8 $log` 出来的日志里，
+中文全成了「鐓х墖 12 寮?」「鑷姩椤?1锛?」—— 判据行一条都匹配不上，脚本静默全红。
+
+**原因**：shapeprobe 往 stdout 写的是 **UTF-8 字节**；PowerShell 用
+`[Console]::OutputEncoding`（本机 = GBK/CP936）去**解码**原生进程的输出，解错了再按
+`-Encoding utf8` 重新编码 ⇒ 双重转换，不可逆。
+
+**修法**（在**调用前**设一次，本进程内一直有效）：
+```powershell
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+```
+验证方式：把捕获的日志和 bash 直跑的日志 `diff`，除路径行外应**完全一致**。
+
+⚠️ 不要试图用 `Start-Process -RedirectStandardOutput`（能拿原始字节，但被沙箱拦，见下），
+也不要 `cmd /c ... > file`（同样被拦）。
+
+## ⚠️ 本机沙箱**禁** `Start-Process` 与 `cmd /c`（2026-10-13 立）
+
+* `cmd /c "..."` → 直接报 `Command blocked for security: cmd.exe cannot be used`。
+* `Start-Process` → **不报错、静默什么都不做**：重定向出来的日志 0 字节、目标目录是空的，
+  `$p.ExitCode` 还是 0 ⇒ 极易误判成「跑过了、没输出」。
+  （`docs/_ap_layout.ps1` 里那句 `Start-Process -FilePath $exe -PassThru` 属于**真实桌面会话**
+   才能用；在沙箱里跑 GUI 层要改用 `-UiReuse` 复用磁盘上已有的日志。）
+
+⇒ 跑命令行工具一律用 `& exe args | Out-File`；需要原始字节就配合上面的 UTF-8 设置。
+
+## ⚠️ `Get-Content` 读**无 BOM 的 UTF-8** 会按 ANSI 解码（2026-10-13 立）
+
+`docs/_shapegate_baseline.txt` 是**无 BOM** 的 UTF-8（这样 bash `diff`/`grep` 才干净），
+但 `Get-Content -LiteralPath $f` 默认按本机 ANSI（GBK）解码 ⇒ 中文键全变乱码
+（`engine/default/png/定制` → `engine/default/png/瀹氬埗`），于是**每一项都报「实际=<缺失>」**，
+真失败被 100 多条噪声淹没。
+
+**修法**：读无 BOM 的 UTF-8 一律显式写 `Get-Content -LiteralPath $f -Encoding UTF8`。
+（带 BOM 的文件不用管，`Get-Content` 会自动识别 —— `Out-File -Encoding utf8` 在 PS5.1 下
+**是带 BOM 的**，所以本项目那些 `.log` 都安全。）
+
+## ⚠️ `-match` 会**覆盖** `$Matches`（2026-10-13 立）
+
+```powershell
+if ($t -match '^(\S+) y= -?\d+ h= (\d+)') {        # ① 名字在 $Matches[1]
+    $keys["ui/卡高/$($Matches[1])"] = $Matches[2]   # ✓ 这里 $Matches 还是 ① 的
+    if ($t -match '富余=(-?\d+)') {                 # ② 又把 $Matches 覆盖了
+        $keys["ui/卡底边富余/$($Matches[1])"] = $Matches[1]   # ✗ 拿到的是富余额本身
+    }
+}
+```
+实测后果：键名全变成 `ui/卡底边富余/10=10`，而且两张卡富余都是 20 时**被哈希表吞掉一项**
+（9 张卡只剩 8 条）。**修法**：在跑第二条 `-match` **之前**把需要的东西先取到局部变量。
+

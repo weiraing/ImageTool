@@ -41,7 +41,6 @@ namespace {
 
 std::vector<double> gaussianKernel(int ksize, double sigma)
 {
-    // cv2.getGaussianKernel：sigma > 0 时核值 ∝ exp(-0.5 * (x/sigma)²) 归一化
     std::vector<double> kernel{std::vector<double>(size_t(ksize))};
     const double center = (ksize - 1) / 2.0;
     double sum = 0;
@@ -105,9 +104,6 @@ Plane gaussianBlur(const Plane &src, int width, int height, int ksize, double si
 bool estimateAffinePartial2D(const std::vector<std::array<double, 2>> &src,
                              const std::vector<std::array<double, 2>> &dst, Affine &out)
 {
-    // 2D 相似变换最小二乘（Umeyama）：dst ≈ s·R·(src - μs) + μd + t
-    // 参考实现（cv2.estimateAffinePartial2D）用 LMEDS；人脸检测置信度高时
-    // 与最小二乘一致。
     const size_t n = std::min(src.size(), dst.size());
     if (n < 2)
         return false;
@@ -166,7 +162,7 @@ Plane warpAffine(const Plane &src, int srcW, int srcH, const Affine &m,
             const int x0 = int(std::floor(sx));
             const int y0 = int(std::floor(sy));
             if (x0 < -1 || x0 >= srcW || y0 < -1 || y0 >= srcH)
-                continue;   // 完全越界保持 borderValue
+                continue;
             const double wx = sx - x0, wy = sy - y0;
             auto at = [&](int xi, int yi) -> float {
                 if (xi < 0 || xi >= srcW || yi < 0 || yi >= srcH)
@@ -244,7 +240,6 @@ std::vector<int> nms(const std::vector<std::array<float, 5>> &dets, float iouThr
 
 namespace {
 
-// sRGB → 线性 RGB
 inline double srgbToLinear(double c)
 {
     return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
@@ -253,7 +248,7 @@ inline double linearToSrgb(double c)
 {
     return c <= 0.0031308 ? 12.92 * c : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055;
 }
-inline double fxyz(double t)   // XYZ → Lab 的非线性段
+inline double fxyz(double t)
 {
     return t > 0.008856 ? std::cbrt(t) : 7.787 * t + 16.0 / 116.0;
 }
@@ -270,7 +265,6 @@ void rgbToLab(const float *rgb, float *lab)
     const double r = srgbToLinear(std::clamp(rgb[0], 0.f, 1.f));
     const double g = srgbToLinear(std::clamp(rgb[1], 0.f, 1.f));
     const double b = srgbToLinear(std::clamp(rgb[2], 0.f, 1.f));
-    // sRGB D65 → XYZ
     const double X = (0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.95047;
     const double Y = (0.212671 * r + 0.715160 * g + 0.072169 * b);
     const double Z = (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.08883;
@@ -295,13 +289,6 @@ void labToRgb(const float *lab, float *rgb)
     rgb[0] = float(std::clamp(linearToSrgb(rl), 0.0, 1.0));
     rgb[1] = float(std::clamp(linearToSrgb(gl), 0.0, 1.0));
     rgb[2] = float(std::clamp(linearToSrgb(bl), 0.0, 1.0));
-}
-
-void swapRB(Planes &p)
-{
-    const size_t pixels = size_t(p.width) * p.height;
-    for (size_t i = 0; i < pixels; ++i)
-        std::swap(p.data[i], p.data[2 * pixels + i]);
 }
 
 } // namespace superres

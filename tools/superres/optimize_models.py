@@ -18,11 +18,25 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]          # 仓库根
-sys.path.insert(0, str(ROOT / "superres" / "engine" / "src"))
+
+
+def ensure_ddcolor_src() -> None:
+    """DDColor 模型定义来源（替代已随 Python 引擎删除的 si_core._vendor.ensure_ddcolor）。
+
+    源码放 third_party/DDColor（gitignore 的本地资源，仓库自带精简版 basicsr，
+    导入无训练依赖）；缺失时浅克隆官方仓库。basicsr / ddcolor 都从仓库根导入。
+    """
+    src = ROOT / "third_party" / "DDColor"
+    if not (src / "ddcolor" / "pipeline.py").exists():
+        src.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "--depth", "1",
+                        "https://github.com/piddnad/DDColor", str(src)], check=True)
+    sys.path.insert(0, str(src))
 
 
 def convert_fp16_onnx(input_path: str, output_path: str) -> None:
@@ -40,9 +54,9 @@ def export_ddcolor_onnx(input_path: str, output_path: str, input_size: int = 512
     import numpy as np
     import torch
 
-    from si_core._vendor import ensure_ddcolor
-    ensure_ddcolor()
-    from ddcolor import DDColor, build_ddcolor_model
+    ensure_ddcolor_src()
+    from ddcolor.pipeline import build_ddcolor_model
+    from ddcolor import DDColor
 
     model = build_ddcolor_model(
         DDColor, model_path=input_path, input_size=input_size,

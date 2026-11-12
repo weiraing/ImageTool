@@ -192,6 +192,14 @@ OutFormat formatOfSuffix(const QString &suffix)
     return OutFormat::Png;
 }
 
+// 覆盖原图片 = 写回同一个路径、扩展名不变，编码器实际只会产这三种字节流；
+// 「.bmp 里装 PNG 数据」的内容与扩展名不符的坏文件 —— 这类源必须拒改。
+bool suffixOverwriteSafe(const QString &suffix)
+{
+    return suffix == QLatin1String("jpg") || suffix == QLatin1String("jpeg")
+        || suffix == QLatin1String("png") || suffix == QLatin1String("webp");
+}
+
 QString formatSuffix(OutFormat fmt, const QString &sourcePath)
 {
     OutFormat resolved = fmt;
@@ -205,14 +213,13 @@ QString formatSuffix(OutFormat fmt, const QString &sourcePath)
 }
 
 // 按 params.sizeMode 把图像调整到目标尺寸。返回原图 = 不需要调整（或调整失败）。
-// ⚠️ 必须排在格式预处理之前：调色板量化要基于**最终尺寸**的颜色分布，
-//    反过来先量化再缩放会把色带插值糊掉。
+// ⚠️ 必须排在格式预处理之前：量化要基于最终尺寸的颜色分布，先量化再缩放会把色带插值糊掉。
 static QImage resizeForOutput(const QImage &img, const CompressParams &params)
 {
     QSize target;
     switch (params.sizeMode) {
     case SizeMode::Percent: {
-        const int pct = qBound(20, params.scalePercent, 200);   // 与界面滑块范围一致
+        const int pct = qBound(20, params.scalePercent, 200);
         if (pct == 100)
             return img;
         target = QSize(qMax(1, qRound(img.width() * pct / 100.0)),
@@ -236,9 +243,7 @@ static QImage resizeForOutput(const QImage &img, const CompressParams &params)
     case SizeMode::None:
         return img;
     }
-    // 宽高都已按同一比例算好，交给重采样器按 IgnoreAspectRatio 落到精确的目标尺寸。
-    // 核函数由 params.scaleAlgo 选（见 core/image/Resample.h），默认「自动」=
-    // 缩小面积平均 / 放大双三次。
+    // 宽高已按同一比例算好，交给重采样器按 IgnoreAspectRatio 落到精确目标尺寸；
     const QImage scaled = resampleImage(img, target, params.scaleAlgo);
     return scaled.isNull() ? img : scaled;   // 缩放失败就退回原图，别把整张丢掉
 }
@@ -248,10 +253,8 @@ QImage prepareForFormat(const QImage &img, OutFormat fmt, const CompressParams &
     if (img.isNull())
         return img;
 
-    // ① 先按「输出尺寸」（比例 / 统一宽 / 统一高）调整，见 resizeForOutput 的说明。
     QImage src = resizeForOutput(img, params);
 
-    // ② 再按目标格式做预处理
     OutFormat resolved = fmt;
     if (resolved == OutFormat::Keep)
         resolved = OutFormat::Png;
@@ -276,8 +279,6 @@ QString outputPathFor(const QString &srcPath, const QString &outDir, const Compr
 {
     if (params.outputMode == OutputMode::Overwrite)
         return srcPath;
-    // 「原路径重命名」落在源文件自己的目录里，与调用方给的 outDir 无关
-    //（那是「指定路径」用的；两档都用 QFileInfo 取绝对路径，避免相对路径拼出怪结果）
     const QString dir = params.outputMode == OutputMode::RenameInPlace
                             ? QFileInfo(srcPath).absolutePath()
                             : outDir;
@@ -290,7 +291,11 @@ qint64 estimateSize(const QImage &img, OutFormat fmt, const QString &suffix,
 {
     if (img.isNull())
         return -1;
-    const OutFormat target = fmt == OutFormat::Keep ? formatOfSuffix(suffix) : fmt;
+    // 覆盖档与 compressFile 同口径：目标格式强制按源后缀解析；不安全格式拿不出结果
+    const bool overwrite = overwritesSource(params.outputMode);
+    if (overwrite && !suffixOverwriteSafe(suffix))
+        return -1;
+    const OutFormat target = (overwrite || fmt == OutFormat::Keep) ? formatOfSuffix(suffix) : fmt;
     const QByteArray bytes = encodeToBytes(prepareForFormat(img, target, params), target, params);
     return bytes.isEmpty() ? -1 : qint64(bytes.size());
 }
@@ -300,11 +305,14 @@ QImage compressForPreview(const QImage &img, OutFormat fmt, const QString &sourc
 {
     if (img.isNull())
         return {};
-    const OutFormat target = fmt == OutFormat::Keep ? formatOfSuffix(sourceSuffix) : fmt;
+    // 同 estimateSize：覆盖档预览必须与实际写盘的字节流一致
+    const bool overwrite = overwritesSource(params.outputMode);
+    if (overwrite && !suffixOverwriteSafe(sourceSuffix))
+        return {};
+    const OutFormat target = (overwrite || fmt == OutFormat::Keep) ? formatOfSuffix(sourceSuffix) : fmt;
     const QByteArray bytes = encodeToBytes(prepareForFormat(img, target, params), target, params);
     if (bytes.isEmpty())
         return {};
-    // 解码回来 —— 有损压缩的块效应、量化的色带都在这一步体现出来。
     QImage decoded;
     if (!decoded.loadFromData(bytes))
         return {};
@@ -325,7 +333,11 @@ CompressResult compressFile(const QString &srcPath, const QString &outDir,
     }
     const QString srcSuffix = QFileInfo(srcPath).suffix().toLower();
     // 覆盖原图片时**强制保持原格式**：写回同一个路径，扩展名不能变，
-    // 否则会出现「.png 文件里装着 JPEG 数据」这种内容与扩展名不符的情况。
+    // 会被兜底编码成 PNG 写回原路径，这类源文件直接报错跳过。
+    if (overwritesSource(params.outputMode) && !suffixOverwriteSafe(srcSuffix)) {
+        res.error = QCoreApplication::translate("Compress", "覆盖原图片不支持 %1 格式").arg(srcSuffix);
+        return res;
+    }
     const OutFormat target = (overwritesSource(params.outputMode) || params.format == OutFormat::Keep)
         ? formatOfSuffix(srcSuffix)
         : params.format;
@@ -341,8 +353,6 @@ CompressResult compressFile(const QString &srcPath, const QString &outDir,
 
     res.outPath = outputPathFor(srcPath, outDir, params);
     QDir().mkpath(QFileInfo(res.outPath).absolutePath());
-    // QSaveFile：先写同目录临时文件，commit() 时才原子替换目标。
-    // 「直接覆盖源文件」时这一步很关键 —— 写到一半失败（磁盘满 / 被占用）不会把原文件毁掉。
     QSaveFile file(res.outPath);
     if (!file.open(QIODevice::WriteOnly)) {
         res.error = QCoreApplication::translate("Compress", "无法写入输出文件");

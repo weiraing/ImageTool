@@ -5,13 +5,13 @@
 namespace algo {
 
 enum class BleachMode {
-    BlackWhite, // 黑白漂白
-    Color,      // 彩色漂白（保留红/蓝笔、公章等彩色内容）
+    BlackWhite,
+    Color,
 };
 
 enum class BleachAlgo {
-    Realtime,    // 实时：均值背景除法
-    Fast,        // 快速：中值背景除法
+    Realtime,
+    Fast,
     Adaptive,    // 自适应阈值（Sauvola 风格）
 };
 

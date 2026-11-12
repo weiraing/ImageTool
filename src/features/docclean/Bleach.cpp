@@ -7,7 +7,6 @@
 
 namespace algo {
 
-// 背景归一化：out = (g / bg) * 255，再做黑白场拉伸
 static GrayBuf normalizeByBackground(const QImage &src, BleachAlgo algo,
                                      int strength, int depth)
 {
@@ -24,14 +23,11 @@ static GrayBuf normalizeByBackground(const QImage &src, BleachAlgo algo,
         bg = upsampleBilinear(small_, g.w, g.h);
     }
 
-    // strength: 漂白强度（背景更白，黑白场拉伸更狠）
-    // depth: 字迹深度（gamma>1 压暗中间调，字更黑）
     const float floorBg = 60.f;                        // 防止黑背景除零放大
-    const float blackCut = 6.f + strength * 0.45f;     // 6..51
-    const float whiteCut = 245.f - strength * 0.5f;    // 245..195
-    const float gamma = 1.f + depth / 60.f;            // 1..2.67
+    const float blackCut = 6.f + strength * 0.45f;
+    const float whiteCut = 245.f - strength * 0.5f;
+    const float gamma = 1.f + depth / 60.f;
 
-    // pow 查表加速
     constexpr int kLut = 4096;
     float lut[kLut + 1];
     for (int i = 0; i <= kLut; ++i)
@@ -53,7 +49,6 @@ static GrayBuf sauvolaBleach(const QImage &src, int strength, int depth)
     GrayBuf g = toGray(src);
     const int w = g.w, h = g.h;
 
-    // 积分图与平方积分图
     std::vector<double> isum(size_t(w + 1) * (h + 1), 0);
     std::vector<double> isq(size_t(w + 1) * (h + 1), 0);
     auto idx = [w](int y, int x) { return size_t(y) * (w + 1) + x; };
@@ -68,7 +63,7 @@ static GrayBuf sauvolaBleach(const QImage &src, int strength, int depth)
     }
     const int r = std::max(8, int(w * 0.02f));
     // strength 控制 k（阈值偏移），depth 控制输出对比
-    const double k = 0.34 - strength * 0.0024; // 0.1..0.34
+    const double k = 0.34 - strength * 0.0024;
     const double R = 128.0;
 
     for (int y = 0; y < h; ++y) {
@@ -110,12 +105,11 @@ QImage bleach(const QImage &src, BleachMode mode, BleachAlgo algo,
         for (int x = 0; x < w; ++x) {
             const QRgb p = line[x];
             if (mode == BleachMode::Color) {
-                // 饱和度高的像素（红/蓝笔、公章）保留原色并提亮
                 const int mx = std::max({qRed(p), qGreen(p), qBlue(p)});
                 const int mn = std::min({qRed(p), qGreen(p), qBlue(p)});
                 const int sat = mx == 0 ? 0 : (mx - mn) * 100 / mx;
                 if (sat > colorThreshold && mx < 245) {
-                    const float lift = 0.35f; // 向白色提亮，保留色相
+                    const float lift = 0.35f;
                     dst[x] = qRgb(int(qRed(p) + (255 - qRed(p)) * lift),
                                   int(qGreen(p) + (255 - qGreen(p)) * lift),
                                   int(qBlue(p) + (255 - qBlue(p)) * lift));

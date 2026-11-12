@@ -106,9 +106,6 @@ QStringList expandDropUrls(const QList<QUrl> &urls)
 
 QStringList filterOutSuffixedProducts(const QStringList &paths, const QStringList &suffixes)
 {
-    // 「输出落在源目录、文件名只比源文件多一个后缀」的产物（a.jpg → a_min.jpg），
-    // 不拦的话每跑一次就多一层（a_min.jpg → a_min_min.jpg）。
-    // 判据：去掉扩展名后**已经以某个后缀结尾**的，就是上一轮的产物，跳过。
     QStringList kept;
     kept.reserve(paths.size());
     for (const QString &p : paths) {

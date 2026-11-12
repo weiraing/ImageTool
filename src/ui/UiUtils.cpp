@@ -23,17 +23,13 @@ namespace ui {
 
 namespace {
 
-// 宿主控件右侧「非输入区」的宽度 —— 单位标签要摆在它左边，输入区留白也要避开它。
-//   · 可编辑 QComboBox 的下拉箭头：Theme 样式表 `QComboBox::drop-down { width: 16px; }`
-//   · QSpinBox / QDoubleSpinBox 的上下按钮：`width: 15px` + 1px 左边框 = 16
-// 两者恰好同为 16，所以一个常量够用。⚠️ 改样式表里的宽度时这里要一起改，
-// 否则单位会压到箭头/按钮上（或离得太远）。
+// 宿主控件右侧「非输入区」的宽度：可编辑下拉框的下拉箭头与数字框上下按钮恰好同为 16px。
+// ⚠️ 改样式表里的宽度时这里要一起改，否则单位会压到箭头/按钮上。
 constexpr int kTrailingWidth = 16;
 constexpr int kUnitGap = 6;
 
-// 宿主控件的输入区：可编辑下拉框和数字框内部都挂着一个 QLineEdit。
-// ⚠️ QAbstractSpinBox::lineEdit() 是 **protected** 的（QSpinBox / QDoubleSpinBox 也没公开它），
-//    所以数字框只能靠 findChild 取到内部那个 lineEdit；下拉框有公开的 lineEdit()。
+// 宿主控件的输入区（可编辑下拉框和数字框内部都挂着一个 QLineEdit）。
+// ⚠️ QAbstractSpinBox::lineEdit() 是 protected，数字框只能靠 findChild 取；下拉框有公开 lineEdit()。
 QLineEdit *hostLineEdit(QWidget *host)
 {
     if (auto *combo = qobject_cast<QComboBox *>(host))
@@ -55,10 +51,8 @@ void placeUnitSuffix(QWidget *host, QLabel *label)
     const int h = qMin(label->sizeHint().height(), qMax(12, host->height() - 4));
     label->setGeometry(host->width() - kTrailingWidth - kUnitGap - w,
                        (host->height() - h) / 2, w, h);
-    label->raise();   // 盖在 lineEdit 之上（同父同层，后建的本来就在上面，这里只是保险）
+    label->raise();
 
-    // 输入区会一直铺到箭头/按钮左边 —— 不给它留白，长数字就会钻到单位底下。
-    // 用输入框自己的几何反推「距宿主右边缘还有多远」，这样不受样式表内边距影响。
     if (QLineEdit *le = hostLineEdit(host)) {
         const QRect g = le->geometry();
         const int rightGap = host->width() - (g.x() + g.width());
@@ -76,7 +70,7 @@ public:
         : QObject(host), host_(host), label_(label)
     {
         host->installEventFilter(this);
-        label->installEventFilter(this);   // setText → LayoutRequest（宽度变了）
+        label->installEventFilter(this);
     }
 
     void place() { placeUnitSuffix(host_, label_); }
@@ -112,39 +106,29 @@ private:
     QLabel *label_;
 };
 
-// QComboBox / QAbstractSpinBox 两种宿主的公共实现：建标签、设字体与样式、
-// 给宿主加宽、挂事件过滤器、先摆一次。
 QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
 {
     auto *label = new QLabel(unit, host);
-    label->setObjectName(QStringLiteral("UnitSuffix"));   // 名字保留，便于排查
+    label->setObjectName(QStringLiteral("UnitSuffix"));
     label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     // 只是「画」在框里：鼠标事件穿透（点它等于点输入框），也不进焦点链。
     label->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     label->setFocusPolicy(Qt::NoFocus);
 
-    // 比正文小一号（应用字体是 9pt 微软雅黑 → 这里 8pt）。
-    // ⚠️ 字号在代码里定，不能只靠样式表 —— attachUnitSuffix 要立刻量它的宽度来给
-    //    宿主加宽，样式表的字体要等 polish 之后才生效，那时已经量晚了。
+    // 比正文小一号（9pt → 8pt）。⚠️ 字号在代码里定：要立刻量宽度给宿主加宽，
     QFont f = host->font();
     if (f.pointSizeF() > 1.0)
         f.setPointSizeF(f.pointSizeF() - 1.0);
     label->setFont(f);
 
-    // ⚠️ 颜色/字号走**控件自己的样式表**，不用全局 `QLabel#UnitSuffix`：
-    //    实测挂在 QComboBox / QAbstractSpinBox 下的 QLabel 收不到全局的 ID 选择器
-    //    （`#UnitSuffix` / `QLabel#UnitSuffix` 都不生效），于是颜色被
-    //    `QGroupBox QLabel{color:{{text}}}` 按默认深色画出来了（实测像素 #1B1B1B）。
-    //    控件级样式表优先级最高，且不受这条规则影响，最稳。
+    // ⚠️ 颜色/字号走控件自己的样式表：挂在 QComboBox/QAbstractSpinBox 下的 QLabel 收不到全局
+    //    ID 选择器，会被 QGroupBox QLabel 按默认深色画；控件级样式表优先级最高，最稳。
     label->setStyleSheet(QStringLiteral("color: %1; background: transparent;"
                                         " font-size: 8pt; padding: 0px;")
                              .arg(QLatin1String(Theme::kTextMuted)));
 
-    // 给宿主右侧腾出单位的位置：单位不进控件自己的文字，定宽时自然没把它算进去。
-    // hugEditableCombo() / hugSpin() 都用 setFixedWidth 定宽 → 这里读 maximumWidth() 拿基准再加。
-    // ⚠️ extra **不含 kTrailingWidth** —— hugSpin 的 kSpinChrome(42) 与 hugEditableCombo 的 +48
-    //    里都已经算过箭头/按钮的宽度，这里再加一次会让控件凭空宽 16px：整行（addRow）看不出问题，
-    //    一放进「一行两列 / 三列」就顶破卡片右边界，输入框右边框被裁（用户反馈过「内存块」那一格）。
+    // 给宿主右侧腾出单位的位置（hugSpin/hugEditableCombo 定宽时没算单位 → 读 maximumWidth 作基准再加）。
+    // ⚠️ extra 不含 kTrailingWidth —— 箭头/按钮宽度那两处已算过，再加会顶破一行两列/三列的卡片右边界。
     const QFontMetrics fm(f);
     const int extra = kUnitGap + fm.horizontalAdvance(unit) + 4;
     if (host->maximumWidth() != QWIDGETSIZE_MAX
@@ -155,7 +139,7 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
     }
 
     new UnitSuffixPlacer(host, label);   // 自己注册事件过滤器，宿主析构时一起回收
-    placeUnitSuffix(host, label);        // 先摆一次（首次 show 前宿主尺寸可能还是默认值，之后会被纠正）
+    placeUnitSuffix(host, label);
     return label;
 }
 
@@ -164,11 +148,14 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
 void requestThumbnail(const QString &path, const QSize &max, const QPointer<QObject> &owner,
                       std::function<void(const QImage &)> onReady)
 {
-    // 缩略图是「发出去就不管」的任务 → 用 QThreadPool::start，不必造一个用不到的 QFuture
     QThreadPool::globalInstance()->start([path, max, owner, onReady = std::move(onReady)] {
         const QImage thumb = algo::loadThumbnail(path, max);
-        QMetaObject::invokeMethod(owner.data(), [onReady, thumb] { onReady(thumb); },
-                                  Qt::QueuedConnection);
+        // 投递给 qApp 而不是 owner.data()：判空与传参之间对象可能析构（R07 同类）；
+        // 落地时经 QPointer 守卫兜底
+        QMetaObject::invokeMethod(qApp, [owner, onReady, thumb] {
+            if (owner)
+                onReady(thumb);
+        }, Qt::QueuedConnection);
     });
 }
 
@@ -222,19 +209,37 @@ void setUnitSuffix(QLabel *label, const QString &unit)
         return;
     label->setText(unit);
     // setText 会发 LayoutRequest 让 UnitSuffixPlacer 重排，但那依赖事件送达；
-    // 这里直接再摆一次，保证「换单位」立刻生效（标签宽度是随文字变的）。
     if (QWidget *host = label->parentWidget())
         placeUnitSuffix(host, label);
 }
 
-bool printImageCentered(QWidget *parent, const QImage &img, const QString &dialogTitle)
+void stampBrushStroke(QPainter &p, const QPointF &from, const QPointF &to,
+                      double radius, const QBrush &brush)
+{
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(Qt::NoPen);
+    p.setBrush(brush);
+    const double step = std::max(1.0, radius / 4.0);
+    const QLineF seg(from, to);
+    const int n = int(std::ceil(seg.length() / step));
+    for (int i = 0; i <= n; ++i)
+        p.drawEllipse(seg.pointAt(double(i) / std::max(n, 1)), radius, radius);
+}
+
+bool printImageCentered(QWidget *parent, const QImage &img, const QString &dialogTitle,
+                        const QString &printerName)
 {
     QPrinter printer(QPrinter::HighResolution);
+    if (!printerName.isEmpty())
+        printer.setPrinterName(printerName);
     QPrintDialog dialog(&printer, parent);
     dialog.setWindowTitle(dialogTitle);
     if (dialog.exec() != QDialog::Accepted)
         return false;
     QPainter painter(&printer);
+    // 打印机打开失败（脱机/驱动问题）时绘制调用全部静默无效，不能当成功报给调用方
+    if (!painter.isActive())
+        return false;
     const QRectF page = painter.viewport();
     QSizeF size(img.size());
     size.scale(page.size(), Qt::KeepAspectRatio);
@@ -242,6 +247,68 @@ bool printImageCentered(QWidget *parent, const QImage &img, const QString &dialo
                           (page.height() - size.height()) / 2.0);
     painter.drawImage(QRectF(topLeft, size), img);
     return true;
+}
+
+namespace {
+
+// 跟着按钮的 EnabledChange 事件换图标的过滤器（QSS 接管绘制后 QIcon::Disabled 不会被画，
+// 只能在状态变化时主动换图标，见 UiUtils.h 里 paintIconOnState）。
+class IconStateFilter : public QObject
+{
+public:
+    IconStateFilter(QPushButton *btn, const QString &glyph, int px,
+                    QColor normal, QColor disabled, QColor checked)
+        : QObject(btn), btn_(btn), glyph_(glyph), px_(px)
+        , normal_(std::move(normal)), disabled_(std::move(disabled))
+        , checked_(std::move(checked))
+    {
+        // 选中态没有对应的 QEvent，只能挂按钮自己的 toggled 信号。
+        if (btn_ && checked_.isValid()) {
+            btn_->setCheckable(true);
+            connect(btn_, &QPushButton::toggled, this, [this] { apply(); });
+        }
+        apply();
+    }
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override
+    {
+        if (ev->type() == QEvent::EnabledChange)
+            apply();
+        return QObject::eventFilter(obj, ev);
+    }
+
+private:
+    void apply()
+    {
+        if (!btn_)
+            return;
+        QColor c = normal_;
+        if (!btn_->isEnabled())
+            c = disabled_;
+        else if (checked_.isValid() && btn_->isChecked())
+            c = checked_;
+        btn_->setIcon(Theme::iconDual(glyph_, px_, c, disabled_));
+    }
+
+    QPointer<QPushButton> btn_;
+    QString glyph_;
+    int px_;
+    QColor normal_;
+    QColor disabled_;
+    QColor checked_;
+};
+
+} // namespace
+
+void paintIconOnState(QPushButton *btn, const QString &glyph, int px,
+                      const QColor &normal, const QColor &disabled,
+                      const QColor &checked)
+{
+    if (!btn)
+        return;
+    btn->setIconSize(QSize(px, px));
+    new IconStateFilter(btn, glyph, px, normal, disabled, checked);
 }
 
 } // namespace ui

@@ -1,14 +1,22 @@
-// 核心算法离线验证工具：对测试图跑漂白/检测/校正，输出结果供人工检查
+#include "core/config/AppConfig.h"
 #include "core/image/Filters.h"
 #include "core/io/ImageIO.h"
 #include "features/compress/Compress.h"
 #include "features/docclean/Bleach.h"
 #include "features/docclean/DocDetect.h"
 #include "features/docclean/PaperOutput.h"
+#include "features/edit/EditSession.h"
+#include "features/edit/Filters.h"
+#include "features/edit/Inpaint.h"
+#include "features/edit/Transform.h"
 #include "features/hwsim/HwSim.h"
+#include "features/idphoto/IdAdjust.h"
+#include "features/idphoto/IdCloth.h"
+#include "features/idphoto/IdDetail.h"
 #include "features/idphoto/IdLayout.h"
 #include "features/idphoto/IdMatting.h"
 #include "features/idphoto/IdPipeline.h"
+#include "features/idphoto/IdRotate.h"
 #include "features/idphoto/IdSpecs.h"
 #include "features/mosaic/Mosaic.h"
 #include "features/superres/Onnx.h"
@@ -19,6 +27,7 @@
 #include "features/superres/Pipelines.h"
 #include "features/superres/SuperRes.h"
 #include "features/superres/SuperResImg.h"
+#include "ui/UndoStack.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -27,21 +36,22 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFontDatabase>
-#include <QGuiApplication>   // QFontDatabase 需要 QGuiApplication（手写模拟的字体加载）
+#include <QGuiApplication>
 #include <QImage>
 #include <QMap>
 #include <QPainter>
 #include <QSet>
 #include <QTextStream>
 
+#include <array>
+
 #include <cmath>
+#include <random>
+#include <vector>
 
 using namespace algo;
 
-// 「还是基准矩形（或它的转置）」判据：条带模型要把整幅均匀摊到画布下边缘，
-// 行高会被拉伸（原版同样如此：27 行摊 1712 px ⇒ 每行 63.4 而非理想的 62.4），
-// 所以按**比例**放行 4%，再给 1.5 px 的取整余量。
-// 早先那个「竖版 = 把横版格拉高到 tw·A（17 → 22.7，差 33%）」的错误照样拦得住。
+// 条带模型判据：整幅均匀摊到画布下缘，行高被拉伸（原版同样如此）⇒ 按比例放行 4% + 1.5px 取整余量；「竖版 = 把横版格拉高」的错法照样拦得住。
 static bool nearCell(double v, double want)
 {
     return qAbs(v - want) <= qMax(1.5, want * 0.04);
@@ -49,8 +59,11 @@ static bool nearCell(double v, double want)
 
 int main(int argc, char *argv[])
 {
-    // QGuiApplication：手写模拟要 QFontDatabase 从 TTF 动态加载字体
     QGuiApplication app(argc, argv);
+    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
+        + QString::number(QCoreApplication::applicationPid());
+    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
+    QDir().mkpath(gateCfgDir);
     QTextStream out(stdout);
 
     const QString inDir = argc > 1 ? QString::fromLocal8Bit(argv[1])
@@ -78,7 +91,6 @@ int main(int argc, char *argv[])
         // 平场：权重没归一化的话缩放后亮度会漂（边界塌 / 整体变暗）
         QImage flat(37, 23, QImage::Format_ARGB32);
         flat.fill(QColor(70, 130, 200, 255));
-        // 1px 棋盘格按 2:1 缩小：面积平均 / 双三次 / Lanczos 都该得到中灰 128，最近邻只会是 0 或 255
         QImage checker(64, 64, QImage::Format_ARGB32);
         for (int y = 0; y < 64; ++y)
             for (int x = 0; x < 64; ++x)
@@ -100,22 +112,19 @@ int main(int argc, char *argv[])
 
             const QImage ch = resampleImage(checker, QSize(32, 32), a);
             const int mid = ch.isNull() ? -1 : ch.pixelColor(16, 16).red();
-            // 面积平均系（自动/面积平均/双三次/Lanczos）缩小时核按比例展宽 → 抗混叠；最近邻不抗
             const bool aliasOk = (a == ScaleAlgo::Nearest) ? (mid == 0 || mid == 255)
                                                            : (qAbs(mid - 128) <= 2);
 
             const QImage e = resampleImage(edge, QSize(64, 64), a);
             QSet<int> levels;
             if (!e.isNull())
-                for (int x = 0; x < e.width(); ++x)   // 沿 x 扫过竖边；列方向是常数，扫列只会得到 1 级
+                for (int x = 0; x < e.width(); ++x)
                     levels.insert(e.pixelColor(x, 31).red());
             // 插值核在硬边处必然造出中间灰；最近邻只有 2 级，面积平均放大时退化成最近邻（同样 2 级）
             const bool boxLike = (a == ScaleAlgo::Nearest || a == ScaleAlgo::Area);
             const bool smoothOk = boxLike ? (levels.size() <= 2) : (levels.size() >= 8);
 
-            // 预乘的意义：透明区域不能渗出颜色。返回值是**非预乘**的 ARGB32，
-            // 所以判据是「alpha = 0 的像素 RGB 必须也是 0」，而不是 r ≤ a
-            //（非预乘空间里 r > a 完全合法：半透明红就是 (255,0,0,128)）。
+// 预乘的意义：透明区不能渗色。返回值是非预乘 ARGB32 ⇒ 判据是 alpha=0 的像素 RGB 必须也是 0（非预乘空间里 r > a 完全合法）。
             const QImage al = resampleImage(alphaImg, QSize(8, 8), ScaleAlgo::Area);
             bool premulOk = !al.isNull();
             int opaqueRed = 0;
@@ -129,10 +138,10 @@ int main(int argc, char *argv[])
                                 break;
                             }
                         } else if (c.alpha() == 128) {
-                            ++opaqueRed;   // 半透明红原样保留
+                            ++opaqueRed;
                         }
                     }
-            premulOk = premulOk && opaqueRed == 16;   // 2×2 的那个红点放大到 4×4
+            premulOk = premulOk && opaqueRed == 16;
 
             out << QString("  %1 平场 %2 | 缩到 1/2 中心 %3 (%4) | 硬边放大灰阶 %5 (%6) | 预乘 %7\n")
                        .arg(nameOf(a), -8)
@@ -187,7 +196,6 @@ int main(int argc, char *argv[])
                            .arg(est)
                            .arg(orig > 0 ? est * 100.0 / orig : 0.0, 0, 'f', 1) << "\n";
             }
-            // 落地一张量化 PNG 供肉眼检查
             p.format = OutFormat::Png;
             p.pngQuantize = true;
             p.pngColors = 128;
@@ -201,9 +209,7 @@ int main(int argc, char *argv[])
             wp.format = OutFormat::Webp;
             wp.quality = 80;
             wp.suffix = QStringLiteral("_webp");
-            // ⚠️ 必须显式指定「指定路径」：默认档是 RenameInPlace，它**忽略 outDir 参数**、
-            //    把产物写到源图旁边 —— 而这里的源图在厂商原目录（F:\WinTools\...\测试图），
-            //    会污染外部测试素材目录（实测确实往那儿写了 3 个 _webp.webp）。
+// ⚠️ 必须显式指定「指定路径」：默认档 RenameInPlace 忽略 outDir、把产物写到源图旁，污染外部测试素材目录（实测写过 3 个 _webp.webp）。
             wp.outputMode = OutputMode::PickDir;
             const CompressResult r = compressFile(path, outDir + "/压缩输出", wp);
             out << "      compressFile->webp: " << (r.ok ? "OK" : r.error)
@@ -239,17 +245,14 @@ int main(int argc, char *argv[])
         out << "\n";
     }
 
-    // 马赛克「格式」下拉：outFormatOrder 里每一项都必须真写得出去，无损档还要读得回来
-    // 且逐像素一致。这一条防的是「列了个本机写不出的档位」—— 原版的 PSB / RAW 一族
-    // 就是这样被排除的。TIFF / PSD 走自研编码器（core/io/TiffPsdCodec），所以这里同时
-    // 是那两个编码器的回归测试；PSD 只写不读，字节层面的对错交给 tools/fmtcheck.py。
+// 马赛克「格式」下拉：outFormatOrder 每一项都必须真写得出去，无损档还要逐像素读得回来 —— 防「列了本机写不出的档位」（原版 PSB/RAW 一族）；
+// TIFF/PSD 走自研编码器（core/io/TiffPsdCodec），这里同时是它们的回归测试；PSD 只写不读，字节层面对错交给 tools/fmtcheck.py。
     {
         QImage rgb(97, 53, QImage::Format_RGB32);
         for (int y = 0; y < rgb.height(); ++y)
             for (int x = 0; x < rgb.width(); ++x)
                 rgb.setPixelColor(x, y, QColor((x * 2) & 0xFF, (y * 4) & 0xFF, ((x + y) * 2) & 0xFF));
-        // 带 alpha 的探针走的是编码器的另一条分支（TIFF 要写 ExtraSamples、PSD 要 4 通道）。
-        // 文档漂白把带 alpha 的图另存成 .tif 时真会走到，不是摆设分支。
+// 带 alpha 探针走编码器另一分支（TIFF 要写 ExtraSamples、PSD 要 4 通道）—— 文档漂白把带 alpha 的图另存 .tif 时真会走到。
         QImage argb = rgb.convertToFormat(QImage::Format_ARGB32);
         for (int y = 0; y < argb.height(); ++y)
             for (int x = 0; x < argb.width(); ++x)
@@ -265,18 +268,15 @@ int main(int argc, char *argv[])
         const OutFileFormat *order = outFormatOrder(&fmtCount);
         int bad = 0;
 
-        // 一档跑一遍：写出去 → 读回来 → 逐像素比。返回这一档的异常数（0 或 1）。
-        // tag 只影响文件名（A = 带 alpha，P = 真图），基准 PNG 由调用方写；
-        // label 是打在行末的说明，探针带 alpha 时自动追加 α / α→丢。
+// 一档跑一遍：写出 → 读回 → 逐像素比，返回异常数（0 或 1）。tag 只影响文件名（A=带 alpha，P=真图），基准 PNG 由调用方写；
+// label 打在行末，探针带 alpha 时自动追加 α / α→丢。
         auto runOne = [&out, &outDir](OutFileFormat f, const QImage &probe, const QString &tag,
                                       const QString &label) -> int {
             const QString sfx = outFormatSuffix(f);
             const QString p = outDir + QStringLiteral("/fmt_%1%2.%3").arg(int(f)).arg(tag).arg(sfx);
             QFile::remove(p);
             const bool lossless = outFormatQuality(f) < 0;
-            const bool hasReader = f != OutFileFormat::Psd;   // PSD 只写不读，见 TiffPsdCodec.h
-            // BMP / PPM 的写入端就是 24 位，alpha 必掉，所以那两档只比 RGB；
-            // 能带 alpha 出去的那几档（PNG / WebP / TIFF / PSD）连 alpha 一起比。
+            const bool hasReader = f != OutFileFormat::Psd;
             const bool alphaKept = sfx == QLatin1String("png") || sfx == QLatin1String("webp")
                                    || sfx == QLatin1String("tiff") || sfx == QLatin1String("psd");
             const bool writable = canSaveSuffix(sfx);
@@ -320,8 +320,7 @@ int main(int argc, char *argv[])
         for (int i = 0; i < fmtCount; ++i)
             bad += runOne(order[i], argb, QStringLiteral("A"), QString());
 
-        // 真图再走一遍自研的那两档：合成探针图案太规整、行又只有 97 像素，
-        // PackBits 的字面分支和「一行上千字节」的长度都没压到。
+// 真图再走一遍自研那两档：合成探针太规整、行只有 97px，PackBits 的字面分支与「一行上千字节」的长度都没压到。
         const QImage photo = loadImageScaled(inDir + QStringLiteral("/较暗的图片.jpg"),
                                              QSize(720, 720));
         if (!photo.isNull()) {
@@ -349,37 +348,19 @@ int main(int argc, char *argv[])
         const QString base = QFileInfo(name).completeBaseName();
 
         QElapsedTimer t;
-        // 四角检测 + 透视校正
-        t.start();
-        QPolygonF quad = detectCorners(img);
-        out << "  detectCorners: " << (quad.isEmpty() ? "失败" : "OK")
-            << "  用时 " << t.elapsed() << "ms";
-        if (!quad.isEmpty()) {
-            out << "  角点: ";
-            for (const QPointF &p : quad)
-                out << QString("(%1,%2) ").arg(p.x(), 0, 'F', 0).arg(p.y(), 0, 'F', 0);
-            QImage corrected = perspectiveCorrect(img, quad);
-            corrected.save(outDir + "/" + base + "_corrected.png");
-            out << "\n  校正尺寸: " << corrected.width() << "x" << corrected.height();
-        }
-        out << "\n";
 
-        // 漂白三种算法（黑白）
         for (auto a : {BleachAlgo::Realtime, BleachAlgo::Fast, BleachAlgo::Adaptive}) {
             t.start();
             QImage r = bleach(img, BleachMode::BlackWhite, a, 60, 60);
             out << "  漂白[" << int(a) << "] 用时 " << t.elapsed() << "ms\n";
             r.save(outDir + "/" + base + "_bleach" + QString::number(int(a)) + ".png");
         }
-        // 彩色漂白（保留红蓝笔）
         QImage rc = bleach(img, BleachMode::Color, BleachAlgo::Realtime, 60, 60);
         rc.save(outDir + "/" + base + "_bleach_color.png");
 
-        // 预处理抽查
         sharpen(img, 1.0).save(outDir + "/" + base + "_sharpen.png");
         autoQuantize(img).save(outDir + "/" + base + "_autolevel.png");
 
-        // 规格化 A4 300dpi + DPI 写入验证
         QImage a4 = normalizeToPaper(img.scaled(1000, 1000, Qt::KeepAspectRatio),
                                      PaperSize::A4, false, 300);
         saveWithDpi(a4, outDir + "/" + base + "_a4.png", 300);
@@ -387,15 +368,14 @@ int main(int argc, char *argv[])
         out << "  A4 规格化: " << a4.width() << "x" << a4.height()
             << "  重载DPI: " << reloaded.devicePixelRatio() << "\n";
     }
-    // 马赛克拼图（AndreaMosaic 复刻）离线验证：
-    // 用 algotest 目录里已有的缩略图当素材库，把一张测试图拼成马赛克。
+// 马赛克拼图（AndreaMosaic 复刻）离线验证：用 algotest 已有缩略图当素材库，把测试图拼成马赛克。
     {
         out << "=== 马赛克拼图\n";
         MosaicParams p;
         p.sizeUnit = LenUnit::Cm;
         p.sizeWidth = 42.0;
         p.sizeHeight = 29.0;
-        p.resolution = 150;   // 离线验证用小分辨率，跑得快
+        p.resolution = 150;
         p.tileUnit = TileUnit::TilesPerRow;
         p.tileSize = 40.0;
         p.pattern = MosaicPattern::Landscape;
@@ -435,19 +415,10 @@ int main(int argc, char *argv[])
             }
         }
 
-        // ---- 花式（N横 M竖）：整幅必须被「基准矩形 + 它转 90°」严丝合缝地分割 ----
-        // 用户口径两条：
-        //   ① 每行水平方向 N 横后 M 竖，以中心方框为起点向四周铺开；
-        //   ② **非边缘区域只有一种矩形框**（基准矩形和它的转置），宽高比例刚好铺贴，
-        //      不留缝、不留缺口、不留任何其他形状的碎块。
-        // ② 可以机器判定，所以对「每个花式 × 每个镶元宽高比」全跑一遍：
-        //   漏铺面积 == 0、内部格子尺寸全部等于基准（±1 px 取整）、格子之间不交叠。
-        // ⚠️ 任一组合失败都要指名道姓地打出来（漏铺 / 交叠 按「样式 × 宽高比」分别记账），
-        //    否则只看到全局数字，找不出是哪一个宽高比的格点算错。
+// 对每个花式 × 宽高比全跑：漏铺=0、格子尺寸=基准(±1px)、不交叠。⚠️ 失败要指名道姓（漏铺/交叠按样式 × 宽高比分别记账）。
         if (libOk) {
             const MosaicPattern pats[] = {
-                // 横版 / 竖版 / （N行）族：条带模型同样必须严丝合缝 —— 错缝带在左右两端
-                // 会出裁边块，但那些块贴着画布边缘，边界块由 onBorder 豁免。
+// 横版/竖版/(N行)族：条带模型同样必须严丝合缝 —— 错缝带两端的裁边块贴着画布边缘，由 onBorder 豁免。
                 MosaicPattern::Landscape, MosaicPattern::Landscape2,
                 MosaicPattern::Landscape3, MosaicPattern::Landscape5,
                 MosaicPattern::Portrait, MosaicPattern::Portrait2,
@@ -455,8 +426,7 @@ int main(int argc, char *argv[])
                 MosaicPattern::Parquet11, MosaicPattern::Parquet21, MosaicPattern::Parquet31,
                 MosaicPattern::Parquet51, MosaicPattern::Parquet12, MosaicPattern::Parquet13,
                 MosaicPattern::Parquet15,
-                // 混合系同样必须严丝合缝：竖版带换成**转置**镶元之后，带与带之间
-                // （th ↔ tw 交替）本就该闭合，末带补到画布下边缘 ⇒ 漏铺必须是 0。
+// 混合系同样必须严丝合缝：竖版带换成转置镶元后，带与带（th ↔ tw 交替）本就该闭合，末带补到画布下缘 ⇒ 漏铺必须是 0。
                 MosaicPattern::Mixed12, MosaicPattern::Mixed13, MosaicPattern::Mixed15,
                 MosaicPattern::Mixed18, MosaicPattern::Mixed11, MosaicPattern::Mixed21,
                 MosaicPattern::Mixed31, MosaicPattern::Mixed51,
@@ -477,16 +447,14 @@ int main(int argc, char *argv[])
                     q.tileAspect = ar;
                     const QSize cv = q.outputSize();
                     const QSize ts = q.tilePixelSize();
-                    // 期望格形 = **实数**基准矩形（tw × tw/A）和它的转置，不是取整后的 ts：
-                    // 镶元 62×47 时实数是 62×46.5，而排布要把整幅均匀摊到画布上，
-                    // 单格会比 ts 高/矮 1~2 px —— 拿 ts 当尺子会把正常的拉伸误报成「其他形状」。
+// 期望格形 = 实数基准矩形（tw × tw/A）和它的转置，不是取整后的 ts —— 排布把整幅均匀摊开，单格会比 ts 高/矮 1~2px，拿 ts 当尺子会把正常拉伸误报成「其他形状」。
                     const double a = patternBaseAspect(q);
                     const double wL = cv.width()
                         / double(qMax(1, int(std::lround(cv.width() / double(ts.width())))));
                     const double wP = cv.width()
                         / double(qMax(1, int(std::lround(cv.width() / (double(ts.width()) / a)))));
-                    const double hL = wL / a;      // 横版格高
-                    const double hP = wP * a;      // 竖版格高 = 横版格的**宽**（真转置）
+                    const double hL = wL / a;
+                    const double hP = wP * a;
                     const QVector<MosaicCell> cs = planCells(q, cv, QImage());
                     int oddHere = 0;
                     qint64 holeHere = 0;
@@ -511,7 +479,7 @@ int main(int argc, char *argv[])
                             || c.rect.right() >= cv.width() - 1
                             || c.rect.bottom() >= cv.height() - 1;
                         if (!base && !onBorder) {
-                            ++innerOdd;          // 画布中间的「其他形状」——② 要禁的东西
+                            ++innerOdd;
                             ++oddHere;
                             if (oddSample.size() < 8)
                                 oddSample << QString("%1 %2 %3x%4 @%5,%6 portrait=%7")
@@ -565,14 +533,7 @@ int main(int argc, char *argv[])
                 out << "        " << s << "\n";
         }
 
-        // ---- 混合 / 混合2：带循环与错缝必须逐条对上参考软件的白图实测 ----
-        // 原版实测（docs/prev_9..20.png，A3 画布 699x483 逐缝量出来的带序）：
-        //   1.5横1竖 → LLPLLPL…、2.3 → LLLP、3.8 → LLLLLP、6.0 → 8 条一带循环；
-        //   1横1.3竖 → LP、1横2.7竖 → LPP、1横4.0竖 → LPPP、1横6.7竖 → 1:5；
-        //   带序**从画布顶部起、一条横版带打头**（不是中心起排），竖版带比横版带
-        //   多 A 倍格子（格 = 基准矩形转 90°，不是把横版格拉高）；
-        //   混合2 与混合的**唯一**差别：奇数号带整体左移半格（首块宽 = 满格的一半）。
-        // 这几条以前全都不成立 —— 用户说「其他样式还是与原本不符合，混合最突出」。
+// 混合2 与混合的唯一差别：奇数号带整体左移半格（首块宽 = 满格的一半）。
         if (libOk) {
             struct Exp { MosaicPattern pat; int landBands; int portBands; bool stagger; };
             const Exp exp[] = {
@@ -592,11 +553,6 @@ int main(int argc, char *argv[])
                 q.pattern = e.pat;
                 const QSize cv = q.outputSize();
                 const QSize ts = q.tilePixelSize();
-                const double aa = patternBaseAspect(q);
-                const double wLa = cv.width()
-                    / double(qMax(1, int(std::lround(cv.width() / double(ts.width())))));
-                const double wPa = cv.width()
-                    / double(qMax(1, int(std::lround(cv.width() / (double(ts.width()) / aa)))));
                 const QVector<MosaicCell> cs = planCells(q, cv, QImage());
                 QMap<int, QVector<MosaicCell>> byTop;
                 for (const MosaicCell &c : cs)
@@ -605,11 +561,12 @@ int main(int argc, char *argv[])
                 int i = 0;
                 for (auto it = byTop.constBegin(); it != byTop.constEnd(); ++it, ++i) {
                     const bool wantPort = (i % clen) >= e.landBands;
-                    int nPort = 0, nLand = 0, wMin = 1 << 30, wMax = 0;
+                    int nPort = 0, nLand = 0, wFirst = 0, wMax = 0;
                     for (const MosaicCell &c : it.value()) {
                         (c.portrait ? nPort : nLand)++;
-                        wMin = qMin(wMin, c.rect.width());
                         wMax = qMax(wMax, c.rect.width());
+                        if (c.rect.left() == 0)
+                            wFirst = c.rect.width();
                     }
                     if ((wantPort ? nPort : nLand) != it.value().size()) {
                         ++badCycle;
@@ -619,16 +576,15 @@ int main(int argc, char *argv[])
                                              .arg(wantPort ? "全竖" : "全横")
                                              .arg(nLand).arg(nPort);
                     }
-                    // 带内每块都必须是基准矩形或其转置（边缘裁切的除外）
+// 带内每块都必须是基准矩形或其转置（边缘裁切的除外）。
+// ⚠️ 格宽/格高就是取整后的镶元尺寸 ts，不是「把画布均分」的实数 wL/wP —— 混合族按整数镶元从 0 累加、末块裁到画布边。
                     for (const MosaicCell &c : it.value()) {
                         const bool onEdge = c.rect.left() == 0
                             || c.rect.right() >= cv.width() - 1
                             || c.rect.bottom() >= cv.height() - 1;
                         const bool ok = c.portrait
-                            ? (nearCell(c.rect.width(), wPa)
-                               && nearCell(c.rect.height(), wPa * aa))
-                            : (nearCell(c.rect.width(), wLa)
-                               && nearCell(c.rect.height(), wLa / aa));
+                            ? (c.rect.width() == ts.height() && c.rect.height() == ts.width())
+                            : (c.rect.width() == ts.width() && c.rect.height() == ts.height());
                         if (!ok && !onEdge) {
                             ++badShape;
                             if (cycSample.size() < 8)
@@ -638,7 +594,9 @@ int main(int argc, char *argv[])
                                                  .arg(c.rect.top()).arg(ts.width()).arg(ts.height());
                         }
                     }
-                    const bool isStag = wMin < wMax * 3 / 4;
+// 「错缝」= 贴着画布左缘那一块只有满格的一半（混合2 的奇数号带）。
+// ⚠️ 别拿「带内最窄块 < 最宽块」判：末块本就会被画布右缘裁窄（如 1横1.3竖 @4780 宽末块只有 20px），那样每带都误报。
+                    const bool isStag = wFirst > 0 && wFirst < wMax * 3 / 4;
                     const bool wantStag = e.stagger && (i & 1) != 0;
                     if (isStag != wantStag) {
                         ++badStag;
@@ -646,7 +604,7 @@ int main(int argc, char *argv[])
                             cycSample << QString("%1 带 %2（号 %3）错缝 = %4，应 %5（首块 %6 / 满块 %7）")
                                              .arg(patternName(e.pat)).arg(it.key()).arg(i)
                                              .arg(isStag ? "有" : "无")
-                                             .arg(wantStag ? "有" : "无").arg(wMin).arg(wMax);
+                                             .arg(wantStag ? "有" : "无").arg(wFirst).arg(wMax);
                     }
                 }
             }
@@ -658,12 +616,8 @@ int main(int argc, char *argv[])
                 out << "        " << s << "\n";
         }
 
-        // ---- 横版 / 竖版（N行）：N 是**错缝循环长度**，不是一格叠几块 ----
-        // 原版白图实测（docs/prev_0..3、prev_22..25）：0 号带与画布左边缘对齐，每往下一条带
-        // 整条带格线右移 cw/N，走满 N 条回到对齐 ⇒ 第 r 条带首块宽 = (r mod N)·cw/N。
-        // 改之前这里按「一格竖着叠 N 块同向镶元」实现，块数、行高、格线相位三样全错。
-        // ⚠️ 混合2 的奇数号带错半格是**另一套**相位（差一个带号），两条都是量出来的，
-        //    别互相「统一」—— 所以上面那条 guard 单独管混合族。
+// N 是错缝循环长度（原版白图实测）：0 号带与画布左缘对齐，每往下一带格线右移 cw/N ⇒ 第 r 带首块宽 = (r mod N)·cw/N。
+// ⚠️ 混合2 的奇数带错半格是另一套相位（差一个带号），别互相「统一」—— 由上面那条 guard 单独管混合族。
         if (libOk) {
             struct Exp2 { MosaicPattern pat; int n; bool portrait; };
             const Exp2 e2[] = {
@@ -679,20 +633,14 @@ int main(int argc, char *argv[])
                 q.pattern = e.pat;
                 const QSize cv = q.outputSize();
                 const QSize ts = q.tilePixelSize();
-                const double a = patternBaseAspect(q);
-                // 带内格宽：横版带按 tw 分格，竖版带按**实数** th = tw/A（转置）分格
-                const double cellBase = e.portrait ? double(ts.width()) / a
-                                                   : double(ts.width());
-                const int cols = qMax(1, int(std::lround(cv.width() / cellBase)));
-                const double cw = cv.width() / double(cols);
+// 带内格宽 = 取整后的镶元尺寸（横版带 tw、竖版带 th，真转置）；画布本是格宽整数倍 ⇒ 「按格宽从 0 累加」与「把画布均分」等价。
+                const double cw = e.portrait ? double(ts.height()) : double(ts.width());
                 const QVector<MosaicCell> cs = planCells(q, cv, QImage());
                 QMap<int, QVector<MosaicCell>> byTop;
                 for (const MosaicCell &c : cs)
                     byTop[c.rect.top()] << c;
                 int r = 0;
                 for (auto it = byTop.constBegin(); it != byTop.constEnd(); ++it, ++r) {
-                    // 第 r 条带的格线相对基准**右移** d = (r mod N)·cw/N ⇒ 首块宽 = d
-                    //（0 号带 d = 0，首块就是一块满格）
                     const double d = double(r % e.n) * cw / e.n;
                     const int wantLead = qMax(1, int(std::lround(d > 0.5 ? d : cw)));
                     const MosaicCell *first = &it.value().first();
@@ -707,8 +655,7 @@ int main(int argc, char *argv[])
                                               .arg(first->rect.width()).arg(wantLead)
                                               .arg(cw, 0, 'f', 1).arg(d, 0, 'f', 1);
                     }
-                    // 带高：竖版带 = cw·A（格宽 × A，真转置），横版带 = cw/A
-                    const double wantH = e.portrait ? cw * a : cw / a;
+                    const double wantH = e.portrait ? double(ts.width()) : double(ts.height());
                     const int bh = it.value().first().rect.height();
                     if (r + 1 < byTop.size() && !nearCell(bh, wantH)) {
                         ++badBandH;
@@ -725,11 +672,6 @@ int main(int argc, char *argv[])
                 out << "        " << s << "\n";
         }
 
-        // ---- 布局框架格线：同一条线上的线段必须**两两不相交、也不相接** ----
-        // 叠加层是半透明笔（alpha 165）逐条画的：一条线画两遍就明显比别的线深一截。
-        // 花式/混合里竖版块的长边正好压在横版块一串边的延长线上，所以「整段相等才去重」
-        // 一定漏 —— 用户量到的「线条粗细不一」就是这个。planGridLines 现在按区间求并集，
-        // 这里对**每个样式**验并集真的做干净了。
         if (libOk) {
             int dup = 0, pats = 0;
             QStringList dupSample;
@@ -739,7 +681,7 @@ int main(int argc, char *argv[])
                 const QSize cv = q.outputSize();
                 const QVector<QLineF> gl = planGridLines(q, cv, QImage());
                 ++pats;
-                QMap<QPair<int, int>, QVector<QPair<int, int>>> by;   // (横=1/竖=0, 固定坐标) -> [a,b)
+                QMap<QPair<int, int>, QVector<QPair<int, int>>> by;
                 for (const QLineF &l : gl) {
                     const bool horiz = qFuzzyCompare(l.x1(), l.x2());
                     by[horiz ? qMakePair(1, int(l.y1())) : qMakePair(0, int(l.x1()))]
@@ -751,7 +693,7 @@ int main(int argc, char *argv[])
                     std::sort(v.begin(), v.end());
                     for (int i = 1; i < v.size(); ++i) {
                         if (v[i].first >= v[i - 1].second)
-                            continue;                    // 前一段在 [a,b) 之外，干净
+                            continue;
                         ++dup;
                         if (dupSample.size() < 6)
                             dupSample << QString("%1 线 %2=%3 段 [%4,%5) 压在前一段 [%6,%7) 上")
@@ -769,7 +711,6 @@ int main(int argc, char *argv[])
                 out << "        " << s << "\n";
         }
 
-        // ---- 花式成品：块数与基准网格同量级，且纯色素材下没有一个白点 ----
         if (libOk) {
             MosaicParams q = p;
             q.pattern = MosaicPattern::Parquet31;
@@ -787,7 +728,117 @@ int main(int argc, char *argv[])
             r.image.save(outDir + "/mosaic_parquet.png");
         }
 
-        // ---- 决定性验证：素材库换成纯色块（库里**没有任何白色**）----
+// ⚠️ 原版下拉 32 项 = 31 样式 + 1 分隔线（第 21 项，见 patternBonusPackIndex()），按下标直接对会错位；平手两族判得不一样是实测结果，不是笔误。
+        {
+            struct Ref { MosaicPattern pat; int w, h, sw, sh; };
+            const Ref refs[] = {
+                {MosaicPattern::Landscape,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Landscape2, 4876, 3397, 4780, 3222},
+                {MosaicPattern::Portrait,   4898, 3392, 4654, 3346},
+                {MosaicPattern::Portrait2,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Parquet11,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Parquet21,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Parquet31,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Parquet12,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Parquet13,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed12,    4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed13,    4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed15,    4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed11,    4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed21,    4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed31,    4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed2_12,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed2_13,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed2_15,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed2_11,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed2_21,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed2_31,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Landscape3, 4876, 3397, 4780, 3222},
+                {MosaicPattern::Landscape5, 4876, 3397, 4780, 3222},
+                {MosaicPattern::Portrait3,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Portrait5,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Parquet51,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Parquet15,  4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed18,    4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed51,    4898, 3392, 4654, 3346},
+                {MosaicPattern::Mixed2_18,  4876, 3397, 4780, 3222},
+                {MosaicPattern::Mixed2_51,  4898, 3392, 4654, 3346},
+            };
+            int bad = 0;
+            for (const Ref &rf : refs) {
+                MosaicParams q;
+                q.paper = MosaicPaper::A3;
+                q.sizeUnit = LenUnit::Cm;
+                q.sizeWidth = 42.0;
+                q.sizeHeight = 29.0;
+                q.resUnit = ResUnit::Ppi;
+                q.resolution = 300;
+                q.tileUnit = TileUnit::Tiles;
+                q.tileSize = 2000;
+                q.sourceAspect = 1600.0 / 1100.0;
+                q.pattern = rf.pat;
+                const QSize big = q.outputSize();
+
+                MosaicParams s = q;
+                s.sizeUnit = LenUnit::Pixel;
+                s.sizeWidth = 5000;
+                s.sizeHeight = 5000;
+                s.tileSize = 100;
+                const QSize small = s.outputSize();
+
+                if (big.width() != rf.w || big.height() != rf.h
+                    || small.width() != rf.sw || small.height() != rf.sh) {
+                    ++bad;
+                    out << "      ⚠️ " << patternName(rf.pat)
+                        << "  大 " << big.width() << "x" << big.height()
+                        << "（应 " << rf.w << "x" << rf.h << "）"
+                        << "  小 " << small.width() << "x" << small.height()
+                        << "（应 " << rf.sw << "x" << rf.sh << "）\n";
+                }
+            }
+            out << "  画布口径对表参考软件（31 样式 × 2 尺度）: "
+                << (bad == 0 ? QStringLiteral("全部命中  OK\n")
+                             : QString("有 %1 项不符!\n").arg(bad));
+        }
+
+// ★ 面板给的是渲染外接矩形口径：块摆放矩形宽≥高记「横」、否则记「竖」—— 错缝行首块只有 cw/N 宽（159<358）就被记成「竖」。
+// 四个数字从原版实测抄来（docs/_amgrid/_band2/_amgen.txt），顺带把错缝相位钉死：相位若错，宽<高的块数不会正好是 12/11。
+        {
+            struct Panel { MosaicPattern pat; int cells; int land; int port; };
+            const Panel pn[] = {
+                {MosaicPattern::Landscape3, 96, 84, 12},
+                {MosaicPattern::Landscape5, 97, 86, 11},
+                {MosaicPattern::Portrait3,  95,  0, 95},
+                {MosaicPattern::Portrait5,  96,  0, 96},
+            };
+            int badP = 0;
+            for (const Panel &e : pn) {
+                MosaicParams s = p;
+                s.sizeUnit = LenUnit::Pixel;
+                s.sizeWidth = 5000;
+                s.sizeHeight = 5000;
+                s.resUnit = ResUnit::Ppi;
+                s.resolution = 300;
+                s.tileUnit = TileUnit::Tiles;
+                s.tileSize = 100;
+                s.sourceAspect = 1600.0 / 1100.0;
+                s.pattern = e.pat;
+                const QVector<MosaicCell> cs = planCells(s, s.outputSize(), QImage());
+                int land = 0, port = 0;
+                for (const MosaicCell &c : cs)
+                    (c.rect.width() >= c.rect.height() ? land : port)++;
+                if (cs.size() != e.cells || land != e.land || port != e.port) {
+                    ++badP;
+                    out << "      ⚠️ " << patternName(e.pat) << "  块 " << cs.size()
+                        << "（应 " << e.cells << "）  " << land << "横+" << port << "竖"
+                        << "（应 " << e.land << "横+" << e.port << "竖）\n";
+                }
+            }
+            out << "  横版/竖版（N行）面板口径对表参考软件（4 个样式）: "
+                << (badP == 0 ? QStringLiteral("全部命中  OK\n")
+                              : QString("有 %1 项不符!\n").arg(badP));
+        }
+
         // 成品里若还有纯白像素，就一定是排布漏了地方 —— 比数几何空洞更接近用户看到的画面。
         if (libOk) {
             const QString solidDir = outDir + "/_solidtiles";
@@ -815,9 +866,6 @@ int main(int argc, char *argv[])
             }
         }
 
-        // ---- 「放置顺序」四档必须真的排出不同次序 ----
-        // 素材数(6) ≤ 格子数 → 走「每张各占一个均匀分布的格子」那条路，
-        // 于是 placements 里下标 0, stride, 2*stride … 的块正好就是 order[0..N-1]。
         {
             const QString ordDir = outDir + "/_ordertiles";
             QDir().mkpath(ordDir);
@@ -828,10 +876,10 @@ int main(int argc, char *argv[])
                 t.fill(ordCols[i]);
                 const QString path = QString("%1/s%2.png").arg(ordDir).arg(i);
                 t.save(path);
-                // 修改时间与文件名次序同向（s0 最旧 … s5 最新）：「按日期」取新的在前，
-                // 排出来应当正好是文件名次序的逆序，两个档位因而可区分。
                 QFile tf(path);
-                tf.open(QIODevice::ReadWrite);
+                // Qt 6.10 起 QFile::open 带 nodiscard：这里只是借它改文件时间，显式接住返回值
+                const bool tfOpened = tf.open(QIODevice::ReadWrite);
+                Q_UNUSED(tfOpened);
                 tf.setFileTime(QDateTime(QDate(2020, 1, 1 + i), QTime(12, 0)),
                                QFileDevice::FileModificationTime);
                 tf.close();
@@ -892,9 +940,6 @@ int main(int argc, char *argv[])
             }
         }
 
-        // ---- 蒙板 / 不规则马赛克（原版手册 pp.33-39）----
-        // 造一张合成蒙板：白底 + 4 个带黑描边的色块。
-        // 期望：白 = 背景（不铺砖）；黑描边 = 并入最近的色块，不单独成块。
         if (libOk) {
             QImage mk(600, 400, QImage::Format_RGB32);
             mk.fill(Qt::white);
@@ -953,9 +998,7 @@ int main(int argc, char *argv[])
             }
         }
 
-        // ---- 官方蒙板示例（原版安装包的 MaskFile Examples）----
-        // 用真实蒙板验证 analyzeMask：色块数应 > 0，且不规则蒙板必须出现非矩形形状
-        // （rectCount > 1），否则说明区域被当成矩形块处理了。
+// 用真实蒙板验证 analyzeMask：色块数应 >0，且不规则蒙板必须出现非矩形形状（rectCount >1），否则区域被当成了矩形块。
         {
             const QString maskDir = QDir::cleanPath(outDir + QStringLiteral("/../testdata/masks"));
             const QStringList files = QDir(maskDir).entryList(
@@ -996,7 +1039,6 @@ int main(int argc, char *argv[])
                         << "  最大色块 " << biggest.width() << "x" << biggest.height()
                         << "  用时 " << ms << "ms\n";
 
-                    // 只对第一张跑完整马赛克，落盘供人工看
                     if (fn == files.first()) {
                         m.maskRegions = regs.size();
                         m.maskMaxRegion = biggest;
@@ -1011,9 +1053,7 @@ int main(int argc, char *argv[])
                             mr.image.save(op, "JPG", 90);
                             out << "      写出 " << op << " (" << QFileInfo(op).size()
                                 << " B)  " << mr.image.width() << "x" << mr.image.height() << "\n";
-                            // 判据：画布必须被填满 —— 中心像素不能等于「原图同位置像素」
-                            // （相等说明画布漏底、原图透出来了）。同时统计背景色占比，
-                            // 它应当等于蒙板里白（背景）像素的比例。
+// 判据：画布必须被填满 —— 中心像素不能等于「原图同位置像素」（相等 = 漏底）；同时背景色占比应等于蒙板里白（背景）像素的比例。
                             const QImage ref = src.scaled(mr.image.size(), Qt::IgnoreAspectRatio,
                                                           Qt::SmoothTransformation);
                             const QColor mc = QColor::fromRgb(mr.image.pixel(mr.image.width() / 2,
@@ -1035,12 +1075,161 @@ int main(int argc, char *argv[])
                 }
             }
         }
+
+        {
+            struct G { const char *file; const char *key; };
+            const G gs[] = {
+                {"Lizard.jpg", "Lizard"},
+                {"Lizard___Original.jpg", "Lizard"},
+                {"Lizard___Rotated45.jpg", "Lizard"},
+                {"Lizard___CroppedToEye.jpg", "Lizard"},
+                {"A___b.png", "A"},
+                {"noSeparator.jpg", "noSeparator"},
+                {"___lead.jpg", "___lead"},
+            };
+            int gBad = 0;
+            QStringList gSample;
+            for (const G &g : gs) {
+                const QString got = tileGroupKey(QString::fromLatin1(g.file));
+                if (got != QString::fromLatin1(g.key)) {
+                    ++gBad;
+                    gSample << QString("%1 → %2，应 %3")
+                                   .arg(QString::fromLatin1(g.file), got,
+                                        QString::fromLatin1(g.key));
+                }
+            }
+            out << "  变体分组键（" << int(sizeof(gs) / sizeof(gs[0])) << " 例）: "
+                << (gBad == 0 ? QStringLiteral("全部相符 ✓")
+                              : QStringLiteral("错 %1 ✗").arg(gBad))
+                << "\n";
+            for (const QString &s : gSample)
+                out << "        " << s << "\n";
+
+            const QString mdA = outDir + "/mosproc_a";
+            QDir().mkpath(mdA);
+            const QRgb ca[4] = {qRgb(200, 30, 30), qRgb(60, 200, 80),
+                                qRgb(40, 60, 220), qRgb(230, 210, 60)};
+            for (int i = 0; i < 4; ++i) {
+                QImage t(512, 384, QImage::Format_RGB32);
+                t.fill(QColor(ca[i]));
+                t.save(QString("%1/t%2.png").arg(mdA).arg(i), "PNG");
+            }
+// 源图：左半 = 素材 0 的颜色（距离 0，最容易挑）；右半 = 素材 0/1 的逐通道中点（到两张距离精确相等，最难挑）。
+            QImage srcA(315, 118, QImage::Format_RGB32);
+            const QRgb mid = qRgb((qRed(ca[0]) + qRed(ca[1])) / 2,
+                                  (qGreen(ca[0]) + qGreen(ca[1])) / 2,
+                                  (qBlue(ca[0]) + qBlue(ca[1])) / 2);
+            srcA.fill(QColor(ca[0]));
+            for (int y = 0; y < srcA.height(); ++y)
+                for (int x = srcA.width() / 2; x < srcA.width(); ++x)
+                    srcA.setPixel(x, y, mid);
+
+            MosaicParams q;
+            q.sizeUnit = LenUnit::Cm;
+            q.sizeWidth = 8.0;
+            q.sizeHeight = 3.0;
+            q.resolution = 100;
+            q.tileUnit = TileUnit::TilesPerRow;
+            q.tileSize = 2.0;
+            q.pattern = MosaicPattern::Landscape;
+            q.imageDetail = ImageDetail::Maximum;   // 候选 = 全部素材，别被粗筛挡掉
+            q.mediumDetail = -1;
+            q.colorChange = 0;
+            q.duplicateLimit = 1;                   // 每张素材只能用一次 → 次序差别才看得见
+            q.duplicateSpacing = 0;
+            q.useAllImages = false;
+
+            MosaicLibrary libA;
+            const bool okA = libA.loadFromFolder(mdA, q.tilePixelSize());
+            // 「格子左边界 → 素材下标」，只看归属不看放置先后
+            const auto assignOf = [](const MosaicResult &r) {
+                QMap<int, int> m;
+                for (const MosaicPlacement &pl : r.placements)
+                    m.insert(pl.rect.left(), pl.tile);
+                return m;
+            };
+            const auto dumpOf = [](const QMap<int, int> &m) {
+                QStringList parts;
+                for (auto it = m.constBegin(); it != m.constEnd(); ++it)
+                    parts << QString("x%1→#%2").arg(it.key()).arg(it.value());
+                return parts.join(QStringLiteral(" "));
+            };
+
+            if (!okA || libA.count() != 4) {
+                out << "  处理模式：素材库 A 载入失败（" << libA.count() << " 张）✗\n";
+            } else {
+                MosaicParams qFast = q;
+                qFast.processing = MosaicProcessing::Faster;
+                MosaicParams qHigh = q;
+                qHigh.processing = MosaicProcessing::HighQuality;
+                const MosaicResult rFast = buildMosaic(srcA, libA, qFast);
+                const MosaicResult rHigh = buildMosaic(srcA, libA, qHigh);
+                const QMap<int, int> aFast = assignOf(rFast);
+                const QMap<int, int> aHigh = assignOf(rHigh);
+                const bool setupOk = rFast.cells == 2 && rHigh.cells == 2
+                                     && rFast.placements.size() == 2
+                                     && rHigh.placements.size() == 2;
+                const bool differ = (aFast != aHigh);
+                out << "  处理模式 高品质 vs 快速（" << rFast.cells
+                    << " 格 / 素材 4 张 / 复用上限 1）：\n"
+                    << "      快速   " << dumpOf(aFast) << "\n"
+                    << "      高品质 " << dumpOf(aHigh) << "\n"
+                    << "      两档归属不同：" << (differ ? QStringLiteral("是 ✓")
+                                                          : QStringLiteral("否 ✗（档位没生效）"))
+                    << (setupOk ? "" : "   ⚠ 格数不是 2，判据前提没满足")
+                    << "\n";
+            }
+
+// 素材库 B：同一张图的 3 个 ___ 变体，复用上限 1 ⇒ 快速档三个文件各算一张 → usedTiles=3；变体档算一张图 → usedTiles=1。差值是算出来的，不是概率。
+            const QString mdB = outDir + "/mosproc_b";
+            QDir().mkpath(mdB);
+            const QRgb cb[3] = {qRgb(190, 60, 60), qRgb(70, 180, 90), qRgb(60, 80, 200)};
+            for (int i = 0; i < 3; ++i) {
+                QImage t(512, 384, QImage::Format_RGB32);
+                t.fill(QColor(cb[i]));
+                t.save(QString("%1/G___v%2.png").arg(mdB).arg(i), "PNG");
+            }
+            MosaicParams q2;
+            q2.sizeUnit = LenUnit::Cm;
+            q2.sizeWidth = 8.0;
+            q2.sizeHeight = 4.0;
+            q2.resolution = 100;
+            q2.tileUnit = TileUnit::TilesPerRow;
+            q2.tileSize = 3.0;
+            q2.pattern = MosaicPattern::Landscape;
+            q2.imageDetail = ImageDetail::Maximum;
+            q2.mediumDetail = -1;
+            q2.colorChange = 0;
+            q2.duplicateLimit = 1;
+            q2.duplicateSpacing = 0;
+            q2.useAllImages = true;
+
+            MosaicLibrary libB;
+            const bool okB = libB.loadFromFolder(mdB, q2.tilePixelSize());
+            if (!okB || libB.count() != 3) {
+                out << "  自定义镶元变体：素材库 B 载入失败（" << libB.count() << " 张）✗\n";
+            } else {
+                MosaicParams q2Fast = q2;
+                q2Fast.processing = MosaicProcessing::Faster;
+                MosaicParams q2Var = q2;
+                q2Var.processing = MosaicProcessing::CustomVariants;
+                const MosaicResult bFast = buildMosaic(srcA, libB, q2Fast);
+                const MosaicResult bVar = buildMosaic(srcA, libB, q2Var);
+                const bool cellsOk = bFast.cells >= 3;
+                out << "  自定义镶元变体（G___v0/1/2 = 同一张图，复用上限 1，共 "
+                    << bFast.cells << " 格）：\n"
+                    << "      快速        用到 " << bFast.usedTiles
+                    << " 张（应 3：三个文件各算一张）"
+                    << (bFast.usedTiles == 3 ? " ✓" : " ✗") << "\n"
+                    << "      自定义变体  用到 " << bVar.usedTiles
+                    << " 张（应 1：三个变体算一张）"
+                    << (bVar.usedTiles == 1 ? " ✓" : " ✗")
+                    << (cellsOk ? "" : "   ⚠ 格数不足 3，判据前提没满足") << "\n";
+            }
+        }
         out << "\n";
     }
 
-    // ---- 手写模拟（handright 复刻）----
-    // 素材在 <repo>/resources/hwsim 下；coretest 一般从 build/ 运行，故向上找一级，
-    // 再兜一次运行时分发目录 <exe>/data/hwsim（构建时由 CMake 拷过去）。
     {
         out << "=== 手写模拟\n";
         QString assetRoot;
@@ -1061,7 +1250,6 @@ int main(int argc, char *argv[])
             if (bg.isNull()) {
                 out << "  SKIP 背景读取失败 " << bgPath << "\n\n";
             } else {
-                // 字体由调用方按 pixelSize 设好（与界面一致）
                 const int fid = QFontDatabase::addApplicationFont(
                     assetRoot + QStringLiteral("/fonts/华阳手写体.ttf"));
                 const QStringList fams = QFontDatabase::applicationFontFamilies(fid);
@@ -1083,7 +1271,6 @@ int main(int argc, char *argv[])
                                                  : hwsim::validate(bg, f, p))
                         << "\n";
 
-                    // ① 默认参数 + 固定种子 → 落盘供人工看
                     p.seed = 20251003;
                     QElapsedTimer ht;
                     ht.restart();
@@ -1101,7 +1288,6 @@ int main(int argc, char *argv[])
                                 << "x" << r1.pages.at(i).height() << "\n";
                         }
 
-                        // ② 同种子必须完全一致（σ 全 0 时尤其重要）
                         const hwsim::Result r2 = hwsim::render(text, bg, f, p);
                         const bool same = !r2.pages.isEmpty()
                                           && r2.pages.first() == r1.pages.first();
@@ -1109,7 +1295,6 @@ int main(int argc, char *argv[])
                                                           : QStringLiteral("否 ✗"))
                             << "\n";
 
-                        // ③ 落墨像素应当只有「底图原色」与「墨色」两类 → 统计黑色像素占比
                         const QImage &pg = r1.pages.first();
                         int ink = 0, total = 0;
                         for (int y = 0; y < pg.height(); y += 3)
@@ -1119,7 +1304,6 @@ int main(int argc, char *argv[])
                             }
                         out << "  深色像素占比 " << (100.0 * ink / qMax(1, total)) << "%\n";
 
-                        // ④ 网格模式（作文格）应当也能出图
                         hwsim::Params gp = p;
                         gp.gridLayout = true;
                         gp.lineGap = 0;
@@ -1132,19 +1316,115 @@ int main(int argc, char *argv[])
                         if (!rg.pages.isEmpty())
                             rg.pages.first().save(outDir + "/hwsim_grid.png", "PNG");
 
-                        // ⑤ 文字超长 → 必须续页，且不得死循环
                         const hwsim::Result rl = hwsim::render(
                             QString(400, QChar(0x6C49)) + QStringLiteral("字测试"), bg, f, p);
                         out << "  超长文本 -> 页数 " << rl.pages.size() << "  "
                             << (rl.error.isEmpty() ? QStringLiteral("OK") : rl.error) << "\n";
 
-                        // ⑥ 参数不合法必须被自检拦下（下边距撑爆纸张）
                         hwsim::Params bp = p;
                         bp.marginDown = bg.height();
                         const QString bad = hwsim::validate(bg, f, bp);
                         out << "  非法参数拦截：" << (bad.isEmpty() ? QStringLiteral("未拦下 ✗")
                                                                     : bad)
                             << "\n";
+
+                        {
+                            hwsim::Params vp = p;
+                            vp.layout = hwsim::TextLayout::VerticalRight;
+                            const hwsim::Result vr = hwsim::render(text, bg, f, vp);
+                            const hwsim::Result vr2 = hwsim::render(text, bg, f, vp);
+                            hwsim::Params vl = p;
+                            vl.layout = hwsim::TextLayout::VerticalLeft;
+                            const hwsim::Result vres = hwsim::render(text, bg, f, vl);
+
+                            const bool okR = vr.error.isEmpty() && !vr.pages.isEmpty();
+                            const bool okL = vres.error.isEmpty() && !vres.pages.isEmpty();
+                            const bool rep = okR && vr.pages.first() == vr2.pages.first();
+                            const bool diffDir =
+                                okR && okL && vr.pages.first() != vres.pages.first();
+                            const bool diffHorz =
+                                okR && vr.pages.first() != r1.pages.first();
+
+                            out << "  竖版（右起）-> "
+                                << (okR ? QStringLiteral("OK") : vr.error)
+                                << "  页数 " << vr.pages.size() << "\n";
+                            out << "  竖版（左起）-> "
+                                << (okL ? QStringLiteral("OK") : vres.error)
+                                << "  页数 " << vres.pages.size() << "\n";
+                            out << "  竖版可复现：" << (rep ? QStringLiteral("是 ✓")
+                                                            : QStringLiteral("否 ✗"))
+                                << "   右起≠左起：" << (diffDir ? QStringLiteral("是 ✓")
+                                                                : QStringLiteral("否 ✗"))
+                                << "   竖版≠横版：" << (diffHorz ? QStringLiteral("是 ✓")
+                                                                 : QStringLiteral("否 ✗"))
+                                << "\n";
+                            if (okR)
+                                vr.pages.first().save(outDir + "/hwsim_vright.png", "PNG");
+                            if (okL)
+                                vres.pages.first().save(outDir + "/hwsim_vleft.png", "PNG");
+                        }
+
+// 用纯白底图，免得纸张本身的深色像素干扰「最左落墨列」的判定。
+                        {
+                            QImage white(bg.size(), QImage::Format_RGB32);
+                            white.fill(Qt::white);
+                            const auto dark = [](QRgb c) {
+                                return QColor::fromRgb(c).lightness() < 60;
+                            };
+                            const auto leftInk = [&dark](const QImage &img, int y0, int y1) {
+                                for (int x = 0; x < img.width(); ++x)
+                                    for (int y = qMax(0, y0); y <= y1 && y < img.height(); ++y)
+                                        if (dark(img.pixel(x, y)))
+                                            return x;
+                                return -1;
+                            };
+                            const auto topInk = [&dark](const QImage &img) {
+                                for (int y = 0; y < img.height(); ++y)
+                                    for (int x = 0; x < img.width(); ++x)
+                                        if (dark(img.pixel(x, y)))
+                                            return y;
+                                return -1;
+                            };
+
+                            hwsim::Params i0 = p;
+                            i0.paragraphIndent = 0;
+                            hwsim::Params i1 = p;
+                            i1.paragraphIndent = 200;
+                            const hwsim::Result a0 = hwsim::render(text, white, f, i0);
+                            const hwsim::Result a1 = hwsim::render(text, white, f, i1);
+                            const int l0 = a0.pages.isEmpty()
+                                               ? -1
+                                               : leftInk(a0.pages.first(), 0,
+                                                         a0.pages.first().height() - 1);
+                            const int l1 = a1.pages.isEmpty()
+                                               ? -1
+                                               : leftInk(a1.pages.first(), 0,
+                                                         a1.pages.first().height() - 1);
+                            const int shift = (l0 >= 0 && l1 >= 0) ? l1 - l0 : -99999;
+                            const bool okShift = shift >= 120 && shift <= 280;
+
+                            hwsim::Params w1 = p;
+                            w1.paragraphIndent = 300;
+                            const hwsim::Result wres =
+                                hwsim::render(QString(120, QChar(0x6C49)), white, f, w1);
+                            int wrapTopShift = -99999, wrapLeft = -1;
+                            if (!wres.pages.isEmpty()) {
+                                const QImage &pg = wres.pages.first();
+                                const int top = topInk(pg);
+                                wrapTopShift = leftInk(pg, top, top + w1.fontSize - 1) - w1.marginLeft;
+                                wrapLeft = leftInk(pg, 0, pg.height() - 1);
+                            }
+                            const bool okWrap = wrapTopShift >= 180 && wrapTopShift <= 420
+                                                && wrapLeft >= 0 && wrapLeft <= w1.marginLeft + 80;
+
+                            out << "  段落缩进 200 -> 首行右移 " << shift << " px"
+                                << (okShift ? " ✓" : " ✗") << "\n";
+                            out << "  折行不缩进（单段）-> 首行右移 " << wrapTopShift
+                                << " px、第 2 行回到 " << wrapLeft << " px"
+                                << (okWrap ? " ✓" : " ✗") << "\n";
+                            if (!a1.pages.isEmpty())
+                                a1.pages.first().save(outDir + "/hwsim_indent.png", "PNG");
+                        }
                     }
                 }
                 out << "\n";
@@ -1152,24 +1432,22 @@ int main(int argc, char *argv[])
         }
     }
 
-    // ---- 证件照（证照之星复刻）：规格表 / 抠图 / 色彩 / 流水线 / 排版 ----
     // 合成一张「纯色背景 + 居中肤色椭圆人像」的测试图，判据全部可程序化断言。
     {
         out << "=== 证件照\n";
 
-        // ① 规格表自检：id 唯一、px 与 mm/dpi 换算一致、分类键有效且双向可达
         {
             const QVector<IdSpec> &specs = allSpecs();
             const QVector<IdCategory> &cats = idCategories();
             int bad = 0;
             QSet<QString> ids;
             for (const IdSpec &s : specs) {
-                if (ids.contains(QLatin1String(s.id))) {
+                if (ids.contains(s.id)) {
                     out << "  ⚠ 规格重复 id：" << s.id << "\n";
                     ++bad;
                 }
-                ids.insert(QLatin1String(s.id));
-                // 像素覆盖规格（考试报名类）检查覆盖值本身；其余按 mm/dpi 换算
+                ids.insert(s.id);
+                // 像素：pxW/pxH 覆盖优先，否则按 mm/dpi 换算
                 const QSize px = specPixelSize(s);
                 const QSize want = (s.pxW > 0 && s.pxH > 0)
                                        ? QSize(s.pxW, s.pxH)
@@ -1180,9 +1458,21 @@ int main(int argc, char *argv[])
                         << "）\n";
                     ++bad;
                 }
+                if (s.mmW <= 0 || s.mmH <= 0 || s.faceMm <= 0 || s.headMm < 0 || s.dpi <= 0) {
+                    out << "  ⚠ 规格字段异常：" << s.id << " mm " << s.mmW << "x" << s.mmH
+                        << " face " << s.faceMm << " head " << s.headMm << " dpi " << s.dpi
+                        << "\n";
+                    ++bad;
+                }
+                const double top = specHeadTopPct(s);
+                const double eye = specEyePct(s);
+                if (!(top > 0.0 && top < 100.0) || !(eye > top)) {
+                    out << "  ⚠ 辅助线异常：" << s.id << " 头顶 " << top << "% 眼线 " << eye
+                        << "%\n";
+                    ++bad;
+                }
             }
-            // 分类：每个分类都要查得到规格（键 + 老设置里的中文显示名两条路径），
-            // 每个规格的分类也必须是已知键 —— 否则界面上会出现打不开的空白分类
+// 分类：每个分类都要查得到规格（键 + 老设置里的中文显示名两条路径），每个规格的分类也必须是已知键 —— 否则界面出现打不开的空白分类。
             for (const IdCategory &c : cats) {
                 const QString key = QString::fromLatin1(c.key);
                 const QString name = QString::fromUtf8(c.name);
@@ -1195,7 +1485,7 @@ int main(int argc, char *argv[])
             for (const IdSpec &s : specs) {
                 bool known = false;
                 for (const IdCategory &c : cats)
-                    known = known || QLatin1String(c.key) == QLatin1String(s.category);
+                    known = known || QLatin1String(c.key) == s.category;
                 if (!known) {
                     out << "  ⚠ 未知分类键：" << s.category << "（" << s.id << "）\n";
                     ++bad;
@@ -1203,22 +1493,194 @@ int main(int argc, char *argv[])
             }
             out << "  规格表：" << specs.size() << " 条 / " << cats.size()
                 << " 类，异常 " << bad << (bad == 0 ? "  ✓" : "  ✗") << "\n";
+
+// ⚠️ 路径先落具名变量：直接传临时串会触发 GCC 的 -Wdangling-reference 误报。
+            const QString whDir = AppConfig::moduleDataDir(QStringLiteral("idphoto"));
+            const QVector<IdSpec> &wh = warehouseSpecs(whDir);
+            if (wh.isEmpty()) {
+                out << "  规格仓库：未加载（data/idphoto/warehouse.tsv 缺失，跳过）\n";
+            } else {
+                int whBad = 0;
+                QSet<QString> whNames;
+                for (const IdSpec &s : wh) {
+                    if (s.name.isEmpty() || s.mmW <= 0 || s.mmH <= 0 || s.dpi <= 0
+                        || s.pxW <= 0 || s.pxH <= 0)
+                        ++whBad;
+                    whNames.insert(s.name);
+                }
+                out << "  规格仓库：" << wh.size() << " 条，异常 " << whBad
+                    << (whBad == 0 ? "  ✓" : "  ✗") << "\n";
+            }
+
+// 临时目录做 save → load 往返断言 14 字段逐项等价，删 ini 回出厂表。⚠️ 绝不碰用户真实的预设文件。
+            {
+                const QString tmpRoot = QDir::tempPath()
+                                        + QStringLiteral("/imtool_coretest_sizes");
+                QDir(tmpRoot).removeRecursively();
+                QDir().mkpath(tmpRoot);
+
+                QVector<IdSpec> want = allSpecs();
+                IdSpec extra;
+                extra.id = makeSpecId(want);
+                extra.name = QStringLiteral("自检规格");
+                extra.category = QStringLiteral("common");
+                extra.mmW = 33;
+                extra.mmH = 44;
+                extra.faceMm = 16;
+                extra.headMm = 3;
+                extra.dpi = 300;
+                extra.pxW = 390;
+                extra.pxH = 520;
+                extra.pxFace = 189;
+                extra.pxHead = 35;
+                extra.bgColors = QStringLiteral("蓝色，白色");
+                extra.sizeLimit = QStringLiteral("20KB到100KB");
+                want << extra;
+                want[0].name = QStringLiteral("二代证(自检)");
+
+                const bool saved = saveSpecList(tmpRoot, want);
+                const QVector<IdSpec> back = specList(tmpRoot);
+                bool same = saved && back.size() == want.size();
+                if (same) {
+                    for (int i = 0; i < want.size(); ++i) {
+                        const IdSpec &a = want.at(i);
+                        const IdSpec &b = back.at(i);
+                        if (a.id != b.id || a.name != b.name || a.category != b.category
+                            || !qFuzzyCompare(a.mmW + 1.0, b.mmW + 1.0)
+                            || !qFuzzyCompare(a.mmH + 1.0, b.mmH + 1.0)
+                            || !qFuzzyCompare(a.faceMm + 1.0, b.faceMm + 1.0)
+                            || !qFuzzyCompare(a.headMm + 1.0, b.headMm + 1.0)
+                            || a.dpi != b.dpi || a.pxW != b.pxW || a.pxH != b.pxH
+                            || a.pxFace != b.pxFace || a.pxHead != b.pxHead
+                            || a.bgColors != b.bgColors || a.sizeLimit != b.sizeLimit) {
+                            same = false;
+                            break;
+                        }
+                    }
+                }
+                resetSpecList(tmpRoot);
+                const bool resetOk =
+                    specList(tmpRoot).size() == allSpecs().size()
+                    && !QFile::exists(tmpRoot + QStringLiteral("/presets/user/idphoto_sizes.ini"));
+                QDir(tmpRoot).removeRecursively();
+                out << "  规格持久化：往返 " << (same ? QStringLiteral("等价")
+                                                     : QStringLiteral("不等价"))
+                    << "（" << back.size() << " 条），恢复出厂 " << (resetOk ? "OK" : "失败")
+                    << ((same && resetOk) ? "  ✓" : "  ✗") << "\n";
+            }
+
+            {
+                int bad = 0;
+
+                // 恒等：全 0 参数必须逐级等于 0..255（上层靠它把「参数全 0」的代价压成 0）
+                const auto isIdentity = [](const std::array<uchar, 256> &l) {
+                    for (int i = 0; i < 256; ++i)
+                        if (l[i] != uchar(i))
+                            return false;
+                    return true;
+                };
+                if (!isIdentity(algo::toneCurveLut(0, 0, true, true))) ++bad;
+                if (!isIdentity(algo::toneCurveLut(0, 0, false, false))) ++bad;
+                if (!isIdentity(algo::midtoneLut(0))) ++bad;
+                if (!isIdentity(algo::colorBalanceLut(0))) ++bad;
+
+                const auto monotone = [](const std::array<uchar, 256> &l) {
+                    for (int i = 1; i < 256; ++i)
+                        if (l[i] < l[i - 1])
+                            return false;
+                    return true;
+                };
+                for (int b : {-100, -37, 0, 12, 100})
+                    for (int c : {-50, -25, 0, 25, 50})
+                        for (int d = 0; d < 2; ++d)
+                            for (int lt = 0; lt < 2; ++lt)
+                                if (!monotone(algo::toneCurveLut(b, c, d != 0, lt != 0)))
+                                    ++bad;
+                for (int m : {-200, -64, -17, 0, 17, 64, 200})
+                    if (!monotone(algo::midtoneLut(m))) ++bad;
+                for (int v : {-200, -50, 0, 50, 200})
+                    if (!monotone(algo::colorBalanceLut(v))) ++bad;
+
+                auto sameLut = [](const std::array<uchar, 256> &a,
+                                  const std::array<uchar, 256> &b) { return a == b; };
+                if (!sameLut(algo::midtoneLut(200), algo::midtoneLut(64))) ++bad;
+                if (!sameLut(algo::midtoneLut(-200), algo::midtoneLut(-64))) ++bad;
+                if (!sameLut(algo::colorBalanceLut(200), algo::colorBalanceLut(50))) ++bad;
+                if (!sameLut(algo::colorBalanceLut(-200), algo::colorBalanceLut(-50))) ++bad;
+                if (!sameLut(algo::toneCurveLut(0, 200, true, true),
+                             algo::toneCurveLut(0, 100, true, true)))
+                    ++bad;
+
+                // 「暗部调节」只管输入 < 96 的级：>= 96 处权重已到 1 ⇒ 与两个都开逐级相同
+                const auto on = algo::toneCurveLut(0, 40, true, true);
+                const auto darkOff = algo::toneCurveLut(0, 40, false, true);
+                const auto lightOff = algo::toneCurveLut(0, 40, true, false);
+                const auto bothOff = algo::toneCurveLut(0, 40, false, false);
+                for (int i = 96; i < 256; ++i)
+                    if (darkOff[i] != on[i]) ++bad;
+                for (int i = 0; i <= 159; ++i)
+                    if (lightOff[i] != on[i]) ++bad;
+                for (int i = 96; i <= 159; ++i)
+                    if (bothOff[i] != on[i]) ++bad;
+                for (int i = 0; i < 96; ++i)
+                    if (darkOff[i] < on[i]) ++bad;
+                for (int i = 160; i < 256; ++i)
+                    if (lightOff[i] > on[i]) ++bad;
+
+                const auto midUp = algo::midtoneLut(64);
+                const auto midDn = algo::midtoneLut(-64);
+                if (midUp[0] != 0 || midUp[255] != 255) ++bad;
+                if (midDn[0] != 0 || midDn[255] != 255) ++bad;
+                if (!(midUp[128] > 128) || !(midDn[128] < 128)) ++bad;
+
+                // 色彩平衡：就是单通道加减（out = clamp(in + v)）
+                {
+                    const auto plus = algo::colorBalanceLut(50);
+                    const auto minus = algo::colorBalanceLut(-50);
+                    for (int i = 0; i < 256; ++i) {
+                        if (plus[i] != uchar(qMin(255, i + 50))) ++bad;
+                        if (minus[i] != uchar(qMax(0, i - 50))) ++bad;
+                    }
+                }
+
+// 恒等路径必须别名返回（return src）—— 上层靠它把全 0 参数的代价压成 0；换成全表扫会静默变慢，而像素一模一样、门禁看不出来。
+                QImage probeImg(8, 8, QImage::Format_ARGB32);
+                probeImg.fill(qRgba(10, 20, 30, 255));
+                if (algo::adjustMidtone(probeImg, 0).constBits() != probeImg.constBits()) ++bad;
+                if (algo::adjustColorBalance(probeImg, 0, 0, 0).constBits()
+                    != probeImg.constBits())
+                    ++bad;
+                if (algo::adjustBrightnessContrast(probeImg, 0, 0).constBits()
+                    != probeImg.constBits())
+                    ++bad;
+
+                // 透明像素不被染色（换底后保护纯色背景）—— LUT 类操作的核心不变量
+                QImage cut(4, 4, QImage::Format_ARGB32);
+                cut.fill(qRgba(200, 100, 50, 0));
+                const QImage a1 = algo::adjustMidtone(cut, 64);
+                const QImage a2 = algo::adjustColorBalance(cut, 30, -20, 10);
+                const QImage a3 = algo::adjustBrightnessContrast(cut, 40, 40, false, false);
+                if (qAlpha(a1.pixel(1, 1)) != 0 || qRed(a1.pixel(1, 1)) != 200) ++bad;
+                if (qAlpha(a2.pixel(1, 1)) != 0 || qRed(a2.pixel(1, 1)) != 200) ++bad;
+                if (qAlpha(a3.pixel(1, 1)) != 0 || qRed(a3.pixel(1, 1)) != 200) ++bad;
+
+                out << "  图像增强曲线：恒等/单调/夹取/暗亮部管辖/透明保护，异常 " << bad
+                    << (bad == 0 ? "  ✓" : "  ✗") << "\n";
+            }
         }
 
-        // 合成测试人像：纯蓝底 + 肤色椭圆（头）+ 肩部矩形，前景占比可控
         const int sw = 600, sh = 800;
         QImage person(sw, sh, QImage::Format_RGB32);
-        person.fill(qRgb(70, 140, 215));   // 蓝底
+        person.fill(qRgb(70, 140, 215));
         {
             QPainter pp(&person);
             pp.setPen(Qt::NoPen);
-            pp.setBrush(QColor(224, 172, 140));   // 肤色（落在 YCbCr 肤色域内）
-            pp.drawEllipse(QPoint(sw / 2, 300), 110, 140);            // 头
-            pp.drawRect(QRect(sw / 2 - 170, 430, 340, 370));          // 肩
+            pp.setBrush(QColor(224, 172, 140));
+            pp.drawEllipse(QPoint(sw / 2, 300), 110, 140);
+            pp.drawRect(QRect(sw / 2 - 170, 430, 340, 370));
             pp.end();
         }
 
-        // ② 抠图：四角必须透明、人像中心必须不透明、羽化带上必须有半透明像素
         {
             MattingParams mp;
             mp.tolerance = 45;
@@ -1244,8 +1706,6 @@ int main(int argc, char *argv[])
                 << (semi > 0 ? QStringLiteral("有 ✓") : QStringLiteral("无（羽化=0 才允许）"))
                 << "\n";
 
-            // ③ 容差越大背景吃掉越多：fg 像素数单调不增（扫描限在合理量程内；
-            //    更大容差会触发「全图泛洪 → 放弃抠图」兜底，归入下面第 ④ 条）
             MattingParams lo; lo.tolerance = 20; lo.edgeFeather = 0;
             MattingParams hi; hi.tolerance = 60; hi.edgeFeather = 0;
             const auto fgCount = [](const QImage &img) {
@@ -1262,7 +1722,6 @@ int main(int argc, char *argv[])
             out << "  容差扫描：tol=20 前景 " << nLo << " px，tol=60 前景 " << nHi
                 << " px，单调" << (nLo >= nHi ? " ✓" : " ✗") << "\n";
 
-            // ④ 极端容差兜底：tol 拉满应放弃抠图（原样返回），而不是全透明
             MattingParams crazy; crazy.tolerance = 120; crazy.edgeFeather = 0;
             const QImage esc = cutoutColorKey(person, crazy);
             qint64 a255 = 0;
@@ -1275,7 +1734,6 @@ int main(int argc, char *argv[])
                 << qint64(sw) * sh << "）" << (a255 > qint64(sw) * sh * 9 / 10 ? "  ✓" : "  ✗")
                 << "\n";
 
-            // ⑤ 换底 + 渐变 + 色彩不染背景
             IdPhotoParams ip;
             ip.outPx = specPixelSize(*specById(QStringLiteral("oneInch")));
             ip.matting = mp;
@@ -1298,27 +1756,39 @@ int main(int argc, char *argv[])
                 out << "      写出 " << op << "\n";
             }
 
-            // ⑥ 智能裁剪：肤色启发式应把框摆到人像附近（中心偏离图中线 < 15%）
-            const QRectF est = estimateHeadCrop(person, 295.0 / 413.0, 7, 42);
+            const IdSpec *specOne = specById(QStringLiteral("oneInch"));
+            const QSize outPxOne = specPixelSize(*specOne);
+            const QRectF est = estimateHeadCrop(person, outPxOne, specFacePx(*specOne),
+                                                specHeadPx(*specOne));
             if (est.isEmpty()) {
                 out << "  智能裁剪：未定位到头部（返回空框）\n";
             } else {
                 const double dx = std::abs(est.center().x() - sw / 2.0) / sw;
                 const double ratio = est.width() / est.height();
+                const double wantRatio = double(outPxOne.width()) / outPxOne.height();
                 out << "  智能裁剪：框 " << est.width() << "x" << est.height()
                     << " 中心偏移 " << dx * 100 << "%，宽高比 " << ratio
-                    << (dx < 0.15 && std::abs(ratio - 295.0 / 413.0) < 0.02 ? "  ✓"
-                                                                            : "  ⚠")
+                    << (dx < 0.15 && std::abs(ratio - wantRatio) < 0.02 ? "  ✓" : "  ⚠")
                     << "\n";
             }
 
-            // ⑦ 排版：一寸 4×2 排上六寸横放相纸，纸面尺寸与格数断言
+// ⚠️ 旧百分比模型只保证宽高比与位置，脸宽对不对它不管（用包围盒宽度还会被肩宽带偏，见 IdMatting.cpp）。
+            if (!est.isEmpty()) {
+                const double magOut = outPxOne.height() / est.height();
+                const double impliedFace = 220.0 * magOut;
+                const double wantFace = specFacePx(*specOne);
+                out << "  绝对量不变量：隐含脸宽 " << impliedFace << " px（规格 " << wantFace
+                    << "）" << (std::abs(impliedFace - wantFace) <= 3.0 ? "  ✓" : "  ✗")
+                    << "\n";
+            }
+
             SheetParams sp;
             sp.paper = SheetPaper::Photo6in;
             sp.landscape = true;
             sp.cols = 4;
             sp.rows = 2;
-            sp.gapMm = 2;
+            sp.gapXMm = 2;
+            sp.gapYMm = 2;
             sp.cutLines = true;
             sp.caption = QStringLiteral("110101199001011234");
             const QImage sheetDone = runIdPipeline(person, ip);
@@ -1333,7 +1803,6 @@ int main(int argc, char *argv[])
                 out << "      写出 " << op << "\n";
             }
 
-            // ⑧ 边缘去色晕：蓝底换白底后，人像边缘不允许残留蓝边
             {
                 MattingParams mp2;
                 mp2.tolerance = 45;
@@ -1357,26 +1826,24 @@ int main(int argc, char *argv[])
                     << " 个" << (fringe == 0 ? "  ✓" : "  ✗") << "\n";
             }
 
-            // ⑨ 头发感知的智能裁剪：肤色框顶上方有成片深色（头发）时，
-            //    头顶锚点应上移到发顶 → 裁剪框顶高于发际线
             {
                 QImage withHair(sw, sh, QImage::Format_RGB32);
                 withHair.fill(qRgb(70, 140, 215));
                 QPainter pp(&withHair);
                 pp.setPen(Qt::NoPen);
                 pp.setBrush(QColor(52, 40, 36));
-                pp.drawEllipse(QPoint(sw / 2, 250), 150, 130);            // 头发（深色）
+                pp.drawEllipse(QPoint(sw / 2, 250), 150, 130);
                 pp.setBrush(QColor(224, 172, 140));
-                pp.drawEllipse(QPoint(sw / 2, 330), 110, 130);            // 脸（肤色）
-                pp.drawRect(QRect(sw / 2 - 170, 460, 340, 340));          // 肩
+                pp.drawEllipse(QPoint(sw / 2, 330), 110, 130);
+                pp.drawRect(QRect(sw / 2 - 170, 460, 340, 340));
                 pp.end();
-                const QRectF estH = estimateHeadCrop(withHair, 295.0 / 413.0, 7, 42);
-                const bool ok = !estH.isEmpty() && estH.top() < 330 - 130;   // 高于发际线（y=200）
+                const QRectF estH = estimateHeadCrop(withHair, outPxOne, specFacePx(*specOne),
+                                                     specHeadPx(*specOne));
+                const bool ok = !estH.isEmpty() && estH.top() < 330 - 130;
                 out << "  头发感知：裁剪框顶 " << (estH.isEmpty() ? -1.0 : estH.top())
                     << "（发际线 200，应低于它）" << (ok ? "  ✓" : "  ⚠") << "\n";
             }
 
-            // ⑩ 抠图生效标志：正常容差 true；极端容差（兜底放弃）与关闭抠图 false
             {
                 IdPhotoParams ipFlag = ip;
                 bool a1 = true, a2 = true, a3 = false;
@@ -1390,12 +1857,12 @@ int main(int argc, char *argv[])
                     << (!a2 ? "✓" : "✗") << " / 关闭 " << (!a3 ? "✓" : "✗") << "\n";
             }
 
-            // ⑪ 自动排满：六寸横放 + 一寸应得 5×2=10 张，与手动 5 列 2 行的版面逐像素一致
             {
                 SheetParams autoP;
                 autoP.paper = SheetPaper::Photo6in;
                 autoP.landscape = true;
-                autoP.gapMm = 2;
+                autoP.gapXMm = 2;
+                autoP.gapYMm = 2;
                 autoP.autoFill = true;
                 SheetParams manualP = autoP;
                 manualP.autoFill = false;
@@ -1406,22 +1873,382 @@ int main(int argc, char *argv[])
                 out << "  自动排满：与手动 5×2 一致 "
                     << (autoSheet == manualSheet ? "✓" : "✗") << "\n";
             }
+
+            {
+                const int samples[][3] = {{240, 197, 172}, {205, 158, 130}, {128, 128, 128}};
+                int maxErr = 0;
+                for (const auto &s : samples) {
+                    const QRgb back = labToRgb(rgbToLab(s[0], s[1], s[2]));
+                    maxErr = std::max({maxErr, std::abs(qRed(back) - s[0]),
+                                       std::abs(qGreen(back) - s[1]),
+                                       std::abs(qBlue(back) - s[2])});
+                }
+                out << "  肤色 Lab 往返：" << (maxErr <= 1 ? "✓" : "✗")
+                    << "（最大误差 " << maxErr << "）\n";
+
+                SkinParams tgt;
+                tgt.r = 250;
+                tgt.g = 210;
+                tgt.b = 190;
+                const QImage person32 = person.convertToFormat(QImage::Format_ARGB32);
+                const QImage id = applySkinCorrect(person32, tgt, QPolygonF());
+                out << "  肤色无区域恒等："
+                    << (id.constBits() == person32.constBits() ? "✓" : "✗") << "\n";
+
+                {
+                    QPolygonF reg;
+                    reg << QPointF(250, 250) << QPointF(350, 250) << QPointF(350, 350)
+                        << QPointF(250, 350);
+                    const QImage fixed = applySkinCorrect(person32, tgt, reg);
+                    const RegionMean rm = measureRegionMean(fixed, {reg});
+                    const bool near = rm.ok && std::abs(int(rm.r) - tgt.r) <= 12
+                                      && std::abs(int(rm.g) - tgt.g) <= 12
+                                      && std::abs(int(rm.b) - tgt.b) <= 12;
+                    out << "  肤色校正落到目标：" << (near ? "✓" : "✗") << "（重测 " << int(rm.r)
+                        << "," << int(rm.g) << "," << int(rm.b) << " 目标 " << tgt.r << ","
+                        << tgt.g << "," << tgt.b << "）\n";
+                }
+
+                // regions 空 = 用户没圈过 ⇒ 流水线必须与接入前逐字节一致
+                IdPhotoParams ipSkin = ip;
+                const QImage withoutSkin = runIdPipeline(person, ipSkin);
+                ipSkin.skinTarget = tgt;
+                const QImage stillWithout = runIdPipeline(person, ipSkin);
+                out << "  区域空跳过：" << (withoutSkin == stillWithout ? "✓" : "✗") << "\n";
+            }
+
+            {
+                QImage det(64, 64, QImage::Format_ARGB32);
+                det.fill(qRgb(205, 158, 130));
+                det.setPixel(32, 32, qRgb(250, 238, 220));
+                const int luma0 = (299 * qRed(det.pixel(32, 32)) + 587 * qGreen(det.pixel(32, 32))
+                                   + 114 * qBlue(det.pixel(32, 32))) / 1000;
+                const QImage noHot = removeHighlight(det, 100);
+                const QRgb hot = noHot.pixel(32, 32);
+                const int luma1 = (299 * qRed(hot) + 587 * qGreen(hot) + 114 * qBlue(hot)) / 1000;
+                out << "  高光力度0恒等："
+                    << (removeHighlight(det, 0).constBits() == det.constBits() ? "✓" : "✗") << "\n";
+                out << "  高光被压暗：" << (luma1 < luma0 ? "✓" : "✗")
+                    << "（" << luma0 << " → " << luma1 << "）\n";
+
+                det.setPixel(32, 32, qRgb(90, 60, 45));
+                algo::StainSpot sp;
+                sp.pos = QPointF(32, 32);
+                sp.radius = 5;
+                const QImage noStain = removeStain(det, {sp});
+                const auto skinDist = [](QRgb c) {
+                    return std::abs(qRed(c) - 205) + std::abs(qGreen(c) - 158)
+                           + std::abs(qBlue(c) - 130);
+                };
+                out << "  斑点空列表恒等："
+                    << (removeStain(det, {}).constBits() == det.constBits() ? "✓" : "✗") << "\n";
+                out << "  斑点回填拉近肤色：" << (skinDist(noStain.pixel(32, 32)) < skinDist(det.pixel(32, 32)) ? "✓" : "✗")
+                    << "\n";
+
+                QImage alphaPx(16, 16, QImage::Format_ARGB32);
+                alphaPx.fill(qRgba(200, 160, 140, 77));
+                algo::EraserStroke st;
+                st.pos = QPointF(8, 8);
+                st.radius = 3;
+                st.color = qRgb(0, 0, 255);
+                const QRgb painted = eraserPaint(alphaPx, {st}).pixel(8, 8);
+                out << "  橡皮空笔画恒等："
+                    << (eraserPaint(alphaPx, {}).constBits() == alphaPx.constBits() ? "✓" : "✗") << "\n";
+                out << "  橡皮保 alpha：" << (qAlpha(painted) == 77 ? "✓" : "✗") << "\n";
+            }
+
+// 补底 / 白补底版几何（自动倾斜矫正专用：原版实测补底恒纯白）。
+            {
+                QImage rot(64, 48, QImage::Format_ARGB32);
+                rot.fill(qRgb(10, 230, 40));
+                rot.setPixel(0, 0, qRgb(255, 0, 0));
+                const QImage rr = algo::rotateRight(rot);
+                out << "  右旋90°尺寸互换：" << (rr.size() == QSize(48, 64) ? "✓" : "✗") << "\n";
+                out << "  右旋角点映射："
+                    << (rr.pixel(rr.width() - 1, 0) == qRgb(255, 0, 0) ? "✓" : "✗") << "\n";
+                out << "  右旋∘左旋恒等："
+                    << (algo::rotateLeft(rr) == rot ? "✓" : "✗") << "\n";
+
+                out << "  任意角0°别名："
+                    << (algo::rotateArbitrary(rot, 0.0).constBits() == rot.constBits() ? "✓"
+                                                                                       : "✗")
+                    << "\n";
+                const QImage a45 = algo::rotateArbitrary(rot, 45.0);
+                out << "  任意角出界补源角色："
+                    << (a45.pixel(0, 0) == rot.pixel(0, 0) ? "✓" : "✗") << "\n";
+
+                // 白补底版（自动倾斜矫正走它，原版实测补底 = 纯白、与源角色无关）：
+                const QImage wf = algo::rotateArbitrary(rot, 30.0, qRgb(255, 255, 255));
+                out << "  白补底角点纯白："
+                    << (wf.pixel(0, 0) == qRgb(255, 255, 255) ? "✓" : "✗") << "\n";
+                out << "  白补底 bbox 扩大："
+                    << (wf.width() > rot.width() && wf.height() > rot.height() ? "✓" : "✗")
+                    << "\n";
+                out << "  白补底中心保源色："
+                    << (wf.pixel(wf.width() / 2, wf.height() / 2) == qRgb(10, 230, 40) ? "✓"
+                                                                                      : "✗")
+                    << "\n";
+            }
+
+            {
+                QImage cell(40, 60, QImage::Format_RGB32);
+                cell.fill(qRgb(0, 128, 255));   // 纯蓝成品照（像素探针靠它）
+                SheetParams bp;
+                bp.paper = SheetPaper::Photo6in;
+                bp.landscape = true;
+                bp.cols = 3;
+                bp.rows = 2;
+                bp.cutLines = false;
+                bp.caption.clear();
+                bp.centered = false;   // 非居中 + 0 边距 ⇒ 网格贴原点，探针坐标可直接算
+                bp.originXMm = 0;
+                bp.originYMm = 0;
+                const QRgb blue = qRgb(0, 128, 255);
+                const QRgb white = qRgb(255, 255, 255);
+                const int gap5 = qRound(5 * 300 / 25.4);
+
+                bp.gapXMm = 5;
+                bp.gapYMm = 0;
+                const QImage gx = layoutSheet(cell, bp, 300);
+                bp.gapXMm = 0;
+                bp.gapYMm = 5;
+                const QImage gy = layoutSheet(cell, bp, 300);
+                out << "  横距只推第二列："
+                    << (gx.pixel(40 + gap5 + 5, 10) == blue
+                        && gx.pixel(40 + 5, 10) == white ? "✓" : "✗") << "\n";
+                out << "  纵距只推第二行："
+                    << (gy.pixel(10, 60 + gap5 + 5) == blue
+                        && gy.pixel(10, 60 + 5) == white ? "✓" : "✗") << "\n";
+
+                bp.gapXMm = 0;
+                bp.gapYMm = 0;
+                bp.centered = false;
+                bp.originXMm = 10;
+                bp.originYMm = 10;
+                const QImage org = layoutSheet(cell, bp, 300);
+                const int orgPx = qRound(10 * 300 / 25.4);
+                out << "  起始坐标：左上留白 "
+                    << (org.pixel(4, 4) == white && org.pixel(orgPx + 4, orgPx + 4) == blue
+                        ? "✓" : "✗") << "\n";
+                bp.centered = true;
+                const QImage ctr = layoutSheet(cell, bp, 300);
+                const int x0 = (ctr.width() - 3 * 40) / 2;
+                const int y0 = (ctr.height() - 2 * 60) / 2;
+                out << "  居中：版心外留白、版心内有照 "
+                    << (ctr.pixel(4, 4) == white && ctr.pixel(x0 + 4, y0 + 4) == blue
+                        ? "✓" : "✗") << "\n";
+
+// Code39 宽度公式 u×(16n−1)，n = 规范化后的正文（两端补 * 起止符）：“ABC”→n=5；“a1!”→小写转大写、'!' 剔除 → n=4。
+                out << "  条码宽度公式："
+                    << (code39Size(QStringLiteral("ABC"), 1, 20) == QSize(16 * 5 - 1, 20)
+                        && code39Size(QStringLiteral("a1!"), 2, 10)
+                               == QSize(2 * (16 * 4 - 1), 10)
+                        ? "✓" : "✗") << "\n";
+
+                // 空白底版：照片与号码都不画（纸面留白），版面尺寸不变
+                const QImage plate = layoutSheet(cell, bp, 300, /*blankPlate=*/true);
+                out << "  空白底版：格内留白、尺寸不变 "
+                    << (plate.size() == ctr.size() && plate.pixel(x0 + 4, y0 + 4) == white
+                        && ctr.pixel(x0 + 4, y0 + 4) == blue ? "✓" : "✗") << "\n";
+
+                SheetParams cp;
+                cp.paper = SheetPaper::Custom;
+                cp.customMM = QSizeF(40, 60);
+                cp.landscape = false;
+                out << "  自定义纸毫米换算："
+                    << (paperSizePx(cp, 300) == QSize(472, 709) ? "✓" : "✗");
+                cp.landscape = true;
+                out << " / 横放互换 "
+                    << (paperSizePx(cp, 300) == QSize(709, 472) ? "✓" : "✗") << "\n";
+            }
+
+            {
+                out << "  sizeLimitKb 解析："
+                    << (algo::sizeLimitKb(QStringLiteral("200KB以下")) == 200
+                            && algo::sizeLimitKb(QStringLiteral("20KB到100KB")) == 100
+                            && algo::sizeLimitKb(QStringLiteral("无要求")) == 0
+                            && algo::sizeLimitKb(QString()) == 0
+                            && algo::sizeLimitKb(QStringLiteral("5kb到50KB")) == 50
+                        ? "✓"
+                        : "✗")
+                    << "\n";
+                QImage noisy(400, 500, QImage::Format_ARGB32);
+                for (int y = 0; y < noisy.height(); ++y)
+                    for (int x = 0; x < noisy.width(); ++x)
+                        noisy.setPixel(x, y, qRgb((x * 37 + y * 53) & 255, (x ^ y) & 255,
+                                                  (x * 7 + y * 11) & 255));
+                const int qNone = algo::encodeQualityForLimit(noisy, 0);
+                const int q10 = algo::encodeQualityForLimit(noisy, 10);
+                const int q50 = algo::encodeQualityForLimit(noisy, 50);
+                out << "  二分降质：无上限→100 "
+                    << (qNone == 100 ? "✓" : "✗");
+                out << " / 10KB 档在 1..99 "
+                    << (q10 >= 1 && q10 < 100 ? "✓" : "✗");
+                out << " / 单调（50K≥10K）"
+                    << (q50 >= q10 ? "✓" : "✗");
+                out << " / 1KB 天花板 q=1 "
+                    << (algo::encodeQualityForLimit(noisy, 1) == 1 ? "✓" : "✗") << "\n";
+            }
+            {
+                using namespace algo;
+                const QString croot = AppConfig::dataDir() + QStringLiteral("/idphoto");
+                const ClothImage c = loadClothFile(clothFilePath(croot, 0, 0, 1));
+                out << "  .cloth 装载（man/ZY/01）：" << (c.valid() ? "✓" : "✗") << "（"
+                    << c.rgb.width() << "x" << c.rgb.height() << " W1=" << c.w1 << " W2=" << c.w2
+                    << " W3=" << c.w3 << "）\n";
+                if (!c.valid()) {
+                    out << "  （data/idphoto/cloth 缺失，跳过服装用例）\n";
+                } else {
+                    const uchar *row0 = c.mask.constScanLine(0);
+                    bool cleared = true;
+                    for (int x = 0; x < 6; ++x)
+                        if (row0[x] != 0)
+                            cleared = false;
+                    out << "  水印 alpha 已清零：" << (cleared ? "✓" : "✗") << "\n";
+
+                    // 放置：mouthW == 颈口宽 ⇒ ratio=100 ⇒ destW/H 即原尺寸，destX/Y 由中心对齐
+                    const int notchW = c.w2 - c.w1 + 1;
+                    const int notchCx = (c.w1 + c.w2) / 2;
+                    const ClothPlacement pl = clothPlacement(c, 200, 250, notchW);
+                    out << "  ratio=100 时 destW/H=原尺寸且 destX=neckX-notchCx："
+                        << (pl.destW == c.rgb.width() && pl.destH == c.rgb.height()
+                                    && pl.destX == 200 - notchCx && pl.destY == 250 - c.w3
+                                ? "✓"
+                                : "✗")
+                        << "\n";
+                    const ClothPlacement dbl = clothPlacement(c, 300, 400, notchW * 2);
+                    out << "  ratio 翻倍则 destW/H 翻倍且位移按中心缩放："
+                        << (dbl.destW == c.rgb.width() * 2 && dbl.destH == c.rgb.height() * 2
+                                    && dbl.destX == 300 - notchCx * 2 && dbl.destY == 400 - c.w3 * 2
+                                ? "✓"
+                                : "✗")
+                        << "\n";
+// 合成：非法 cloth ⇒ 原样返回；合法 ⇒ 尺寸不变、可复现、真改到像素（落点要压在画布上，否则 clipH 为负、一次都不进循环 = 没测）。
+                    const QImage base = [] {
+                        QImage b(120, 160, QImage::Format_ARGB32);
+                        b.fill(qRgb(200, 180, 160));
+                        return b;
+                    }();
+                    const int mw = std::max(1, notchW / 2);
+                    const QImage r1 = applyCloth(base, c, 60, 80, mw);
+                    const QImage r2 = applyCloth(base, c, 60, 80, mw);
+                    int diff = 0;
+                    for (int y = 0; y < base.height(); ++y) {
+                        const QRgb *pa = reinterpret_cast<const QRgb *>(base.constScanLine(y));
+                        const QRgb *pb = reinterpret_cast<const QRgb *>(r1.constScanLine(y));
+                        for (int x = 0; x < base.width(); ++x)
+                            if (pa[x] != pb[x])
+                                ++diff;
+                    }
+                    out << "  非法 cloth 不改像素："
+                        << (compositeCloth(base, ClothImage(), pl) == base ? "✓" : "✗")
+                        << " / 合成尺寸不变且可复现："
+                        << (r1.size() == base.size() && r1 == r2 ? "✓" : "✗") << " / 真改到像素："
+                        << (diff > 0 ? "✓" : "✗") << "（改动 " << diff << " px）\n";
+                    ClothFit f{5, 5, 5};
+                    nudgeCloth(f, ClothNudge::ZoomOut);
+                    nudgeCloth(f, ClothNudge::Up);
+                    nudgeCloth(f, ClothNudge::Left);
+                    ClothFit g{200, 250, 120};
+                    nudgeCloth(g, ClothNudge::ZoomIn);
+                    nudgeCloth(g, ClothNudge::Down);
+                    nudgeCloth(g, ClothNudge::Right);
+                    out << "  微调负向下限 10："
+                        << (f.mouthW == 10 && f.neckY == 10 && f.neckX == 10 ? "✓" : "✗")
+                        << " / 微调正向 +2,+2,+1："
+                        << (g.mouthW == 122 && g.neckY == 252 && g.neckX == 201 ? "✓" : "✗")
+                        << "\n";
+                }
+            }
+// ⚠️ src/ui/UndoStack.cpp 是唯一编进 coretest 的 ui 层文件（只依赖 QtCore/QtGui，无 QWidget）—— 见 CMakeLists 里 coretest 那行的说明。
+            {
+                const auto snap = [](int tag) {
+                    ui::PageSnapshot s;
+                    s.image = QImage(8, 8, QImage::Format_ARGB32);
+                    s.image.fill(qRgb(tag, tag, tag));
+                    s.crop = QRectF(0, 0, tag, tag);
+                    s.label = QStringLiteral("s%1").arg(tag);
+                    return s;
+                };
+                ui::UndoStack st;
+                const bool emptyOk = st.count() == 0 && st.index() == -1 && !st.canUndo()
+                                     && !st.canRedo();
+                const bool boundsOk = st.undo() == nullptr && st.index() == -1
+                                      && st.redo() == nullptr && st.index() == -1;
+                st.push(snap(1));
+                st.push(snap(2));
+                st.push(snap(3));
+                const bool topOk = st.count() == 3 && st.index() == 2 && st.canUndo()
+                                   && !st.canRedo();
+                const bool sameOk = !st.push(snap(3)) && st.count() == 3;
+                // 回退一步后推新步 ⇒ 尾巴被截断
+                st.undo();
+                const bool redoAlive = st.canRedo() && st.count() == 3;
+                st.push(snap(9));
+                const bool truncOk = st.count() == 3 && st.index() == 2 && !st.canRedo()
+                                     && st.labelAt(2) == QStringLiteral("s9");
+                ui::UndoStack s2;
+                s2.push(snap(1));
+                s2.push(snap(2));
+                s2.push(snap(3));
+                s2.undo();
+                const bool sameNoTrunc = !s2.push(snap(2)) && s2.count() == 3 && s2.canRedo();
+                ui::UndoStack s3;
+                for (int i = 0; i < 5; ++i)
+                    s3.push(snap(i), 600);
+                const bool budgetOk = s3.count() == 2 && s3.index() == 1
+                                      && s3.labelAt(0) == QStringLiteral("s3");
+                out << "  空栈游标 -1 且越界取步不动游标：" << (emptyOk && boundsOk ? "✓" : "✗")
+                    << " / 三推后停在栈顶：" << (topOk ? "✓" : "✗")
+                    << " / 同状态不占位：" << (sameOk ? "✓" : "✗")
+                    << " / 回退后推新步截断 redo：" << (redoAlive && truncOk ? "✓" : "✗")
+                    << " / 同状态不截尾：" << (sameNoTrunc ? "✓" : "✗")
+                    << " / 预算丢最旧留 ≥2：" << (budgetOk ? "✓" : "✗")
+                    << "（kMinKeep=" << ui::UndoStack::kMinKeep << "）\n";
+            }
+            out << "\n";
+        }
+
+        {
+            QImage bw(32, 16, QImage::Format_ARGB32);
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 32; ++x)
+                    bw.setPixel(x, y, x < 16 ? qRgb(205, 158, 130) : qRgb(60, 90, 140));
+            const QImage gray = algo::toGrayscale(bw);
+            const auto notGray = [](const QImage &img) {
+                int bad = 0;
+                for (int y = 0; y < img.height(); ++y)
+                    for (int x = 0; x < img.width(); ++x) {
+                        const QRgb p = img.pixel(x, y);
+                        if (qRed(p) != qGreen(p) || qGreen(p) != qBlue(p))
+                            ++bad;
+                    }
+                return bad;
+            };
+            out << "  转黑白全灰度：" << (notGray(gray) == 0 ? "✓" : "✗")
+                << "（非灰度像素 " << notGray(gray) << "）\n";
+            const int expect = qGray(qRgb(205, 158, 130));
+            const int avg = (205 + 158 + 130) / 3;
+            out << "  灰度值加权（肤色 205,158,130 → " << expect
+                << "，非简单平均 " << avg << "）："
+                << (qRed(gray.pixel(0, 0)) == expect && expect != avg ? "✓" : "✗") << "\n";
+            out << "  allGray 恒等别名："
+                << (algo::toGrayscale(gray).constBits() == gray.constBits() ? "✓" : "✗") << "\n";
+            out << "  尺寸不变：" << (gray.size() == bw.size() ? "✓" : "✗") << "\n";
             out << "\n";
         }
     }
 
-    // ---------------------------------------------------------------- 图像超分与增强
     // 引擎就绪才跑（模型目录缺失时跳过，不阻塞其它模块的回归）
     {
         out << "=== 图像超分与增强\n";
         using namespace superres;
 
-        // ① 数学工具：仿射往返 / Lab 往返
         {
             std::vector<std::array<double, 2>> src = {{0, 0}, {100, 0}, {100, 50}};
             std::vector<std::array<double, 2>> dst(3);
             const double ang = 10.0 * 3.14159265358979 / 180.0;
-            Affine m;                       // 真相似变换（等比缩放 + 旋转 + 平移）
+            Affine m;
             m.a() = 2 * std::cos(ang); m.b() = -2 * std::sin(ang); m.tx() = 30;
             m.c() = 2 * std::sin(ang); m.d() = 2 * std::cos(ang);  m.ty() = -20;
             for (int i = 0; i < 3; ++i)
@@ -1458,7 +2285,6 @@ int main(int argc, char *argv[])
         } else {
             OnnxSession::loadRuntime(QCoreApplication::applicationDirPath());
 
-            // ② 超分：合成图切片 vs 整图一致性（无缝判据）
             {
                 QImage src(180, 120, QImage::Format_RGB888);
                 for (int y = 0; y < src.height(); ++y)
@@ -1485,7 +2311,6 @@ int main(int argc, char *argv[])
                     << (okA && okB && a.size() == QSize(720, 480) && worst <= 4 ? "✓" : "✗") << "\n";
             }
 
-            // ②b 多 pass（16x）：合成图两次推理后应整幅有内容
             {
                 QImage src(90, 64, QImage::Format_RGB888);
                 for (int y = 0; y < src.height(); ++y)
@@ -1519,7 +2344,6 @@ int main(int argc, char *argv[])
                     << "（覆盖 " << nonBlack << "）\n";
             }
 
-            // ③ 抠图：二值化阈下 alpha 只有一档
             {
                 QImage src(120, 90, QImage::Format_RGB888);
                 src.fill(Qt::white);
@@ -1546,7 +2370,6 @@ int main(int argc, char *argv[])
                     << "（实测 " << alphaValues << " 档）\n";
             }
 
-            // ④ 人脸检测：真人测试图，anchors 数与置信度
             {
                 const QString facePath = QStringLiteral(
                     "C:/Users/rain/Documents/ImageTool/docs/superres/testdata/face_test.jpg");
@@ -1589,6 +2412,379 @@ int main(int argc, char *argv[])
             }
             out << "\n";
         }
+    }
+
+    {
+        out << "=== 图像编辑（抹除 / 变换 / 滤镜）\n";
+
+// 造一张有结构的测试图：左半非周期随机纹理（给纹理修补），右半水平渐变（给平滑填充）。
+// 左半也不能用周期条纹（块宽 = 纹理周期时块匹配退化，「相位对齐」与「错开一条」无法区分），必须非周期随机纹理。
+        const int W = 320, H = 240;
+        QImage src(W, H, QImage::Format_ARGB32);
+// 固定种子的简易价值噪声：16px 一格随机基色 + 格内 4px 子格微扰，保证非周期、可复现、有高低频结构供块匹配。
+        {
+            std::mt19937 noiseRng(0xC0FFEEu);
+            constexpr int kCell = 16;
+            const int cw = (W / 2) / kCell + 2, ch = H / kCell + 2;
+            std::vector<QColor> cells(size_t(cw) * ch);
+            for (QColor &c : cells) {
+                const int r = int(noiseRng() % 180) + 40;
+                const int g = int(noiseRng() % 180) + 40;
+                const int b = int(noiseRng() % 180) + 40;
+                c = QColor(r, g, b);
+            }
+            for (int y = 0; y < H; ++y) {
+                for (int x = 0; x < W; ++x) {
+                    if (x >= W / 2) {
+                        const int g = 40 + (x - W / 2) * 200 / (W / 2);
+                        src.setPixelColor(x, y, QColor(200, g, 90));
+                        continue;
+                    }
+                    const int cx = x / kCell, cy = y / kCell;
+                    QColor c = cells[size_t(cy) * cw + cx];
+                    const int sub = ((x / 4) % 2 ? 1 : 0) + ((y / 4) % 2 ? 2 : 0);
+                    const int jit = (sub - 1) * 12;
+                    c = QColor(qBound(0, c.red() + jit, 255), qBound(0, c.green() + jit, 255),
+                               qBound(0, c.blue() + jit, 255));
+                    src.setPixelColor(x, y, c);
+                }
+            }
+        }
+
+        const QRect blockA(210, 90, 60, 60);
+        const QRect blockB(40, 90, 64, 64);
+        for (const QRect &b : {blockA, blockB})
+            for (int y = b.top(); y <= b.bottom(); ++y)
+                for (int x = b.left(); x <= b.right(); ++x)
+                    src.setPixelColor(x, y, Qt::white);
+
+        QImage mask = algo::makeMask(QSize(W, H));
+        algo::maskFillRect(mask, blockA);
+        algo::maskFillRect(mask, blockB);
+        out << "  掩码：空=" << (algo::maskIsEmpty(mask) ? "是" : "否")
+            << "（应「否」）；方块A(渐变) " << blockA.width() << "x" << blockA.height()
+            << "，方块B(纹理) " << blockB.width() << "x" << blockB.height() << "\n";
+
+        // 逐用例打量。之所以每个用例单独判据，是因为「可复原性」取决于空洞周围有没有
+        struct Case {
+            const char *name;
+            QRect block;
+            bool smoothFriendly;
+        };
+        const Case cases[] = {
+            {"渐变区", blockA, true},
+            {"纹理区", blockB, false},
+        };
+
+        struct ModeDef { algo::RemoveMode m; const char *name; };
+        // ⚠️ 加模式要在这里同步加一行（否则新档位拿不到回归覆盖）。
+        const ModeDef modeDefs[] = {
+            {algo::RemoveMode::Smooth, "平滑填充"},
+            {algo::RemoveMode::Edge, "边缘填充"},
+            {algo::RemoveMode::Texture, "纹理修补"},
+            {algo::RemoveMode::Ai, "AI 修补"},
+            {algo::RemoveMode::Texture2, "纹理修补(2)"},
+        };
+
+        for (const Case &cs : cases) {
+// 两种区域用两套判据（「正确答案」本身不同）：渐变区真值可预测 → 逐像素判据，填充色与同列参考色的曼哈顿差在容差内；
+// 纹理区真值逐像素不可预测（拿色差判谁都无法通过）→ 只验统计特性：不残留纯白、洞内均值接近周围、高频能量 ≥ 平滑填充 × 系数（区分「铺进纹理」vs「抹成糊」）。
+            const bool smoothCase = cs.smoothFriendly;
+            const QPoint probe = cs.block.center();
+            const QColor ref(src.pixel(probe.x(), cs.block.top() - 4));
+
+            double refMean = 0;
+            int refCnt = 0;
+            for (int y = cs.block.top() - 6; y <= cs.block.bottom() + 6; ++y) {
+                for (int x = cs.block.left() - 6; x <= cs.block.right() + 6; ++x) {
+                    if (x < 0 || y < 0 || x >= W || y >= H)
+                        continue;
+                    if (cs.block.contains(x, y))
+                        continue;
+                    const QColor c(src.pixel(x, y));
+                    refMean += (c.red() + c.green() + c.blue()) / 3.0;
+                    ++refCnt;
+                }
+            }
+            refMean = refCnt ? refMean / refCnt : 0;
+
+            out << "  ── " << cs.name << " 空洞 x " << cs.block.left() << ".."
+                << cs.block.right() << "，探测点 (" << probe.x() << "," << probe.y()
+                << ")，参考邻居色 " << ref.name() << "，周边均值 "
+                << int(refMean + 0.5) << "\n";
+
+            QImage smoothRes;
+            for (const ModeDef &d : modeDefs) {
+                algo::RemoveOptions opt;
+                opt.mode = d.m;
+                QElapsedTimer t;
+                t.start();
+                const QImage res = algo::removeRegion(src, mask, opt);
+                if (d.m == algo::RemoveMode::Smooth)
+                    smoothRes = res;
+                const qint64 ms = t.elapsed();
+                const QColor got(res.pixel(probe));
+                const bool notWhite = got.red() < 230 || got.green() < 230 || got.blue() < 230;
+
+                double holeMean = 0;
+                double holeHF = 0;
+                int holeCnt = 0, hfCnt = 0;
+                for (int y = cs.block.top(); y <= cs.block.bottom(); ++y) {
+                    for (int x = cs.block.left(); x <= cs.block.right(); ++x) {
+                        const QColor c(res.pixel(x, y));
+                        holeMean += (c.red() + c.green() + c.blue()) / 3.0;
+                        ++holeCnt;
+                        if (x + 1 <= cs.block.right()) {
+                            const QColor c2(res.pixel(x + 1, y));
+                            holeHF += std::abs(c.red() - c2.red()) + std::abs(c.green() - c2.green())
+                                    + std::abs(c.blue() - c2.blue());
+                            ++hfCnt;
+                        }
+                    }
+                }
+                holeMean = holeCnt ? holeMean / holeCnt : 0;
+                holeHF = hfCnt ? holeHF / hfCnt : 0;
+
+                bool ok;
+                QString detail;
+                if (smoothCase) {
+                    const int dist = qAbs(got.red() - ref.red()) + qAbs(got.green() - ref.green())
+                                   + qAbs(got.blue() - ref.blue());
+                    ok = notWhite && dist <= 60;
+                    detail = QStringLiteral("与参考差 %1（应 ≤ 60）").arg(dist);
+                } else {
+                    const double meanDev = qAbs(holeMean - refMean);
+                    ok = notWhite && meanDev <= 40.0 && holeHF >= 2.0;
+                    detail = QStringLiteral("洞内均值 %1（与周边差 %2，应 ≤ 40）高频 %3（应 ≥ 2）")
+                                 .arg(int(holeMean + 0.5))
+                                 .arg(int(meanDev + 0.5))
+                                 .arg(holeHF, 0, 'f', 1);
+                }
+                out << "    " << d.name << "：结果 " << got.name() << "  " << detail
+                    << "  用时 " << ms << " ms  " << (ok ? "✓" : "✗") << "\n";
+
+// 掩码外的像素必须一个都没动。
+// ⚠️ 例外：纹理修补在洞外本来就会动一圈（原版引擎行为：合成区比洞外扩 3*粗尺度级数 px），带宽由 algo::textureOutsideBand() 给出。
+                const int band = (d.m == algo::RemoveMode::Texture)
+                                     ? algo::textureOutsideBand(W, H) : 0;
+                const QRect bandA = blockA.adjusted(-band, -band, band, band);
+                const QRect bandB = blockB.adjusted(-band, -band, band, band);
+                bool outsideIntact = true;
+                for (int x = 0; x < W && outsideIntact; x += 7) {
+                    for (int y = 0; y < H; y += 7) {
+                        if (blockA.contains(x, y) || blockB.contains(x, y))
+                            continue;
+                        if (bandA.contains(x, y) || bandB.contains(x, y))
+                            continue;
+                        if (res.pixel(x, y) != src.pixel(x, y)) { outsideIntact = false; break; }
+                    }
+                }
+                out << "      掩码外保持不变：" << (outsideIntact ? "✓" : "✗");
+                if (band > 0)
+                    out << "（纹理修补允许洞外 " << band << " px 合成区）";
+                out << "\n";
+            }
+
+            if (smoothCase) {
+                double excess = 0;
+                int reversals = 0;
+                for (int y = cs.block.top(); y <= cs.block.bottom(); y += 3) {
+                    int prev = -1;
+                    for (int x = cs.block.left(); x <= cs.block.right(); ++x) {
+                        const QColor c(smoothRes.pixel(x, y));
+                        const int lum = (c.red() + c.green() + c.blue()) / 3;
+                        if (prev >= 0 && lum < prev - 1) {
+                            excess += (prev - lum);
+                            ++reversals;
+                        }
+                        prev = lum;
+                    }
+                }
+                const bool mono = (excess <= 12.0 && reversals <= 3);
+                out << "      渐变单调性（无条纹/接缝）：回退 " << int(excess)
+                    << " 次数 " << reversals << "（应 ≤12 且 ≤3）  "
+                    << (mono ? "✓" : "✗") << "\n";
+            }
+        }
+
+        // 空掩码必须原样返回（页面「没选区就不能点移除」依赖它）
+        QImage emptyMask = algo::makeMask(QSize(W, H));
+        const QImage same = algo::removeRegion(src, emptyMask);
+        out << "  空掩码原样返回：" << (same == src ? "✓" : "✗") << "\n";
+
+// ⚠️ 起因：90px 笔刷在 1200×800 图上涂 440×240 再点「移除」直接 SIGSEGV —— n2（洞像素数）>65539 时 0x7fff*(n2-1) 溢出 int32 变负 → idx2 负 → 越界读；小洞回...
+// 判据是「能跑完」（修复前 coretest 在此直接 SIGSEGV、整个门禁崩掉），另验「洞中心不再是纯白」防「不崩但什么都没做」的假通过。
+        {
+            const int BW = 600, BH = 400;
+            QImage big(BW, BH, QImage::Format_ARGB32);
+            for (int y = 0; y < BH; ++y) {
+                for (int x = 0; x < BW; ++x) {
+                    big.setPixelColor(x, y, QColor((x * 7 + y * 3) % 256, (y * 11) % 256,
+                                                   (x * 5) % 256));
+                }
+            }
+            const QRect bigHole(120, 80, 300, 250);
+            for (int y = bigHole.top(); y <= bigHole.bottom(); ++y)
+                for (int x = bigHole.left(); x <= bigHole.right(); ++x)
+                    big.setPixelColor(x, y, Qt::white);
+
+            QImage bigMask = algo::makeMask(QSize(BW, BH));
+            algo::maskFillRect(bigMask, bigHole);
+
+            algo::RemoveOptions bigOpt;
+            bigOpt.mode = algo::RemoveMode::Texture;
+            bigOpt.dilate = 0;
+            bigOpt.feather = 0;                           // 与离线对照同口径（硬切）
+            const QImage bigRes = algo::removeRegion(big, bigMask, bigOpt);
+            const QColor center = bigRes.pixelColor(bigHole.center().x(), bigHole.center().y());
+            out << "  大洞 75000 px（> 65539，曾触发 int32 溢出崩溃）纹理修补跑通不崩："
+                << (bigRes.size() == big.size() ? "✓" : "✗")
+                << "；洞中心不再是纯白（" << center.name() << "）："
+                << (center != QColor(Qt::white) ? "✓" : "✗") << "\n";
+        }
+
+        const QImage rotCw = algo::rotateQuarter(src, +1);
+        const QImage rotCcw = algo::rotateQuarter(src, -1);
+        out << "  顺时针：尺寸 " << rotCw.width() << "x" << rotCw.height()
+            << "（应 " << H << "x" << W << "）  "
+            << (rotCw.size() == QSize(H, W) ? "✓" : "✗");
+        const QImage rot180 = algo::rotateQuarter(rotCw, +1);
+        const QImage back = algo::rotateQuarter(rot180, +1);
+        const QImage back2 = algo::rotateQuarter(back, +1);
+        out << "；四次旋转回原图：" << (back2 == src ? "✓" : "✗");
+        out << "；顺逆互补：" << (algo::rotateQuarter(rotCcw, +1) == src ? "✓" : "✗") << "\n";
+
+        const QImage fh = algo::flipImage(src, true);
+        const QImage fv = algo::flipImage(src, false);
+        out << "  水平翻转两次回原图：" << (algo::flipImage(fh, true) == src ? "✓" : "✗")
+            << "；垂直翻转两次回原图：" << (algo::flipImage(fv, false) == src ? "✓" : "✗")
+            << "；水平翻转 ≠ 原图：" << (fh != src ? "✓" : "✗") << "\n";
+
+        const QRect cropRect(50, 40, 120, 90);
+        const QImage cropped = algo::cropTo(src, cropRect);
+        out << "  裁剪：尺寸 " << cropped.width() << "x" << cropped.height()
+            << "（应 120x90）  " << (cropped.size() == QSize(120, 90) ? "✓" : "✗");
+        out << "；内容对齐：" << (cropped.pixel(0, 0) == src.pixel(50, 40) ? "✓" : "✗") << "\n";
+        // 越界矩形要被夹回图内，不能崩
+        const QImage clamped = algo::cropTo(src, QRect(-30, -30, 100, 100));
+        out << "  越界矩形自动求交：尺寸 " << clamped.width() << "x" << clamped.height()
+            << "（应 70x70）  " << (clamped.size() == QSize(70, 70) ? "✓" : "✗") << "\n";
+
+        const auto &fl = algo::filters();
+        out << "  滤镜共 " << fl.size() << " 个（应 13）\n";
+        bool allFiltersOk = true;
+        for (const algo::FilterInfo &fi : fl) {
+            const QImage f = algo::applyFilter(src, fi.id, 100);
+            if (f.size() != src.size() || f.isNull()) {
+                allFiltersOk = false;
+                out << "    ✗ " << fi.id << "（" << fi.name << "）尺寸/空图异常\n";
+            }
+        }
+        out << "  全部滤镜都能输出同尺寸图：" << (allFiltersOk ? "✓" : "✗") << "\n";
+        const QImage zero = algo::applyFilter(src, QStringLiteral("bw"), 0);
+        out << "  强度 0 时原图不变（bw）：" << (zero == src ? "✓" : "✗") << "\n";
+        // 黑白滤镜：结果必须 R=G=B
+        const QImage bw = algo::applyFilter(src, QStringLiteral("bw"), 100);
+        bool grayOk = true;
+        for (int x = 0; x < W && grayOk; x += 11)
+            for (int y = 0; y < H; y += 11) {
+                const QColor c(bw.pixel(x, y));
+                if (c.red() != c.green() || c.green() != c.blue()) { grayOk = false; break; }
+            }
+        out << "  黑白滤镜输出为灰阶：" << (grayOk ? "✓" : "✗") << "\n";
+        out << "  未知滤镜原样返回：" << (algo::applyFilter(src, QStringLiteral("__nope__")) == src ? "✓" : "✗")
+            << "\n";
+        // 一键增强：动态范围不该变小
+        const QImage enh = algo::autoEnhance(src);
+        auto range = [](const QImage &im) {
+            int lo = 255, hi = 0;
+            for (int x = 0; x < im.width(); x += 3)
+                for (int y = 0; y < im.height(); y += 3) {
+                    const int l = qGray(im.pixel(x, y));
+                    lo = qMin(lo, l); hi = qMax(hi, l);
+                }
+            return hi - lo;
+        };
+        out << "  一键增强：动态范围 " << range(src) << " -> " << range(enh)
+            << "  " << (range(enh) >= range(src) ? "✓" : "✗") << "\n";
+        out << "\n";
+    }
+
+// 用户报的 BUG：「抹除中选区后无法撤销」—— 根因在模型层：选区原先只活在画布上、根本不进撤销栈。
+    {
+        out << "== 编辑会话（EditSession：选区也是可撤销的一步）==\n";
+        const int SW = 120, SH = 90;
+// 基础图刻意用有纹理的图案而不是纯色：纯色上「边缘填充」填出来的和原来一模一样，「图确实变了」那条判据会假失败。
+        QImage sbase(SW, SH, QImage::Format_ARGB32);
+        for (int y = 0; y < SH; ++y)
+            for (int x = 0; x < SW; ++x)
+                sbase.setPixel(x, y, qRgb((x * 7 + y * 3) % 256, (y * 11) % 256, (x * 5) % 256));
+
+        edit::EditSession s;
+        s.setBaseImage(sbase);
+        out << "  新会话没有选区：" << (s.mask().isNull() ? "✓" : "✗") << "\n";
+
+        QImage sel = makeMask(QSize(SW, SH));
+        maskFillRect(sel, QRect(10, 10, 40, 30));
+        edit::EditOp opSel;
+        opSel.type = edit::EditOp::Type::Select;
+        opSel.mask = sel;
+        opSel.label = QStringLiteral("选择");
+
+        const QImage beforeSel = s.image();
+        s.push(opSel);
+        out << "  记一步「选择」：可以撤销 " << (s.canUndo() ? "✓" : "✗")
+            << "；图没被改动 " << (s.image() == beforeSel ? "✓" : "✗")
+            << "；选区已就位 " << (s.mask() == sel ? "✓" : "✗") << "\n";
+
+        s.undo();
+        out << "  撤销选区：回到空 " << (s.mask().isNull() ? "✓" : "✗")
+            << "；栈已到底 " << (!s.canUndo() ? "✓" : "✗") << "\n";
+        s.redo();
+        out << "  重做选区：又回来 " << (s.mask() == sel ? "✓" : "✗") << "\n";
+
+        edit::EditOp opRm;
+        opRm.type = edit::EditOp::Type::Remove;
+        opRm.mask = sel;
+        opRm.removeMode = RemoveMode::Edge;
+        s.push(opRm);
+        out << "  抹除后选区被消费 " << (s.mask().isNull() ? "✓" : "✗")
+            << "；图确实变了 " << (s.image() != beforeSel ? "✓" : "✗") << "\n";
+        s.undo();
+        out << "  撤销抹除：选区恢复 " << (s.mask() == sel ? "✓" : "✗")
+            << "；图回到抹除前 " << (s.image() == beforeSel ? "✓" : "✗") << "\n";
+
+        // 几何变换会丢掉选区 —— 旧选区的坐标系已经不存在了
+        edit::EditOp opRot;
+        opRot.type = edit::EditOp::Type::Rotate;
+        opRot.quarter = 1;
+        s.push(opRot);
+        out << "  旋转后选区被丢掉 " << (s.mask().isNull() ? "✓" : "✗")
+            << "；尺寸已换 " << (s.image().size() == QSize(SH, SW) ? "✓" : "✗") << "\n";
+
+        // 连续两次选区：撤销一次要回到**第一个**选区，而不是一路回到空
+        QImage sel2 = makeMask(QSize(SW, SH));
+        maskFillRect(sel2, QRect(60, 50, 30, 20));
+        edit::EditSession s2;
+        s2.setBaseImage(sbase);
+        s2.push(opSel);
+        edit::EditOp opSel2 = opSel;
+        opSel2.mask = sel2;
+        s2.push(opSel2);
+        out << "  两步选区：当前 = 第二个 " << (s2.mask() == sel2 ? "✓" : "✗");
+        s2.undo();
+        out << "；撤销一步 = 第一个 " << (s2.mask() == sel ? "✓" : "✗");
+        s2.undo();
+        out << "；再撤销 = 空 " << (s2.mask().isNull() ? "✓" : "✗") << "\n";
+
+        // 尺寸对不上的 Select 必须被挡掉（否则会流到 removeRegion 里）
+        edit::EditSession s3;
+        s3.setBaseImage(sbase);
+        edit::EditOp bad = opSel;
+        bad.mask = makeMask(QSize(SW + 7, SH + 5));
+        s3.push(bad);
+        out << "  尺寸不符的选区被丢弃：" << (s3.mask().isNull() ? "✓" : "✗") << "\n";
+        out << "\n";
     }
 
     out << "完成，结果在 " << outDir << "\n";

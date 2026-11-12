@@ -33,17 +33,87 @@ QImage mapOpaque(const QImage &src, Fn &&fn)
     return out;
 }
 
+// 平滑阶跃：0 → 0，1 → 1，中间 S 形。用于「暗部/亮部调节」关掉时的过渡权重。
+double smoothstep01(double t)
+{
+    t = std::clamp(t, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
 } // namespace
 
-QImage adjustBrightnessContrast(const QImage &src, int brightness, int contrast)
+std::array<uchar, 256> toneCurveLut(int brightness, int contrast,
+                                    bool darkAdjust, bool lightAdjust)
+{
+    const double k = std::tan((std::clamp(contrast, -100, 100) * 0.45 + 45.0) * M_PI / 180.0);
+    std::array<uchar, 256> lut{};
+    for (int i = 0; i < 256; ++i) {
+        // 暗部/亮部调节（原 TFRM_ADJUST「选项」里的两个勾选）：关掉哪一端，哪一端就
+        // 不参与对比度拉伸，两端用 96 级宽度的 smoothstep 过渡，避免出现硬折点。
+        double w = 1.0;
+        if (!darkAdjust)
+            w *= smoothstep01(i / 96.0);
+        if (!lightAdjust)
+            w *= smoothstep01((255 - i) / 96.0);
+        const double base = (i - 128) * k + 128;
+        const double gated = i + (base - i) * w;
+        // ⚠️ 两个勾选都打开时 w ≡ 1 ⇒ gated == base ⇒ 与不做限幅的老公式**逐级相同**
+        lut[i] = uchar(std::clamp(gated + brightness * 1.28, 0.0, 255.0) + 0.5);
+    }
+    // 单调修复：加权混合 gated 在 w 随 i 变化时会出现 1 级回折（实测 i=210 的 135 掉到 i=211 的 134）——
+    // 真「反相点」，且让「色调曲线恒单调」没法断言；一遍累积取大拉回单调，最多抬 1 级。
+    for (int i = 1; i < 256; ++i)
+        lut[i] = std::max(lut[i], lut[i - 1]);
+    return lut;
+}
+
+std::array<uchar, 256> midtoneLut(int midtone)
+{
+    // 中调 = gamma 曲线：+64 ⇒ gamma 0.5（提亮中间调），-64 ⇒ 2.0（压暗）；0 ⇒ 恒等。
+    const double gamma = std::pow(2.0, -std::clamp(midtone, -64, 64) / 64.0);
+    std::array<uchar, 256> lut{};
+    for (int i = 0; i < 256; ++i)
+        lut[i] = uchar(std::clamp(std::pow(i / 255.0, gamma) * 255.0, 0.0, 255.0) + 0.5);
+    return lut;
+}
+
+std::array<uchar, 256> colorBalanceLut(int balance)
+{
+    // 单通道偏移（原软件的青←→红 / 洋红←→绿 / 黄←→蓝 三根滑杆就是通道加减）。
+    const int d = std::clamp(balance, -50, 50);
+    std::array<uchar, 256> lut{};
+    for (int i = 0; i < 256; ++i)
+        lut[i] = uchar(std::clamp(i + d, 0, 255));
+    return lut;
+}
+
+QImage adjustMidtone(const QImage &src, int midtone)
+{
+    if (std::clamp(midtone, -64, 64) == 0)
+        return src;
+    const std::array<uchar, 256> lut = midtoneLut(midtone);
+    return mapOpaque(src, [&lut](QRgb c) {
+        return qRgba(lut[qRed(c)], lut[qGreen(c)], lut[qBlue(c)], qAlpha(c));
+    });
+}
+
+QImage adjustColorBalance(const QImage &src, int r, int g, int b)
+{
+    if (r == 0 && g == 0 && b == 0)
+        return src;
+    const std::array<uchar, 256> lr = colorBalanceLut(r);
+    const std::array<uchar, 256> lg = colorBalanceLut(g);
+    const std::array<uchar, 256> lb = colorBalanceLut(b);
+    return mapOpaque(src, [&lr, &lg, &lb](QRgb c) {
+        return qRgba(lr[qRed(c)], lg[qGreen(c)], lb[qBlue(c)], qAlpha(c));
+    });
+}
+QImage adjustBrightnessContrast(const QImage &src, int brightness, int contrast,
+                                bool darkAdjust, bool lightAdjust)
 {
     if (brightness == 0 && contrast == 0)
         return src;
-    // 对比度围绕中灰 128 拉伸，亮度直接加；两条曲线合并进一张表
-    const double k = std::tan((std::clamp(contrast, -100, 100) * 0.45 + 45.0) * M_PI / 180.0);
-    std::array<uchar, 256> lut{};
-    for (int i = 0; i < 256; ++i)
-        lut[i] = uchar(std::clamp((i - 128) * k + 128 + brightness * 1.28, 0.0, 255.0) + 0.5);
+    const std::array<uchar, 256> lut = toneCurveLut(brightness, contrast, darkAdjust, lightAdjust);
     return mapOpaque(src, [&lut](QRgb c) {
         return qRgba(lut[qRed(c)], lut[qGreen(c)], lut[qBlue(c)], qAlpha(c));
     });
@@ -53,7 +123,7 @@ QImage adjustSaturation(const QImage &src, int delta)
 {
     if (delta == 0)
         return src;
-    const double k = 1.0 + delta / 100.0;   // -100 → 全灰，100 → 双倍饱和
+    const double k = 1.0 + delta / 100.0;
     return mapOpaque(src, [k](QRgb c) {
         const int gray = qRound(qRed(c) * 0.299 + qGreen(c) * 0.587 + qBlue(c) * 0.114);
         const int r = qRound(gray + (qRed(c) - gray) * k);
@@ -67,7 +137,7 @@ QImage adjustTemperature(const QImage &src, int delta)
 {
     if (delta == 0)
         return src;
-    const double t = delta / 100.0 * 24.0;   // 正=暖（加红减蓝），负=冷
+    const double t = delta / 100.0 * 24.0;
     return mapOpaque(src, [t](QRgb c) {
         const int r = qRound(qRed(c) + t);
         const int b = qRound(qBlue(c) - t);
@@ -118,10 +188,11 @@ QImage skinSmooth(const QImage &src, int strength)
     if (strength <= 0)
         return src;
     QImage img = asArgb(src);
-    // 低频版：降采样再放大（相当于大半径低通），比逐点卷积快得多
+    // 低频版：降采样再放大（相当于大半径低通），比逐点卷积快得多。
+    // ⚠️ 1px 宽/高的退化图 w/2 或 h/2 为 0 → scaled 返回 null 图，后面
     const int w = img.width();
     const int h = img.height();
-    QImage blur = img.scaled(w / 2, h / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+    QImage blur = img.scaled(std::max(1, w / 2), std::max(1, h / 2), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                       .scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 
     const double mix = strength / 100.0 * 0.85;
@@ -147,6 +218,24 @@ QImage skinSmooth(const QImage &src, int strength)
     return img;
 }
 
+// 转黑白（原 Item_RemoveColor）：逐像素 R=G=B=qGray（Qt 口径），alpha 不动。已全灰度的图原样
+// 别名返回 —— 连续点两次第二次不产生任何拷贝，页面层的恒等守卫零成本。
+QImage toGrayscale(const QImage &src)
+{
+    if (src.isNull() || src.allGray())
+        return src;
+    QImage out = src.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < out.height(); ++y) {
+        QRgb *row = reinterpret_cast<QRgb *>(out.scanLine(y));
+        for (int x = 0; x < out.width(); ++x) {
+            const QRgb c = row[x];
+            const int g = qGray(c);
+            row[x] = qRgba(g, g, g, qAlpha(c));
+        }
+    }
+    return out;
+}
+
 QImage runIdAdjust(const QImage &src, const AdjustParams &p)
 {
     QImage out = src;
@@ -155,12 +244,14 @@ QImage runIdAdjust(const QImage &src, const AdjustParams &p)
     if (p.autoWb)
         out = autoWhiteBalance(out);
     out = adjustTemperature(out, p.temperature);
-    out = adjustBrightnessContrast(out, p.brightness, p.contrast);
+    out = adjustMidtone(out, p.midtone);
+    out = adjustBrightnessContrast(out, p.brightness, p.contrast, p.darkAdjust, p.lightAdjust);
     out = adjustSaturation(out, p.saturation);
+    out = adjustColorBalance(out, p.balanceR, p.balanceG, p.balanceB);
     if (p.smooth > 0)
         out = skinSmooth(out, p.smooth);
     if (p.sharpen > 0)
-        out = sharpen(out, p.sharpen / 100.0);   // Filters::sharpen，量纲 0..2
+        out = sharpen(out, p.sharpen / 100.0);
     return out;
 }
 

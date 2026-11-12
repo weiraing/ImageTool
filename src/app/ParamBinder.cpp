@@ -18,7 +18,6 @@
 
 namespace {
 
-// loading_ 的 RAII 守卫：即使中途 return / 抛异常也会把计数还原
 class LoadingGuard
 {
 public:
@@ -31,9 +30,8 @@ private:
     int &counter_;
 };
 
-// 「这个下拉框是按 userData 存值、还是按序号存值」的**唯一判据**：第 0 项有没有 userData。
-// ⚠️ read() 与 write() 必须用同一个判据，否则会出现「按 data 找着写进去、按序号算着读出来」
-//    这种错位（rangeCombo 建的下拉全带 data；addItems 建的全不带）。
+// 「下拉按 userData 还是按序号存值」的唯一判据：第 0 项有没有 userData。
+// ⚠️ read() 与 write() 必须用同一个判据，否则「按 data 写、按序号读」会错位。
 bool comboUsesData(const QComboBox *c)
 {
     return c->count() > 0 && c->itemData(0).isValid();
@@ -46,7 +44,6 @@ ParamBinder::ParamBinder(QString module)
 {
 }
 
-// ---------------------------------------------------------------- 绑定
 
 void ParamBinder::bind(const char *key, QComboBox *w)
 {
@@ -98,14 +95,12 @@ void ParamBinder::bindPath(const char *key, QString *member, const QString &def)
         pathMembers_.insert(QString::fromLatin1(key), member);
 }
 
-// ---------------------------------------------------------------- 读写控件
 
 QVariant ParamBinder::read(const Binding &b) const
 {
     switch (b.kind) {
     case Kind::Combo: {
         auto *combo = static_cast<QComboBox *>(b.widget);
-        // 有 userData 就存 data（下拉项顺序变了也不会读串）；只 addItems 过的下拉没有 data，退回存序号
         return comboUsesData(combo) ? combo->currentData() : QVariant(combo->currentIndex());
     }
     case Kind::Spin:
@@ -162,7 +157,6 @@ void ParamBinder::write(const Binding &b, const QVariant &value) const
     }
 }
 
-// ---------------------------------------------------------------- 生命周期
 
 void ParamBinder::captureDefaults()
 {
@@ -194,7 +188,6 @@ QHash<QString, QVariant> ParamBinder::load()
     s.beginGroup(module_);
 
     // 缺省一律回退到 defaults_（出厂默认），保证「首次运行（没有 ini）」与
-    // 「参数重置」得到完全相同的初始状态。
     QHash<QString, QVariant> state = defaults_;
     for (auto it = defaults_.constBegin(); it != defaults_.constEnd(); ++it) {
         if (s.contains(it.key()))
@@ -225,12 +218,23 @@ void ParamBinder::apply(const QHash<QString, QVariant> &state)
         const QVariant fallback = defaults_.value(b.key);
         write(b, state.value(b.key, fallback));
     }
+    for (auto it = pathMembers_.constBegin(); it != pathMembers_.constEnd(); ++it) {
+        const QVariant v = paths_.contains(it.key())
+                               ? paths_.value(it.key())
+                               : pathDefaults_.value(it.key());
+        *it.value() = v.toString();
+    }
 }
 
 void ParamBinder::save()
 {
     if (loading_ > 0)
         return;   // 正在读/套用设置，别把中间状态写回去
+
+    // ⚠️⚠️ 门禁探针也会构造真页面，参数防抖同样会走到这里 —— 不拦会把用户真实的
+    //    config/<模块>.ini 覆写成探针夹具值。测试环境由脚本设 IMTOOL_NO_SAVE=1。
+    if (qEnvironmentVariableIsSet("IMTOOL_NO_SAVE"))
+        return;
 
     // 成员绑定的路径：现读成员，页面不用自己 setPath
     for (auto it = pathMembers_.constBegin(); it != pathMembers_.constEnd(); ++it)
@@ -249,7 +253,6 @@ bool ParamBinder::reset(QWidget *parent, const QString &moduleTitle,
                         const QString &resets, const QString &keeps)
 {
     // 两个从句各带自己的句号，不靠「；\n」「。」这种标点胶水拼接 ——
-    // 标点顺序在不同语言里不成立，拼出来的英文会是「X will reset；Y will keep。」
     QString text = QCoreApplication::translate("ParamBinder", "确定把「%1」的全部参数恢复为软件初始值吗？\n\n")
                        .arg(moduleTitle);
     if (!resets.isEmpty())
@@ -271,8 +274,7 @@ QString ParamBinder::path(const char *key) const
 {
     const QString k = QString::fromLatin1(key);
     const QString v = paths_.value(k).toString();
-    // ini 里残留的空串（历史上被写坏过）视为「没设置过」→ 回退到 bindPath 时的默认值。
-    // 否则会出现「有字体下拉、却一个字体都加载不出来」这类状态。
+    // ini 里残留的空串视为「没设置过」→ 回退 bindPath 时的默认值。
     return v.isEmpty() ? pathDefaults_.value(k).toString() : v;
 }
 

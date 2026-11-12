@@ -8,10 +8,13 @@
 
 namespace {
 
-// 软件运行目录：<exe 所在目录>。所有配置/数据/缓存都挂在这下面，
-// 整包拷贝到别的机器上也能带走全部设置（与原版 AndreaMosaic / PictureCleaner 同思路）。
+// 软件运行目录：<exe 所在目录>，所有配置/数据/缓存挂这下面（整包拷走即带走全部设置）。
+// ⚠️ IMTOOL_ROOT 只给测试用：设了它 config/data/cache 全落那儿（门禁把写盘引到临时根，免得覆写用户 ini）；真实应用不设 = exe 目录。
 QString root()
 {
+    const QString redirected = qEnvironmentVariable("IMTOOL_ROOT");
+    if (!redirected.isEmpty())
+        return QDir::cleanPath(redirected);
     return QDir::cleanPath(QCoreApplication::applicationDirPath());
 }
 
@@ -63,12 +66,12 @@ QString moduleCacheDir(const QString &module)
 
 QString configFile(const QString &module)
 {
+    // 目录 —— 探针构造真页面会触发 touchParams → saveSettings，不重定向就会把
+    // 「打印排版设置没有落地」的根因：每跑一次门禁电池，上次保存的设置就被清成出厂）。
+    const QString redirect = qEnvironmentVariable("IMTOOL_CONFIG_DIR");
+    if (!redirect.isEmpty())
+        return redirect + QLatin1Char('/') + module + QStringLiteral(".ini");
     return configDir() + QLatin1Char('/') + module + QStringLiteral(".ini");
-}
-
-QString i18nDir()
-{
-    return sub(QStringLiteral("i18n"));
 }
 
 void ensureDirs()
@@ -76,7 +79,6 @@ void ensureDirs()
     ensure(configDir());
     ensure(dataDir());
     ensure(cacheDir());
-    ensure(i18nDir());
 }
 
 QList<int> commaInts(const QString &module, const QString &key)

@@ -26,8 +26,8 @@ sh build.cmd.sh          # 关掉占用 exe 的进程后增量构建，只输出
     `<exe>/data/<模块>/` —— 与用户自己写的东西同在 data 树里，靠目录名分开：出厂预设放
     `presets/system`（只读，删除被拦）、「另存为…」的放 `presets/user`（目录名一律用英文）。
     同步只新增/覆盖同名素材，不碰 `config/`、`cache/`、`output/`，也不删 data 里已有的文件。
-  · **构建期输入**（`resources/icons` 的 SVG 与 `resources/theme/style.qss` 编进 exe、
-    `resources/strings` 的 `.ts` 编成 `.qm`）只服务于构建，不会被拷进可执行目录 ——
+  · **构建期输入**（`resources/icons` 的 SVG 与 `resources/theme/style.qss` 编进 exe）
+    只服务于构建，不会被拷进可执行目录 ——
     名单在 CMakeLists 的 `IMTOOL_RESOURCE_BUILD_ONLY`。
 
 ## 架构分层
@@ -38,7 +38,7 @@ sh build.cmd.sh          # 关掉占用 exe 的进程后增量构建，只输出
 | --- | --- | --- |
 | `imtool_core` | `src/core/**`：图片读写（含 WebP / TIFF / PSD 的自研编解码）、目录扫描、体积/时间格式化、`core/config/AppConfig`（落盘目录） | Qt Core/Gui + libwebp |
 | `imtool_algo` | `src/features/<模块>/`（`ui/` 除外）：漂白、压缩、拼图排布、证件照管线 | `imtool_core` + Qt Concurrent |
-| `imtool_ui` | `src/ui/**`：画布、主题、目录树、文件列表、参数面板等通用控件 | `imtool_core` + Qt Widgets/Svg |
+| `imtool_ui` | `src/ui/**`：画布、主题、照片列表、参数卡片、参数面板等通用控件 | `imtool_core` + Qt Widgets/Svg |
 | `ImageTool` | `src/app/**`（外壳、`ParamBinder`）+ `src/features/<模块>/ui/**`（各模块页面）+ `main.cpp` | 以上全部 |
 
 - **功能模块的界面代码一律放 `<模块>/ui/`**，该目录之外就是纯算法层。CMake 按这个目录判层，
@@ -49,7 +49,7 @@ sh build.cmd.sh          # 关掉占用 exe 的进程后增量构建，只输出
 - `AppConfig` 放在 **core** 而不是 app：控件层（主题箭头缓存、文件对话框默认目录）也要用它，
   留在 app 就成了 ui → app 的逆向依赖。
 - 跨层复用的公共服务：`algo::scanImages / findImages / expandImagePaths`（`core/io/FileScan`，
-  目录树、文件列表、批量压缩工作集、马赛克素材库共用同一份后缀表与排序规则）、
+  照片列表、批量压缩工作集、马赛克素材库共用同一份后缀表与排序规则）、
   `ui::requestThumbnail`（`src/ui/UiUtils`，三处异步缩略图共用的「线程池解码 → 回主线程 →
   owner 已销毁不回调」）。
 - 大文件按**职责**切，不按行数切：马赛克页的 9 张参数卡片（纯声明式排版）在
@@ -69,52 +69,28 @@ sh build.cmd.sh          # 关掉占用 exe 的进程后增量构建，只输出
 | `./build/thumb.exe` | 缩略图工具 |
 | `docs/uishot.ps1` | 用 UI Automation 驱动界面做验收 + PrintWindow 截图（本会话合成鼠标键盘输入不可用，必须走 UIA；导航名含中文时写进 `docs/_nav.txt`，别走命令行）。同类还有 `docs/_combos.ps1`（打每个下拉的条目）、`docs/_dump.ps1`（连 ValuePattern 一起打）、`docs/_extras.ps1` / `docs/_fmtsave.ps1`（预置 ini → 生成 → 保存结果的端到端模板，后者用 `-Fmt <枚举值>` 换输出格式） |
 
-## 多语言
+## 界面文案（只有中文）
 
-界面文案**以中文为源语言**：代码里直接写 `MosaicPage::tr("…")`，中文界面不需要翻译文件（没有
-translator 时 `tr()` 原样返回）。算法/核心层没有 QObject 类，用
-`QCoreApplication::translate("Mosaic", "…")`，上下文取文件名。
+界面文案就是中文，没有语言设置、没有翻译文件：代码里直接写 `MosaicPage::tr("…")`
+（`tr()` 在没有 translator 时原样返回；算法/核心层没有 QObject 类，用
+`QCoreApplication::translate("Mosaic", "…")`，上下文取文件名）。历史上曾有英文翻译
+（`resources/strings/imtool_en.ts` + 侧栏「语言」下拉），2026-11 已整体拆除。
 
-- **`resources/strings/` 是文案的唯一清单，一门语言一个 Qt 翻译源文件**（`resources/strings/imtool_en.ts`，
-  965 条全在里面）。它就是 XML：`<source>` 是界面上的中文原文、`<translation>` 是译文、
-  **`<location filename line>` 指向源码行** —— 用 Qt Linguist（或 CLion / IDEA 的
-  Qt Language Support）打开，双击词条就跳到写它的那一行。书写规则、`&` 助记符坑、
-  `type="unfinished"` 的语义都写在 **[`resources/strings/README.md`](resources/strings/README.md)**。
-- **`.ts` 就是真源，没有中间层**：`lrelease` 直接编它成 `<exe>/i18n/imtool_<语言>.qm`。
-  不再有 `<语言>.ini` 中间层，也不再有「构建时从清单生成 .ts」那一步（见更新日志）。
-  也不用 lupdate —— 它靠解析 C++ 抽词条，相邻字面量拼接、宏里的 `QT_TRANSLATE_NOOP`
-  容易漏或拆错，还会把人排好的顺序重排；`tools/strings.py` 用同一套词法自己扫，
-  只动该动的（旧词条的顺序和译文原样保留，`<location>` 每次刷新）。
-- 日常流程：
-  ```
-  # 改了界面文字（加了新 tr()）：
-  python tools/strings.py sync     # 新词条入位、<location> 刷新、源码里消失的删掉
-  # 填译文：Linguist 打开 resources/strings/imtool_en.ts，或直接改 <translation> 里的文字
-  cmake --build build              # 自动重编 .qm 并同步到 <exe>/i18n/
-  python tools/strings.py check    # 门禁：清单与源码不一致 → 退出码 1
-  python tools/strings.py report   # 分区统计 + 未译 + 「没走 tr() 的中文字面量」明细
-  python tools/strings.py new-locale ja   # 按当前源码扫一份 imtool_ja.ts（全部待译）
-  ```
-- 加新语言：跑 `new-locale`，把 `resources/strings/imtool_<代号>.ts` 提交进仓库即可 —— 侧栏「语言」
-  下拉按**有非空译文的 `.qm`** 列出，**全空的不会出现在下拉里**（避免给出一个切了没反应的
-  假选项）。没译完的条目显示中文原文，所以**没译完也能用**。
-  切换记在 `config/app.ini`，重启生效。
 - **文件名里的中文分两类**，别混：
   · **用户会改的**（默认后缀 `_马赛克` / `_漂白`、保存对话框里的默认名 `证件照排版_%1.png`）
-    是**文案**，走 `tr()` —— 它们原样显示在「后缀」输入框里，换语言就该跟着换；
+    是**文案**，走 `tr()` —— 它们原样显示在「后缀」输入框里；
     出厂值与「控件还没建好」的兜底取同一个 `tr()` 调用，别写两份。
   · **程序自己认的**（子目录 `镶元`、清单 `镶元列表.txt`、蒙板产物 `_蒙板.png`、
     素材资源 `华阳手写体.ttf` / `A4本子.jpg`、出厂预设名 `缺省设置/横版/…`）是**数据/标识符**，
-    保持 `QStringLiteral` —— 翻了就找不到文件，用户找得到的名字也不该变。
+    保持 `QStringLiteral` —— 改了就找不到文件，用户找得到的名字也不该变。
 - 下拉框存进 `config/*.ini` 的是 ASCII 键或索引，不存显示文字（证件照「分类」= `common`/`visa`…）。
-- 静态表里的显示名（马赛克 31 个样式名、证件照 23 条规格名 + 5 个分类名 + 底色名）写成
-  `QT_TRANSLATE_NOOP("上下文", "中文")`：编译期就是原字符串，只让 `tools/strings.py` 收词条；
-  真正翻译发生在取名字的函数里（`algo::patternName()`、`algo::specDisplayName()`）。
-  恢复老设置时按**原文**比对再换成键查，别按界面当前语言的文字查。
+- 静态表里的显示名（马赛克 31 个样式名、证件照 23 条规格名 + 5 个分类名 + 底色名）经
+  取名字的函数返回（`algo::patternName()`、`algo::specDisplayName()`）。
+  恢复老设置时按**原文**比对再换成键查，别按显示文字查。
 
 ## 代码约定
 
-- 注释与界面文案默认中文；英文只放在 tooltip 里（切到 English 才显示原文）。
+- 注释与界面文案默认中文。
 - 往 ini 里写列表（分栏比例之类）只走 `AppConfig::commaInts()` / `joinCommaInts()`：
   QSettings 读带引号的值是 QString、读用户手改过的不带引号值是 QStringList，
   两边各写一套 `.toString()` / `.toStringList()` 迟早有一种静默失效。
@@ -133,9 +109,125 @@ translator 时 `tr()` 原样返回）。算法/核心层没有 QObject 类，用
   tooltip（只给文字的按钮不需要自我复述）；`iconButton`/`windowButton` 相反 —— 它们没有可见文字，
   tip 就是名字，必须给。
 
-## 2026-10-07（证件照后缀默认 = 规格模板的规格字段）
-
 ## 更新日志
+
+### 2026-10-08（图片列表加「视图切换」按钮：列表 ⇄ 网格）
+
+- **标题行右端加了一个图标按钮**（`ImageListPanel`），点一下在**列表视图**与**网格视图**之间切换：
+  - 列表（默认）：一行一张，40×30 缩略图 + 文件名，信息密度高，适合按文件名找图；
+  - 网格：两列，80×60 缩略图在上、文件名折行在下，看得清画面，适合按内容找图。
+- **按钮图标画的是「点下去会变成什么」**，不是当前状态：列表模式画四宫格、网格模式画三横线。
+  配 tooltip（「切换为网格视图 / 切换为列表视图」）就没有歧义。
+  ⚠️ 它的 `accessibleName` 固定成「切换视图」，**不能**跟着 tip 走 —— 否则自动化按名字找这个
+  按钮就会时灵时不灵（`Theme::iconButton` 默认把名字设成 tip）。
+- **布局偏好是全局的**，存在 `config/app.ini` 的 `app/photoListView`（`list` / `grid`）。
+  五个功能页的左栏是同一个东西，在这页切成网格、翻到那页还是列表会让人以为坏了；
+  所以每份面板在 `showEvent` 里跟这个值对齐（**只读不写**）。对照图 `docs/_v_compare.png`。
+- **图标资源**：`resources/icons/regular/list.svg`、`grid.svg`（Phosphor Icons v2.1.1，MIT），
+  `Theme.cpp` 的语义名映射登记 `list` / `grid`，`CMakeLists` 的 `GLOB_RECURSE` 自动收，不用改构建。
+- **新共享常量 `Theme::kHeadButtonHeight = 20`**：标题行（表头）里图标按钮的高度。
+  `CanvasPane`（画布窗格）与 `ImageListPanel` 两个表头都钉这个值，两行才等高 ——
+  必须显式 `setFixedHeight`，样式表里 `QPushButton` 的 `min-height` 会盖掉最小高度。
+- **踩了三个坑，全部与 QListView 的 IconMode 有关**（都不是报错，是静默退化）：
+  1. `setGridSize()` 本身**不会**让网格换行。静态网格布局的列数算法是
+     `wrap ? max(1, 视口宽 / gridWidth) : 1`，而 `wrap` **默认 false**、`setViewMode` 也不会替你打开。
+     不补 `setWrapping(true)` → gridSize 再对也是**一列**（右半栏空着）。
+  2. `setViewMode(IconMode)` 会把 `Movement` 改成 `Free`（图标可以拖着摆位）。本列表的条目顺序
+     就是工作集顺序，显式按回 `Static`。
+  3. `resizeMode` 默认 `Fixed` = **只排一次版**。面板构造时视口还是默认的 640×480（还没进页面
+     布局），按那个宽度算出来是「一行 7 个」；等真正落到 202 宽的分栏里**不会重排**，条目就留在
+     旧坐标上被面板裁掉 —— 现象是「只看到 3 列、而且只有 4 个条目」，像列表没加载全。
+     补 `setResizeMode(Adjust)` 才跟着视口走。
+  排查手法：在 `applyViewMode()` 里临时挂一段「把 `viewport()` 尺寸、`gridSize()`、各条
+  `visualRect()` 写到 `<exe>/listdebug.txt`」的诊断（只对 `isVisible()` 的面板写 —— 六个页面
+  各有一份面板，隐藏的那些停在 640×480，数据会误导），验证完删掉。
+- **网格单元尺寸是算出来的**：面板 202 − 2（`#PhotoList` 边框）− 4（其 `padding: 2px`）
+  − 10（`QScrollBar:vertical { width: 10px }`）= **186 逻辑像素可用** → `kGridCell = 88×100`
+  （88×2 = 176 放得下，88×3 = 264 放不下）。**必须留余量**：92 时 186/92 = 2.02 只剩 2px，
+  实测直接掉成一列。这个宽度在有/无滚动条两种情况下都是稳定两列，不会来回跳。
+- **省略模式要跟着布局换**：`setTextElideMode` 设了 `ElideMiddle` 时 `QCommonStyle` 走省略分支、
+  压根不看 `WrapText` 标志，`setWordWrap(true)` 就成了死代码（现象：网格里文件名显示成
+  「Polig...s.png」而不是折成两行）。所以网格用 `ElideNone`、列表用 `ElideMiddle`。
+- **缩略图解码上限 168×126 → 160×120**（= 网格最大显示尺寸 80×60 的 2 倍，150% 缩放够清晰），
+  缓存条数 1500 → 600（≈45MB）。列表模式只显示 40×30，但两种模式共用同一份缓存，按大的那个取。
+- 验收：`-Wall -Wextra` 0 warning；`strings.py sync` 新增 3（「切换为网格视图」「切换为列表视图」
+  「切换视图」）/ 失效 0，`check` = **1111/1111 缺 0 失效 0**；`_dump.ps1` 量到
+  标题「图片列表」x=592 w=81、按钮「切换视图」x=856 w=39 **正好收到面板内右边界 895**
+  （与底部「0 照片」右端对齐），`overflow check: OK (0)`、`half check: OK (0)`；
+  两种模式 + 跨页同步（在「文档漂白矫正」页切成网格 → 翻到「批量压缩」页仍是网格）各截图确认；
+  全站 `_layoutaudit.ps1` 11 段 `cards:` 与基线逐段一致、两个 check 全 OK。
+- 顺带修正：`ImageListPanel` 头文件里那张 ASCII 示意图（加上了新按钮那一行）。
+
+### 2026-10-08（左栏收窄 1/4 → 202 + 标题改「图片列表」）
+
+- **左栏宽度 270 → 202**（= 270 × 3/4，用户要求「缩小 1/4」）。只动一个常量
+  `WorkbenchPage::kFileColumnWidth`：五个页面本来就都用它当 `makeSplitter` 的初始宽度，
+  实际宽度由 `setFilePanel()` 一处 `setFixedWidth` 钉死，所以**五个功能页同时生效**。
+  ⚠️ 这个值已到下限：左栏底部工具条在 202 上**余量为 0**（算式见 `ImageListPanel` 构造函数）。
+- **修掉这次改动引出的一个空隙 bug**（用户随后报「工作区有空隙，左侧图片列表和右侧有间隔」）：
+  左栏右边凭空多出 **68 逻辑像素**（108 物理像素）的空白。根因是 `config/<模块>.ini` 的
+  `[shell]workspace` 存的是**上次运行时的绝对宽度**（旧值 270），而这一栏已被
+  `setFixedWidth(202)` 钉死 —— `QSplitter` 在 `qGeomCalc` 的**收缩**路径把该栏夹回
+  `maximumWidth` 时，**多出来的那段直接丢掉、不会分给别的栏**，于是变成一段谁都不占的空隙。
+  修法在 `WorkbenchPage::makeSplitter()`：恢复存档前，把「`minimumWidth() == maximumWidth()`」
+  的栏改写成它的固定宽度。改完总和小于可用宽度 → 走**增长**路径，富余正常分给可伸长的栏。
+  实测：五页的空隙从 108 物理像素降到 **9 物理像素**（= 6 逻辑像素的分栏手柄，属正常间隔），
+  画布窗格同时宽了 51 物理像素。对照图 `docs/_g2_gap.png`。
+- **面板标题「照片」→「图片列表」**（`ImageListPanel.cpp` 的 `tr("照片")`）。右端计数
+  **仍是「N 照片」**（用户只要求改标题那两个字）。顺带把工具条的分组间隔 `addSpacing(20)` 收到 8 ——
+  20 在新宽度下会把计数挤出面板，收到 8 同时也更贴近参考图里「清除列表」紧挨 `[−]` 的样子。
+- **`ImageListPanel` 不再声明可用宽度**：构造函数里的 `setMinimumWidth(240)` 改成 190
+  （工具条放得下的下限），真正的宽度仍然只由 `WorkbenchPage::setFilePanel()` 决定。
+- **手写模拟没有这个面板**（它是自己的左右两栏），所以「所有功能」= 有左栏的五个页面。
+- 验收：`-Wall -Wextra` 0 warning；`strings.py sync` 新增 1 / 删除 1，`check` = 1108/1108
+  缺 0 失效 0；`_dump.ps1` 五个模块的面板**逐像素一致**（列表边框 x=307..609 物理 = 202 逻辑 px，
+  `清除列表` x=742 w=99，`0 照片` x=859 w=48 正好收到面板右边界）；全站 `_layoutaudit.ps1`
+  11 段 `cards:` 的段数与卡名与基线逐段一致、`overflow check: OK (0)`、`half check: OK (0)`；
+  对照图 `docs/_w2_ab.png`（改动前/后）、`docs/_w2_width.png`（五页并排）。
+- 注：上一版更新日志把全站审计里那批「超出 7px」归因成「窗口宽度抖 2~3px」，**不准确**。
+  真实根因是 `_dump.ps1` 的溢出判据 `limit = 卡右 - 20` 写死了 20 **物理** px，而卡片真实内容
+  右边距是 13 **逻辑** px → 显示缩放 < 1.62 时（100% / 125%）整片误报、≥ 1.62 时（150%）全部消失。
+  详见 `.workbuddy-ai/memory/TOOLING.md` 里那条（含修法）。
+
+### 2026-10-08（左栏宽度全站统一 270 + 删掉列表下的图例行）
+
+- **左栏（照片列表）宽度六个功能页共用一个常量** `WorkbenchPage::kFileColumnWidth = 270`。
+  从前各页自己写 `makeSplitter` 的初始宽度（270 / 250），切模块时左栏会跳一下；更麻烦的是
+  分栏宽度是按模块记进 `config/<模块>.ini` 的 `[shell]workspace` **绝对值**，窗口缩过一次就把
+  缩小后的宽度存下来了（实测各页存成了 240 / 228 / 270）→ 下次开也回不到原宽度。
+- 钉法：`WorkbenchPage::setFilePanel()` 里 `panel->setFixedWidth(kFileColumnWidth)` ——
+  五个页面都走这一个入口，宽度只有一个来源。**必须是固定宽度而不是分栏的初始宽度**：
+  `QSplitter::setSizes()` 只是起点，窗口一缩小它会按比例压窄所有栏。
+  `setFixedWidth` 让控件的 `min == max`，`qGeomCalc` 会照 min/max 夹住，那一栏从此压不窄。
+- **删掉列表下方的图例小字**（`ImageListPanel::setLegend()` 整个移除）：面板现在是
+  「标题 → 列表 → 工具条」三段，五个页面的 `setLegend(...)` 调用一并删掉。
+  DocCleanPage 里只服务于那条图例的 `statusColorHtml()` 随之失效，与 `setStatus()` 里
+  重复的一份合并成 `statusColorName()`（一份实现）。
+- 验收：`-Wall -Wextra` 0 warning；`strings.py sync` 失效删除 5 条，`check` = 1108/1108 缺 0 失效 0；
+  `_dump.ps1` 五个模块的列表边框**逐像素一致**（x=205..474，宽 270）；全站 `_layoutaudit.ps1`
+  的 `cards:` 段与 `half check: OK (0)` 与基线一致（溢出条数差异全部落在 2~3px 的窗口宽度抖动上，
+  两次运行的窗口宽 1320 vs 1310）；对照图 `docs/_ilp3_width.png`。
+
+### 2026-10-08（左侧「目录树」换成扁平「照片列表」图片输入区）
+
+- **`ui/widgets/FolderTreePanel`（资源管理器式目录树，612+91 行）整体删除**，换成
+  `ui/widgets/ImageListPanel`：标题「照片」+ 1px 细边框列表 + 底部工具条
+  （`[+]` 添加照片 / `[文件夹]` 添加文件夹里的照片 / `[−]` 移除选中 ·「清除列表」· 右端「N 照片」）。
+  空态是列表正中的灰字「把照片拉到这里」。
+- **工作集语义随之改变**：批量任务的目标从「当前目录下全部图片」变成「**列表里全部图片**」。
+  `currentFolder()` 仍在（返回选中项所在目录），只是不再是任务边界。
+- 公开接口与旧面板**同名同签名**（`currentFolder/currentImages/currentImage/setStatusColor/
+  refresh/setInteractionEnabled/setLegend` + 三个信号），六个功能页与 `WorkbenchPage` 只改了
+  类型名与 include，接线一行没动；新增 `addPaths()` 供「打开文件 / 拖入」批量入列表。
+- **顺带修好一个老问题**：`WorkbenchPage::loadInitialFiles()` 原来只拿 `paths.first()`
+  去目录树导航，多选打开时后面的全丢了；现在整批 `addPaths()`，且已存在的按路径去重
+  （重复打开同一批不会翻倍）。
+- 文案随语义同步：六页的「当前目录 N 张图片 / 当前目录没有图片 / 在左侧目录树里…」改为
+  「列表内 N 张图片 / 列表里还没有图片 / 在左侧照片列表里…」；`style.qss` 删掉 `#FolderTree*`
+  与 `QLineEdit#TreePath` 两组规则，新增 `#PhotoList` / `#PhotoEmpty` / `#PhotoCount`。
+- 验收：`-Wall -Wextra` 0 warning；`strings.py sync` 新增 34 / 删除 31，`check` = 1113/1113
+  缺 0 失效 0；UIA 冒烟（`docs/_ilp_*.png`）空态、载入 6 张、证件照三栏均正常；
+  `_dump.ps1` 默认窗口与最小窗口 `half check: OK (0)`，溢出清单与改动前基线逐条一致（零新增）。
 
 ### 2026-10-07（证件照后缀默认 = 规格模板的规格字段）
 

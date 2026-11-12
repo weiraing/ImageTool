@@ -18,7 +18,6 @@ GrayBuf toGray(const QImage &img)
         float *out = g.d.data() + size_t(y) * g.w;
         for (int x = 0; x < g.w; ++x) {
             const QRgb p = line[x];
-            // ITU-R BT.601
             out[x] = 0.299f * qRed(p) + 0.587f * qGreen(p) + 0.114f * qBlue(p);
         }
     }
@@ -50,7 +49,6 @@ void boxBlur(GrayBuf &g, int radius)
         return;
     std::vector<float> tmp(g.d.size());
 
-    // 横向
     for (int y = 0; y < g.h; ++y) {
         const float *row = g.d.data() + size_t(y) * g.w;
         float *out = tmp.data() + size_t(y) * g.w;
@@ -64,7 +62,6 @@ void boxBlur(GrayBuf &g, int radius)
             sum += row[std::clamp(x + radius + 1, 0, g.w - 1)];
         }
     }
-    // 纵向
     for (int x = 0; x < g.w; ++x) {
         float sum = 0;
         for (int y = -radius; y <= radius; ++y)
@@ -152,36 +149,6 @@ GrayBuf medianBackground(const GrayBuf &g, int block)
     }
     boxBlur(small_, 2);
     return upsampleBilinear(small_, g.w, g.h);
-}
-
-float otsuThreshold(const GrayBuf &g)
-{
-    int hist[256] = {};
-    for (float v : g.d)
-        ++hist[int(std::clamp(v, 0.f, 255.f))];
-    const long total = long(g.d.size());
-    double sum = 0;
-    for (int i = 0; i < 256; ++i)
-        sum += double(i) * hist[i];
-    double sumB = 0, wB = 0, bestVar = -1;
-    int best = 128;
-    for (int t = 0; t < 256; ++t) {
-        wB += hist[t];
-        if (wB == 0)
-            continue;
-        const double wF = total - wB;
-        if (wF == 0)
-            break;
-        sumB += double(t) * hist[t];
-        const double mB = sumB / wB;
-        const double mF = (sum - sumB) / wF;
-        const double var = wB * wF * (mB - mF) * (mB - mF);
-        if (var > bestVar) {
-            bestVar = var;
-            best = t;
-        }
-    }
-    return float(best);
 }
 
 }

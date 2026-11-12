@@ -12,10 +12,6 @@ namespace superres {
 
 namespace {
 
-// ---- QImage ↔ 平面 ----
-// ⚠️ [[maybe_unused]]：0..1 浮点平面这一版目前没有调用点（管线里用的是下面的
-//    planesToImage255），但留着当「另一套量纲」的备用入口 —— 删掉会连带丢掉这段
-//    已验证的转换逻辑，所以显式标注而不是删（否则 -Wunused-function 会挡住构建）。
 [[maybe_unused]] QImage planesToImage(const std::vector<Plane> &planes, int width, int height, bool bgr)
 {
     QImage out(width, height, QImage::Format_RGB888);
@@ -34,7 +30,6 @@ namespace {
     return out;
 }
 
-// 0..255 uint8 三通道平面
 QImage planesToImage255(const std::vector<Plane> &planes, int width, int height, bool bgr)
 {
     QImage out(width, height, QImage::Format_RGB888);
@@ -72,7 +67,6 @@ std::vector<Plane> imageToPlanes(const QImage &image, bool bgr, double scale)
     return p;
 }
 
-// ============================================================ 超分
 
 Upscaler::Upscaler(const QString &modelFile, int scale, int tile, int padding,
                    const QString &device)
@@ -90,7 +84,6 @@ Upscaler::~Upscaler() = default;
 
 namespace {
 
-// 与 Python 引擎 _axis_spans 一致：按"裁掉 padding 后的有效宽度"推进
 std::vector<std::array<int, 3>> axisSpans(int size, int tile, int pad)
 {
     if (size <= tile)
@@ -122,7 +115,6 @@ bool Upscaler::run(const QImage &input, QImage &output, const Progress &progress
     const int width = rgb.width(), height = rgb.height();
     const int stride = rgb.bytesPerLine();
 
-    // CHW float /255
     std::vector<float> arr(size_t(3) * width * height);
     for (int y = 0; y < height; ++y) {
         const uchar *line = rgb.constBits() + size_t(y) * stride;
@@ -156,7 +148,6 @@ bool Upscaler::run(const QImage &input, QImage &output, const Progress &progress
                 error_ = session_->error();
                 return false;
             }
-            // 裁掉 padding（scale 倍边缘）
             const int sh = pred.size() / 3 / (tw * scale_);
             const int oy = (y) * scale_, ox = (x) * scale_;
             const int validH = th - padT - padB, validW = tw - padL - padR;
@@ -184,21 +175,20 @@ bool Upscaler::run(const QImage &input, QImage &output, const Progress &progress
     return true;
 }
 
-// ============================================================ 抠图
 
 bool removeBackground(const QString &u2netpPath, const QImage &input, QImage &output,
                       int threshold, const QString &device, QString &error, const Progress &)
 {
     OnnxSession session;
-    if (!session.create(u2netpPath, device == QStringLiteral("cpu") ? QStringLiteral("cpu")
-                                                                    : QStringLiteral("auto"))) {
+    // 设备串原样透传：多显卡机器上用户点名的可能是**某一块**（"dml:<显卡名>"），
+    // 早先这里把非 cpu 一律改写成 "auto"，等于把「选哪块卡」的选择权丢了。
+    if (!session.create(u2netpPath, device)) {
         error = session.error();
         return false;
     }
     QImage rgba = input.convertToFormat(QImage::Format_ARGB32);
     const int width = rgba.width(), height = rgba.height();
 
-    // 缩放到 320x320，RGB/255 归一化
     QImage small = rgba.scaled(320, 320, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                        .convertToFormat(QImage::Format_RGB888);
     std::vector<float> x(size_t(3) * 320 * 320);
@@ -217,7 +207,6 @@ bool removeBackground(const QString &u2netpPath, const QImage &input, QImage &ou
         error = session.error();
         return false;
     }
-    // d0 = pred[0]：320x320，min-max 归一化
     const float mn = *std::min_element(pred.begin(), pred.end());
     const float mx = *std::max_element(pred.begin(), pred.end());
     QImage alphaImg(320, 320, QImage::Format_Grayscale8);
@@ -247,7 +236,6 @@ bool removeBackground(const QString &u2netpPath, const QImage &input, QImage &ou
     return true;
 }
 
-// ============================================================ 上色
 
 bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
               const QString &device, QString &error)
@@ -257,7 +245,6 @@ bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
         error = session.error();
         return false;
     }
-    // 以下为 Lab 管线（与 DDColor 官方 ColorizationPipeline 逐行对应）
     QImage rgb = input.convertToFormat(QImage::Format_RGB888);
     const int width = rgb.width(), height = rgb.height();
     const int stride = rgb.bytesPerLine();
@@ -277,7 +264,6 @@ bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
         origL[i] = lab[0];
     }
 
-    // 512x512 灰度 RGB（Lab 的 L → RGB）
     const int S = 512;
     QImage small = rgb.scaled(S, S, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     std::vector<float> gray(S * S * 3);
@@ -287,7 +273,7 @@ bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
         const uchar *line = small.constBits() + size_t(y) * sstride;
         for (int px = 0; px < S; ++px) {
             float c[3] = {line[px * 3 + 2] / 255.0f, line[px * 3 + 1] / 255.0f,
-                          line[px * 3] / 255.0f};   // RGB
+                          line[px * 3] / 255.0f};
             float lab[3];
             rgbToLab(c, lab);
             float g[3] = {lab[0], 0.f, 0.f};
@@ -303,7 +289,6 @@ bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
         error = session.error();
         return false;
     }
-    // ab [2,512,512] → 双线性放大到原尺寸
     Plane a = resizeBilinear(Plane(pred.begin(), pred.begin() + S * S), QSize(S, S), QSize(width, height));
     Plane bch = resizeBilinear(Plane(pred.begin() + S * S, pred.end()), QSize(S, S), QSize(width, height));
 
@@ -326,16 +311,14 @@ bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
     return true;
 }
 
-// ============================================================ 人像增强
 
 namespace {
 
 struct FaceDet {
-    std::array<float, 5> box;                  // x1 y1 x2 y2 score
+    std::array<float, 5> box;
     std::vector<std::array<float, 2>> landmarks;
 };
 
-// RetinaFace 解码（对应 facexlib retinaface_utils 的 PriorBox/decode/decode_landm）
 void decodeDetections(const float *bbox, const float *cls, const float *landm,
                       int anchors, int inputW, int inputH,
                       float confThreshold, float nmsThreshold,
@@ -388,11 +371,39 @@ void decodeDetections(const float *bbox, const float *cls, const float *landm,
         out.push_back({dets[idx], landms[idx]});
 }
 
-// GFPGAN 官方 512 五点模板
 std::vector<std::array<double, 2>> faceTemplate()
 {
     return {{192.98138, 239.94708}, {318.90277, 240.1936}, {256.63416, 314.01935},
             {201.26117, 371.41043}, {313.08905, 371.15118}};
+}
+
+// RetinaFace 检测段（letterbox 到 640x640（pad 均值色；减均值后 pad 区为 0）+ 三层解码 + NMS）：
+// enhanceFaces 与 detectFaceLandmarks 共用。landmarks 在 640 空间，调用方按 scale 回原图。
+bool runRetinaFace(OnnxSession &det, int width, int height, const std::vector<Plane> &img,
+                   std::vector<FaceDet> &faces, QString &error)
+{
+    const int D = 640;
+    const double scale = std::min(double(D) / width, double(D) / height);
+    const int sw = std::max(1, int(std::round(width * scale)));
+    const int sh = std::max(1, int(std::round(height * scale)));
+    std::vector<float> detIn(size_t(3) * D * D);
+    for (int c = 0; c < 3; ++c) {
+        const float pad = (c == 0 ? 104.f : c == 1 ? 117.f : 123.f);
+        std::fill(detIn.begin() + size_t(c) * D * D,
+                  detIn.begin() + size_t(c + 1) * D * D, pad);
+        Plane r = resizeBilinear(img[c], QSize(width, height), QSize(sw, sh));
+        for (int y = 0; y < sh; ++y)
+            for (int x = 0; x < sw; ++x)
+                detIn[(size_t(c) * D + y) * D + x] = r[size_t(y) * sw + x] - pad;
+    }
+    std::vector<std::vector<float>> detOut;
+    if (!det.runMulti(detIn, {1, 3, D, D}, detOut) || detOut.size() != 3) {
+        error = det.error();
+        return false;
+    }
+    decodeDetections(detOut[0].data(), detOut[1].data(), detOut[2].data(),
+                     int(detOut[0].size() / 4), D, D, 0.97f, 0.4f, faces);
+    return true;
 }
 
 } // namespace
@@ -419,7 +430,6 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
     std::vector<Plane> img = imageToPlanes(input, /*bgr=*/true, 1.0);
     const int width = input.width(), height = input.height();
 
-    // ---- 背景（可选 2x 超分；否则原样）----
     int wUp = width * upscaleFactor, hUp = height * upscaleFactor;
     std::vector<Plane> outPlanes = img;
     if (bgUpscale2x) {
@@ -432,37 +442,16 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
         wUp = upImg.width(); hUp = upImg.height();
     }
 
-    // ---- 检测：letterbox 到 640x640（pad 均值色；减均值后 pad 区为 0）----
-    const int D = 640;
-    const double scale = std::min(double(D) / width, double(D) / height);
-    const int sw = std::max(1, int(std::round(width * scale)));
-    const int sh = std::max(1, int(std::round(height * scale)));
-    std::vector<float> detIn(size_t(3) * D * D);
-    for (int c = 0; c < 3; ++c) {
-        const float pad = (c == 0 ? 104.f : c == 1 ? 117.f : 123.f);
-        std::fill(detIn.begin() + size_t(c) * D * D,
-                  detIn.begin() + size_t(c + 1) * D * D, pad);
-        Plane r = resizeBilinear(img[c], QSize(width, height), QSize(sw, sh));
-        for (int y = 0; y < sh; ++y)
-            for (int x = 0; x < sw; ++x)
-                detIn[(size_t(c) * D + y) * D + x] = r[size_t(y) * sw + x] - pad;
-    }
-    std::vector<std::vector<float>> detOut;
-    if (!det.runMulti(detIn, {1, 3, D, D}, detOut) || detOut.size() != 3) {
-        error = det.error();
-        return false;
-    }
     std::vector<FaceDet> faces;
-    decodeDetections(detOut[0].data(), detOut[1].data(), detOut[2].data(),
-                     int(detOut[0].size() / 4), D, D, 0.97f, 0.4f, faces);
+    if (!runRetinaFace(det, width, height, img, faces, error))
+        return false;
+    const double scale = std::min(double(640) / width, double(640) / height);
 
-    // ---- 逐脸修复 + 贴回 ----
     const auto tpl = faceTemplate();
     int faceIdx = 0;
     for (auto &f : faces) {
         if (progress.tile && progress.tile(faceIdx, int(faces.size()) * 2))
             return false;
-        // 眼距过滤（原图坐标）
         const float ex = (f.landmarks[1][0] - f.landmarks[0][0]) / scale;
         const float ey = (f.landmarks[1][1] - f.landmarks[0][1]) / scale;
         if (std::hypot(ex, ey) < 5)
@@ -479,7 +468,6 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
         auto cropped = warpAffine3(img, width, height, m, 512, 512, /*inverse=*/true,
                                    {135.f, 133.f, 132.f});
 
-        // GFPGAN：BGR/255 → RGB → 归一化 [-1,1]
         const size_t px512 = size_t(512) * 512;
         std::vector<float> gIn(size_t(3) * px512);
         for (int c = 0; c < 3; ++c)
@@ -490,14 +478,12 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
             error = gfpgan.error();
             return false;
         }
-        // 输出 [-1,1] RGB → 0..255 BGR 平面
         std::vector<Plane> restored(3, Plane(px512));
         for (int c = 0; c < 3; ++c)
             for (size_t i = 0; i < px512; ++i)
                 restored[2 - c][i] = std::clamp(gOut[size_t(c) * px512 + i] * 127.5f + 127.5f,
                                                 0.0f, 255.0f);
 
-        // 解析掩膜（restored 已是 512，无需再缩放）
         std::vector<float> pIn(size_t(3) * px512);
         for (int c = 0; c < 3; ++c)
             for (size_t i = 0; i < px512; ++i)
@@ -507,7 +493,6 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
             error = parse.error();
             return false;
         }
-        // argmax → 0/255（类 1..13、15 为前景，对应 facexlib 的 MASK_COLORMAP）
         Plane mask(px512, 0.f);
         for (size_t i = 0; i < px512; ++i) {
             int best = 0;
@@ -537,7 +522,6 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
         for (auto &v : mask)
             v /= 255.f;
 
-        // 贴回：inverse_affine = m⁻¹ × upscale + 0.5·upscale 偏移（helper 同款）
         Affine inv = invertAffine(m);
         for (double &v : inv.m)
             v *= upscaleFactor;
@@ -559,6 +543,44 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
 
     result.faces = faceIdx;
     result.image = planesToImage255(outPlanes, wUp, hUp, /*bgr=*/true);
+    return true;
+}
+
+bool detectFaceLandmarks(const QString &modelsDir, const QImage &input,
+                         FaceLandmarks &result, QString &error)
+{
+    if (input.isNull()) {
+        error = QStringLiteral("empty image");
+        return false;
+    }
+    // 人脸三件套强制 CPU 口径（见 enhanceFaces 内注）：本检测只建 det 一个会话。
+    OnnxSession det;
+    if (!det.create(modelsDir + QStringLiteral("/face/detection_Resnet50_Final.onnx"),
+                    QStringLiteral("cpu"))) {
+        error = det.error();
+        return false;
+    }
+    std::vector<Plane> img = imageToPlanes(input, /*bgr=*/true, 1.0);
+    std::vector<FaceDet> faces;
+    if (!runRetinaFace(det, input.width(), input.height(), img, faces, error))
+        return false;
+    const FaceDet *best = nullptr;
+    double bestArea = 0.0;
+    const double scale = std::min(double(640) / input.width(), double(640) / input.height());
+    for (const auto &f : faces) {
+        if (f.landmarks.size() < 2)
+            continue;
+        const double area = (f.box[2] - f.box[0]) * double(f.box[3] - f.box[1]);
+        if (!best || area > bestArea) {
+            best = &f;
+            bestArea = area;
+        }
+    }
+    if (!best)
+        return true;   // 没检到脸：result.points 空、无错误（调用方按失败口径处理）
+    result.points.clear();
+    for (const auto &p : best->landmarks)
+        result.points.push_back({double(p[0]) / scale, double(p[1]) / scale});
     return true;
 }
 

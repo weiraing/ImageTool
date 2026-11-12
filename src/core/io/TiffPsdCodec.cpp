@@ -6,7 +6,6 @@
 
 namespace {
 
-// ---------------------------------------------------------------- 字节序
 // TIFF 是小端（只写 "II"，也只认 "II"），PSD 是大端，所以两套都要。
 
 void putLE16(QByteArray &b, quint16 v)
@@ -43,11 +42,7 @@ quint32 getLE32(const uchar *p)
     return quint32(getLE16(p)) | (quint32(getLE16(p + 2)) << 16);
 }
 
-// ---------------------------------------------------------------- PackBits
-//
-// 一个头字节 + 载荷：头 >=0 表示「后面 头+1 个字节照抄」，头 <0 表示「后面 1 个字节
-// 重复 1-头 次」，0x80 是行尾 no-op（编码器不会产出）。TIFF 的 PackBits 和 PSD 的 RLE
-// 是同一套东西，都**按行**独立压缩，所以两个格式共用。
+// TIFF 的 PackBits 与 PSD 的 RLE 是同一套，都按行独立压缩，所以两格式共用。
 
 bool startsRun(const uchar *p, int i, int n)
 {
@@ -64,7 +59,7 @@ QByteArray packBits(const uchar *p, int len)
         while (run < 128 && i + run < len && p[i + run] == p[i])
             ++run;
         if (run >= 4) {
-            out.append(char(257 - run));       // = -(run-1) 的回绕写法
+            out.append(char(257 - run));
             out.append(char(p[i]));
             i += run;
             continue;
@@ -103,11 +98,10 @@ int unPackBits(const uchar *src, int srcLen, uchar *dst, int outLen)
     return di == outLen ? si : -1;
 }
 
-constexpr quint32 kPsdMaxEdge = 30000;      // PSD v1 的边长上限，再大要写 PSB
+constexpr quint32 kPsdMaxEdge = 30000;
 
 }   // namespace
 
-// ---------------------------------------------------------------- TIFF
 
 QByteArray algo::encodeTiff(const QImage &in)
 {
@@ -129,28 +123,22 @@ QByteArray algo::encodeTiff(const QImage &in)
     for (int y = 0; y < h; ++y)
         strip += packBits(reinterpret_cast<const uchar *>(img.constScanLine(y)), rowBytes);
 
-    // IFD 项：tag / type（3=SHORT 4=LONG）/ count / 值。4 字节装得下就内联，
-    // 装不下（BitsPerSample 那个数组）就放后面、这里存偏移。
     struct IfdEntry { quint16 tag; quint16 type; quint32 count; quint32 value; };
-    // ⚠️ 数组按「带 alpha 的上限」开：ExtraSamples 那一项是后面补进去的第 11 项，
-    // 尺寸写成 10 就是越界写栈，libtiff 会把栈上的垃圾当成标签读（实测报
-    // 「custom tag 18912」，而且每次数字还不一样）。
+    // ⚠️ 数组按「带 alpha 的上限」开：ExtraSamples 是后补的第 11 项，尺寸写成 10 就是越界写栈
     IfdEntry entries[11] = {
-        {256, 4, 1, quint32(w)},                     // ImageWidth
-        {257, 4, 1, quint32(h)},                     // ImageLength
-        {258, 3, quint32(nch), 0},                   // BitsPerSample，偏移下面回填
-        {259, 3, 1, 32773},                          // Compression = PackBits
-        {262, 3, 1, 2},                              // Photometric = 2（带不带 alpha 都是它）
-        {273, 4, 1, 0},                              // StripOffsets
-        {277, 3, 1, quint32(nch)},                   // SamplesPerPixel
-        {278, 4, 1, quint32(h)},                     // RowsPerStrip = 全高（就一条 strip）
-        {279, 4, 1, quint32(strip.size())},          // StripByteCounts
-        {284, 3, 1, 1},                              // PlanarConfiguration = chunky
+        {256, 4, 1, quint32(w)},
+        {257, 4, 1, quint32(h)},
+        {258, 3, quint32(nch), 0},
+        {259, 3, 1, 32773},
+        {262, 3, 1, 2},
+        {273, 4, 1, 0},
+        {277, 3, 1, quint32(nch)},
+        {278, 4, 1, quint32(h)},
+        {279, 4, 1, quint32(strip.size())},
+        {284, 3, 1, 1},
     };
     int n = 10;
     if (withAlpha)
-        // ExtraSamples = 2（unassociated alpha）。写 1 是「预乘过的 alpha」，
-        // 读方会去反预乘 —— 我们那份是直 alpha，写 1 颜色当场错掉。
         entries[n++] = {338, 3, 1, 2};
 
     const quint32 ifdAt = 8;
@@ -171,7 +159,7 @@ QByteArray algo::encodeTiff(const QImage &in)
         putLE32(out, entries[i].count);
         putLE32(out, entries[i].value);
     }
-    putLE32(out, 0);                                 // 没有下一个 IFD
+    putLE32(out, 0);
     for (int c = 0; c < nch; ++c)
         putLE16(out, 8);                             // 每通道 8 位
     out += strip;
@@ -187,11 +175,12 @@ QImage algo::decodeTiff(const QByteArray &d)
     if (base[0] != 'I' || base[1] != 'I' || getLE16(base + 2) != 42)
         return {};
     const quint32 ifdAt = getLE32(base + 4);
-    if (ifdAt < 8 || ifdAt + 2 > quint32(size))
+    // 偏移一律在 64 位域里做边界检查：quint32 加法在文件头声明的大偏移下会回绕
+    if (ifdAt < 8 || quint64(ifdAt) + 2 > quint64(size))
         return {};
     const uchar *ifd = base + ifdAt;
     const int n = getLE16(ifd);
-    if (ifdAt + 2 + quint32(n) * 12 + 4 > quint32(size))
+    if (quint64(ifdAt) + 2 + quint64(n) * 12 + 4 > quint64(size))
         return {};
 
     struct Tags {
@@ -209,15 +198,14 @@ QImage algo::decodeTiff(const QByteArray &d)
         const quint32 count = getLE32(e + 4);
         const uchar *vp = e + 8;
         const quint32 voff = getLE32(vp);
-        // 单个 SHORT/LONG 内联在那 4 个字节里；数组的话 4 字节字段放的是偏移
         auto value = [&](quint32 idx) -> quint32 {
             const int wide = type == 4 ? 4 : 2;
             if (type != 3 && type != 4)
                 return 0;
             if (count == 1 && idx == 0)
                 return wide == 2 ? getLE16(vp) : getLE32(vp);
-            const quint32 at = voff + idx * quint32(wide);
-            if (at + quint32(wide) > quint32(size))
+            const quint64 at = quint64(voff) + quint64(idx) * quint32(wide);
+            if (at + quint32(wide) > quint64(size))
                 return 0;
             return wide == 2 ? getLE16(base + at) : getLE32(base + at);
         };
@@ -283,7 +271,6 @@ QImage algo::decodeTiff(const QByteArray &d)
     return img.convertToFormat(QImage::Format_ARGB32);
 }
 
-// ---------------------------------------------------------------- PSD
 
 QByteArray algo::encodePsd(const QImage &in)
 {
@@ -298,13 +285,10 @@ QByteArray algo::encodePsd(const QImage &in)
     const int h = img.height();
     const int nch = withAlpha ? 4 : 3;
     if (quint32(w) > kPsdMaxEdge || quint32(h) > kPsdMaxEdge)
-        return {};                       // 超了得写 PSB（版本 2），这里不做
+        return {};
 
-    // PSD 的图像数据按**通道分平面**：R 的全部行、G 的全部行、B（、A）。
-    // 每通道每行各自 PackBits，数据前面先给一张长度表：nch*h 个 **u16**，
-    // 逐个记「这一行压缩后多少字节」。⚠️ 是 16 位不是 32 位 —— 那是 PSB 的做法，
-    // 写成 32 位别人（Photoshop / Pillow）会把整张表当半长的行号读，图像就废了。
-    // 长度装不进 u16 也不可能发生：边长上限 30000，PackBits 最坏膨胀到 30235。
+    // PSD 图像数据按通道分平面，每通道每行各自 PackBits，前面给长度表：nch*h 个 u16 记每行压缩后字节。
+    // ⚠️ 必须 16 位不是 32 位（32 位是 PSB 的做法，Photoshop/Pillow 会把表当半长行号读，图像就废了）。
     QByteArray counts;
     QByteArray payload;
     counts.reserve(nch * h * 2);
@@ -325,19 +309,19 @@ QByteArray algo::encodePsd(const QImage &in)
     QByteArray out;
     out.reserve(40 + counts.size() + payload.size());
     out.append("8BPS", 4);
-    putBE16(out, 1);                     // 版本 1 = PSD（2 是 PSB）
+    putBE16(out, 1);
     for (int i = 0; i < 6; ++i)
         out.append('\0');                // 保留字节，必须为 0
     putBE16(out, quint16(nch));
     putBE32(out, quint32(h));            // ⚠️ 高在宽前面，和 TIFF 相反
     putBE32(out, quint32(w));
-    putBE16(out, 8);                     // 位深
-    putBE16(out, 3);                     // 颜色模式 = RGB
-    putBE32(out, 0);                     // Color Mode Data
-    putBE32(out, 0);                     // Image Resources（DPI 标签该写在这儿，见文件头）
-    putBE32(out, 0);                     // Layer & Mask Info：扁平一张，没有图层
-    putBE16(out, 1);                     // 压缩 = 1（RLE，就是 PackBits 的换名叫法）
-    out += counts;                       // 长度表没有自己的长度字段，条目数从头部算得出
+    putBE16(out, 8);
+    putBE16(out, 3);
+    putBE32(out, 0);
+    putBE32(out, 0);
+    putBE32(out, 0);
+    putBE16(out, 1);
+    out += counts;
     out += payload;
     return out;
 }

@@ -4,38 +4,30 @@
 #include "features/superres/SuperResEngine.h"
 #include "ui/WorkbenchPage.h"
 
-#include <QProcess>
+#include <QHash>
+#include <QSet>
 #include <QSharedPointer>
 #include <QStringList>
+#include <QVector>
+
+#include <memory>
 
 class QCheckBox;
 class QComboBox;
-class QEvent;
-class QProgressBar;
 class QLabel;
-class QLineEdit;
 class QPushButton;
 class QSpinBox;
-class QTreeWidget;
-class FolderTreePanel;
-class ImageCanvas;
+class ImageListPanel;
+class CompareCanvas;
+class ModeSwitch;
+class RunOverlay;
 class CanvasPane;
 class CanvasInfoBar;
 template<typename T> class QFutureWatcher;
 
-// 图像超分与增强（SuperImage 复刻）
-//   ┌───────────┬──────────────────────────────────────────┐
-//   │           │ [处理设置]                                │  ← 顶部 Tab 参数区（单页）
-//   │ 目录树    ├──────────────────────────────────────────┤
-//   │ (资源管理 │  模式与模型 │ 输出 │ 引擎与性能            │
-//   │ 器风格)   ├──────────────────────────────────────────┤
-//   │           │    预览                                   │
-//   │           ├──────────────────────────────────────────┤
-//   │           │    结果表（跑完逐行填结果；空态提示居中盖在表内）│
-//   └───────────┴──────────────────────────────────────────┘
-//
-// 重活在 superimage/ 复刻套件里（Python + ONNX Runtime，全部本地推理），
-// 本页只负责：参数 → 命令行、逐文件跑批、进度与结果（见 features/superres/SuperRes.h）。
+namespace ui { class OutputCard; }   // 五页共用的「输出卡」深模块（src/ui/widgets/OutputCard.h）
+
+// 图像超分与增强（SuperImage 复刻）：左侧照片列表 + 单页参数卡（模式/输出/引擎）+ 预览。
 class SuperResPage : public WorkbenchPage
 {
     Q_OBJECT
@@ -44,10 +36,10 @@ public:
     explicit SuperResPage(QWidget *parent = nullptr);
     ~SuperResPage() override;
 
-
-protected:
-    // 只用来跟随结果表视口尺寸摆放空态提示（见 buildWorkArea）
-    bool eventFilter(QObject *obj, QEvent *ev) override;
+    // binder 表（ini 键↔控件）与 collect（控件→引擎字段）是两条投影；这两个只读入口让探针把投影冻成基线。
+    const ParamBinder &paramBinder() const { return binder_; }
+    ParamBinder &paramBinder() { return binder_; }   // 探针要跑 apply(defaults()) 压回出厂态
+    superres::Params currentParams() const;
 
 private slots:
     void onResetParams() override;
@@ -59,58 +51,56 @@ private:
     void buildActions();
     void buildWorkArea();
     void wireSignals();
+    // 主操作提示随左栏「范围」变（只跑当前图 / 跑列表全部）。
+    // 必须在 buildWorkArea() 之后调 —— files_ 是在那里建的。
+    void refreshRunTip();
     void updateModeUi();
     static QString modelLabel(const QString &key);
-    // 结果表空态提示（盖在表格视口中间）：把原来落在日志里的「必要信息」
-    // ——引擎未就绪原因 / 待处理张数——搬进结果框内。有结果行时自动隐藏。
-    void updateEmptyHint();
     void refreshEnv();
-    // 「输出方式」三件套（口径同批量压缩页）：按钮跟随 / 实时说明行
+    // 「输出方式」三件套全在 ui::OutputCard 里（本页只读 outMode()）。
+    // ⚠️ 本页目录按钮是五页里唯一不走 ui::syncDirButton 的（全路径写在按钮上）—— 经 OutputSpec::syncDirButton 保留。
     int outMode() const;
-    void refreshOutDirButton();
-    void updateOutputHint();
-    // 「推理设备」下拉的可用性：先探测，不可用就置灰且不可选（见 .cpp 里的 DeviceItemDelegate）
-    struct DeviceProbe {
-        bool dml = false;      // 真建一个 DML 会话成功（不是「dll 存在」这种猜测）
-        QString detail;        // 失败原因（进 tooltip）
+    struct DeviceProbeItem {
+        QString key;
+        QString probe;
+                             // 否则 "dml" 会自己兜底到别的卡，探测结论对不上这块卡
+        bool ok = false;
+        QString detail;      // 不可用原因（进 tooltip）
     };
+    struct DeviceProbe {
+        QVector<DeviceProbeItem> items;
+    };
+    void buildDeviceCombo();
     void startDeviceProbe();
-    void onDeviceProbeDone(QFutureWatcher<bool> *watcher);
+    void onDeviceProbeDone(QFutureWatcher<void> *watcher);
     void refreshDeviceUi();
     void updateEnvLabel();
+    bool deviceUsable(const QString &device) const;
     QString probeModelPath(const superres::EngineEnv &env) const;
     QStringList collectWorkSet() const;
-    superres::Params currentParams() const;
+    // 「超分遍数」判据（超分模式 + 勾了 16x ⇒ 2）—— 抽出来是因为两处要用，其中一处
+    int passesFromUi() const;
     void showPreview(const QString &path);
-    void refreshPreview();
+    void saveSettings() override;
 
     ParamBinder binder_;
 
-    // 输出/引擎目录：走 ParamBinder::bindPath（重置不动，空 = 源目录）
-    QString outDir_;
     QString engineDir_;
 
-    // 卡片 1：模式与模型
     QComboBox *mode_ = nullptr;
-    QComboBox *model_ = nullptr;          // 超分模型（超分模式）
-    QCheckBox *bgUpscale_ = nullptr;      // 人像增强：背景同步 2x 超分
-    QCheckBox *x16_ = nullptr;            // 超分：二次放大至 16x
-    QCheckBox *compareCheck_ = nullptr;   // 预览：对比原图
-    QComboBox *edgeMode_ = nullptr;       // 抠图边缘：二值化 / 软边缘
-    QComboBox *colorModel_ = nullptr;     // 上色模型 large/tiny
-    QWidget *modelRow_ = nullptr;         // 各参数行（按模式显隐）
+    QComboBox *model_ = nullptr;
+    QCheckBox *bgUpscale_ = nullptr;
+    QCheckBox *x16_ = nullptr;
+    QComboBox *edgeMode_ = nullptr;
+    QComboBox *colorModel_ = nullptr;
+    QWidget *modelRow_ = nullptr;
     QWidget *bgRow_ = nullptr;
     QWidget *colorRow_ = nullptr;
     QWidget *x16Row_ = nullptr;
     QWidget *edgeRow_ = nullptr;
-    // 卡片 2：输出
-    QLineEdit *suffix_ = nullptr;
-    QComboBox *outMode_ = nullptr;      // 输出方式：0 源目录重命名 / 1 指定路径
-    QLabel *outputHint_ = nullptr;      // 「写到哪里」的实时示例（照批量压缩页模板）
-    QPushButton *outDirBtn_ = nullptr;
-    // 卡片 3：引擎与性能
-    QLineEdit *engineRoot_ = nullptr;     // 模型目录（<仓库>/models）
+    std::unique_ptr<ui::OutputCard> outCard_;
     QPushButton *engineBtn_ = nullptr;
+    void syncEngineButton();
     QLabel *envLabel_ = nullptr;
     QComboBox *device_ = nullptr;
     QSpinBox *tile_ = nullptr;
@@ -118,29 +108,38 @@ private:
     QWidget *tileRow_ = nullptr;
     QWidget *paddingRow_ = nullptr;
 
-    // 设备探测（工作线程建会话 → 主线程刷下拉）
+    // 设备探测（工作线程逐块建会话 → 主线程刷下拉）
     QSharedPointer<DeviceProbe> probe_;
-    QFutureWatcher<bool> *probeWatcher_ = nullptr;
-    bool probePending_ = false;           // 探测期间又要求探测（换过目录）→ 跑完补一次
-    bool dmlProbed_ = false;              // 探测过没有（没探测过 = 可用性未知，不置灰）
-    bool dmlAvailable_ = false;
-    QString dmlDetail_;                   // 不可用原因
+    QFutureWatcher<void> *probeWatcher_ = nullptr;
+    bool probePending_ = false;
+    bool dmlProbed_ = false;
+    QHash<QString, QString> deviceBlocked_;   // 设备串 → 不可用原因（无键 = 可用）
+    QHash<QString, QString> deviceTips_;
+    QSet<QString> probeDone_;             // 已探过的设备串（换模型目录才清，避免每次启动重探）
+    QString probeRoot_;
+    QString probeNote_;                   // 探测跑不起来的原因（没有模型文件）
     bool deviceSync_ = false;             // 程序改选中项期间不写 ini（别把探测结果覆盖掉用户的选择）
-    bool envReady_ = false;               // 引擎就绪（envLabel_ 的两段文案各管一段）
-    int envMissingCount_ = 0;             // 缺失项数量（空态提示里给个数，清单在 tooltip）
+    bool envReady_ = false;
+    int envMissingCount_ = 0;
     QString envTip_;
 
-    // 工作区
-    FolderTreePanel *files_ = nullptr;
-    ImageCanvas *canvas_ = nullptr;
+    ImageListPanel *files_ = nullptr;
+    CompareCanvas *canvas_ = nullptr;
     CanvasPane *pane_ = nullptr;
-    QTreeWidget *results_ = nullptr;
-    QLabel *emptyHint_ = nullptr;         // 结果表空态提示（results_->viewport() 的子控件）
-    QProgressBar *progress_ = nullptr;
+    // 处理中遮罩（复刻 Upscayl 的 progress-bar 展示）：进度只在预览区，页头不再摆进度条。
+    RunOverlay *runOverlay_ = nullptr;
+    // 「透镜视图 [开关] 滑块视图」（复刻 Upscayl 对比视图切换，替代原「对比原图」勾选框）。
+    // 开关只在有产物可比时可用（无对比时置灰，同旧勾选框口径）。
+    QWidget *viewRow_ = nullptr;
+    ModeSwitch *viewSwitch_ = nullptr;
+    // 「自动保存」开关（默认不勾）：不勾时产物只在预览里看，不写任何文件。
+    ModeSwitch *autoSave_ = nullptr;
+    QString runInputPath_;            // fileStarted 时记下输入路径，完成后与产物配对进对比视图
+    bool hasResultSummary_ = false;   // 跑过一批后页脚是结果汇总，onImagesChanged 别覆盖
     QLabel *totalLabel_ = nullptr;
     QPushButton *runBtn_ = nullptr;
-    QString lastOutput_;                  // 最近一次成功产物（预览/自动加载用）
-    QString lastInput_;                   // 结果表当前行的输入（对比原图用）
+    QString lastOutput_;
+    QString lastInput_;
 
     superres::Engine *engine_ = nullptr;
 };

@@ -1,10 +1,4 @@
-// 超分四模式端到端验证 + 效果对比：对 upscale / matting / face / color 各跑真实 ONNX 管线，
-// 输出结果图与客观指标（尺寸倍率、alpha 档数、人脸数、饱和度变化、与输入的像素差），
-// 并把同一模式的不同选项拼成对比图，供人工比对。
-//
-// 用法: srmodes <modelsRoot> <outDir> [device]
-//   modelsRoot 省略时按 defaultModelRoots() 探测；device 默认 dml（GPU），可传 cpu。
-//
+// 超分四模式端到端验证 + 效果对比：对 upscale / matting / face / color 各跑真实 ONNX 管线，输出结果图与客观指标（尺寸倍率、alpha 档数、人脸数、饱和度变化、与输入的像素差），并把同一模式的...
 // 只链 imtool_algo（core + 算法层），不依赖界面 —— 与 coretest 同一套路数。
 #include "features/superres/Onnx.h"
 #include "features/superres/Pipelines.h"
@@ -16,7 +10,7 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFont>
-#include <QGuiApplication>   // QImage 的 GUI 侧初始化（与 coretest 同）
+#include <QGuiApplication>
 #include <QImage>
 #include <QPainter>
 #include <QSet>
@@ -29,9 +23,7 @@ using namespace superres;
 
 namespace {
 
-// ---- 客观指标 ----
 
-// 平均饱和度（HSV 的 S，0..1）。上色是否生效的直接判据：灰度图输入应≈0，输出应明显 >0。
 double meanSaturation(const QImage &img)
 {
     if (img.isNull())
@@ -94,7 +86,6 @@ int alphaLevels(const QImage &img, int &minA, int &maxA)
     return int(levels.size());
 }
 
-// 四角平均 alpha：背景应被抠掉（二值模式应 = 0）
 int cornerAlpha(const QImage &img, int band = 8)
 {
     if (img.isNull() || !img.hasAlphaChannel())
@@ -106,10 +97,10 @@ int cornerAlpha(const QImage &img, int band = 8)
     const int bw = std::min(band, w), bh = std::min(band, h);
     for (int y = 0; y < bh; ++y)
         for (int x = 0; x < bw; ++x) {
-            sum += qAlpha(a.pixel(x, y));                       // 左上
-            sum += qAlpha(a.pixel(w - 1 - x, y));               // 右上
-            sum += qAlpha(a.pixel(x, h - 1 - y));               // 左下
-            sum += qAlpha(a.pixel(w - 1 - x, h - 1 - y));       // 右下
+            sum += qAlpha(a.pixel(x, y));
+            sum += qAlpha(a.pixel(w - 1 - x, y));
+            sum += qAlpha(a.pixel(x, h - 1 - y));
+            sum += qAlpha(a.pixel(w - 1 - x, h - 1 - y));
             n += 4;
         }
     return n ? int(sum / n) : 255;
@@ -133,7 +124,6 @@ double foregroundRatio(const QImage &img)
     return n ? double(fg) / n : 1.0;
 }
 
-// 平均绝对像素差（0..255）+ 最大差。用于「到底改没改」。
 void absDiff(const QImage &a, const QImage &b, double &mean, int &worst)
 {
     mean = -1.0;
@@ -160,7 +150,6 @@ void absDiff(const QImage &a, const QImage &b, double &mean, int &worst)
     mean = n ? double(sum) / n : -1.0;
 }
 
-// 锐度代理：相邻像素梯度均值。超分是否真的「变清晰」看这个（与双线性放大对比）。
 double sharpness(const QImage &img)
 {
     if (img.isNull())
@@ -180,7 +169,6 @@ double sharpness(const QImage &img)
     return n ? sum / n : 0.0;
 }
 
-// ---- 图片工具 ----
 
 QImage fitTo(const QImage &src, int maxEdge)
 {
@@ -198,7 +186,6 @@ QImage leftPanel(const QImage &src)
                     int(src.width() * 0.395), int(src.height() * 0.82));
 }
 
-// 并排拼图：统一高度到 h，中间留 gap 像素白缝
 QImage sideBySide(const std::vector<QImage> &imgs, int h, int gap = 6)
 {
     int totalW = 0;
@@ -226,7 +213,6 @@ QImage sideBySide(const std::vector<QImage> &imgs, int h, int gap = 6)
     return out;
 }
 
-// 取中心方形块（放大细节对比用）
 QImage centerCrop(const QImage &img, int edge)
 {
     if (img.isNull())
@@ -237,7 +223,6 @@ QImage centerCrop(const QImage &img, int edge)
     return img.copy((img.width() - e) / 2, (img.height() - e) / 2, e, e);
 }
 
-// 带标签的并排拼图：图不自解释就等于没对比，标签栏补在下方（复用 sideBySide 的缩放规则）。
 QImage labeledRow(const std::vector<QString> &labels, const std::vector<QImage> &imgs,
                   int h, int gap = 6)
 {
@@ -266,7 +251,6 @@ QImage labeledRow(const std::vector<QString> &labels, const std::vector<QImage> 
     return out;
 }
 
-// 棋盘格底：把带 alpha 的结果贴上去，透明区域一眼可见（贴纯白底等于没展示）
 QImage checkerBoard(int w, int h, int cell = 14)
 {
     QImage out(w, h, QImage::Format_RGB32);
@@ -288,7 +272,6 @@ QImage onChecker(const QImage &rgba)
     return bg;
 }
 
-// alpha 掩膜灰度图：白 = 保留，黑 = 被抠掉。这是抠图质量最直观的展示。
 QImage alphaMask(const QImage &rgba)
 {
     if (rgba.isNull())
@@ -327,6 +310,10 @@ QString num(double v, int prec = 2)
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
+        + QString::number(QCoreApplication::applicationPid());
+    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
+    QDir().mkpath(gateCfgDir);
     QTextStream out(stdout);
 
     QString modelsRoot = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
@@ -356,14 +343,13 @@ int main(int argc, char *argv[])
     Progress noCancel;
     int pass = 0, fail = 0;
 
-    // ---------------------------------------------------------------- 样本
     out << "\n=== 样本（取素材左半，裁到合适尺寸）\n";
     const QImage upIn = fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1.jpg"))), 160);
     const QImage matIn = fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1.jpg"))), 320);
     const QImage faceIn = fitTo(QImage(dataDir + QStringLiteral("/face_test.jpg")), 512);
     QImage colIn = fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1_gray.png"))), 256);
     if (!colIn.isNull())
-        colIn = colIn.convertToFormat(QImage::Format_RGB32);   // 输入保持灰度（R=G=B）
+        colIn = colIn.convertToFormat(QImage::Format_RGB32);
     out << "  upscale: " << sz(upIn) << "    matting: " << sz(matIn)
         << "    face: " << sz(faceIn) << "    color: " << sz(colIn) << "\n";
     if (upIn.isNull() || matIn.isNull() || faceIn.isNull() || colIn.isNull()) {
@@ -375,15 +361,11 @@ int main(int argc, char *argv[])
     faceIn.save(outDir + QStringLiteral("/in_face.png"));
     colIn.save(outDir + QStringLiteral("/in_color.png"));
 
-    // ---------------------------------------------------------------- 0. 设备对照
-    // 同一模型同一输入分别跑 GPU(DirectML) 与 CPU：数值应基本一致（回退算子不该改变结果），
-    // 顺带给出两者的速度差，回答「推理设备切换是否真的生效」。
     out << "\n=== 设备对照（general 模型，同一输入）\n";
     {
         // dmlActive()：会话最终**真的**跑在 DML 上（create 成功但回退 CPU 时为 false）。
-        // 这是「GPU 生效」唯一的硬证据 —— 光看 create() 返回 true 区分不出回退。
         OnnxSession probe;
-        if (probe.create(env.modelsRoot + QStringLiteral("/onnx/realesr-general-x4v3.onnx"),
+        if (probe.create(env.modelsRoot + QStringLiteral("/upscale/realesr-general-x4v3.onnx"),
                          QStringLiteral("dml")))
             out << "  DML 会话：" << (probe.dmlActive() ? "已启用 GPU" : "回退到 CPU（GPU 不可用）")
                 << "\n";
@@ -421,16 +403,14 @@ int main(int argc, char *argv[])
         }
     }
 
-    // ---------------------------------------------------------------- 1. upscale
     out << "\n=== 模式 upscale（AI 超分放大）\n";
     {
         // 对比图按「原图同一块区域」裁剪再统一放大到同一尺寸，否则 ×2 与 ×4 的裁块
-        // 覆盖的原图范围不同，看起来倍率就不一样（踩过）。
         const int refEdge = 64;
         std::vector<QImage> tiles;
         std::vector<QString> labels{QStringLiteral("双线性 ×4（参照）")};
         tiles.push_back(centerCrop(upIn, refEdge).scaled(256, 256, Qt::IgnoreAspectRatio,
-                                                         Qt::SmoothTransformation));  // 双线性参照
+                                                         Qt::SmoothTransformation));
 
         for (const ModelSpec &m : upscaleModels()) {
             QElapsedTimer t;
@@ -491,7 +471,6 @@ int main(int argc, char *argv[])
         out << "  → compare_upscale_models.png（[双线性参照] + 各模型，同一原图 64×64 区域）\n";
     }
 
-    // ---------------------------------------------------------------- 2. matting
     out << "\n=== 模式 matting（背景移除抠图）\n";
     {
         const QString u2 = env.modelsRoot + QStringLiteral("/matting/u2netp.onnx");
@@ -517,7 +496,7 @@ int main(int argc, char *argv[])
             const bool sizeOk = res.size() == matIn.size();
             const bool alphaOk = soft ? (lv > 2) : (lv <= 2);
             const bool bgOk = ca == 0;
-            const bool cutOk = fg < 0.98;          // 前景占比明显小于整幅 ⇒ 确实抠掉了东西
+            const bool cutOk = fg < 0.98;
             (sizeOk && alphaOk && bgOk && cutOk) ? ++pass : ++fail;
             res.save(outDir + QStringLiteral("/matting_%1.png").arg(soft ? "soft" : "bin"));
             alphaMask(res).save(outDir + QStringLiteral("/matting_%1_mask.png").arg(soft ? "soft" : "bin"));
@@ -532,7 +511,7 @@ int main(int argc, char *argv[])
             row.push_back(onChecker(res));
             rowLabels.push_back(tag + QStringLiteral("（棋盘底）"));
             if (!soft) {
-                row.push_back(alphaMask(res));     // 掩膜紧跟在二值结果后面
+                row.push_back(alphaMask(res));
                 rowLabels.push_back(QStringLiteral("二值 alpha 掩膜"));
             }
         }
@@ -540,7 +519,6 @@ int main(int argc, char *argv[])
         out << "  → compare_matting.png（原图 | 二值贴棋盘底 | 二值掩膜 | 软边缘贴棋盘底）\n";
     }
 
-    // ---------------------------------------------------------------- 3. face
     out << "\n=== 模式 face（人像增强）\n";
     {
         for (const bool bg : {false, true}) {
@@ -578,7 +556,6 @@ int main(int argc, char *argv[])
             if (!bg) {
                 labeledRow({QStringLiteral("原图"), QStringLiteral("人像增强后")},
                            {faceIn, res}, 512).save(outDir + QStringLiteral("/compare_face.png"));
-                // 整图平均差被大片未改动的背景稀释 → 再给一张脸部区域 2× 放大对比
                 const int e = std::min(240, std::min(faceIn.width(), faceIn.height()));
                 const QImage b4 = centerCrop(faceIn, e).scaled(e * 2, e * 2, Qt::IgnoreAspectRatio,
                                                                Qt::FastTransformation);
@@ -595,7 +572,6 @@ int main(int argc, char *argv[])
         }
     }
 
-    // ---------------------------------------------------------------- 4. color
     out << "\n=== 模式 color（黑白照上色）\n";
     {
         QImage res;

@@ -8,13 +8,8 @@
 #include <map>
 #include <vector>
 
-// 通用重采样（缩放）实现：可分离的两趟滤波 + 按缩放比例放大核。
-//
-// 为什么不用 QImage::scaled：它只有「最近邻」和「平滑」两种模式，平滑在缩小时虽然也是
-// 面积平均，但放大的核固定是双线性 —— 既不能选 Lanczos 那种更锐的核，也没法在
-// 「缩小要抗混叠」和「放大要保细节」之间分开取舍。压缩功能需要「观感损失最小的缩放」，
-// 所以这里自己实现：核函数可换、缩小时把核按 1/scale 展宽（= 对源区间做面积平均，
-// 从根上消除混叠）、每个输出位置独立归一化（平场不变暗、边界不塌）。
+// 通用重采样（缩放）实现：可分离两趟滤波 + 按缩放比例放大核（QImage::scaled 只有最近邻/平滑、放大核固定双线性，
+// 无法分核取舍）。核可换、缩小时核按 1/scale 展宽（面积平均消混叠）、逐输出位置归一化（平场不变暗、边界不塌）。
 namespace algo {
 namespace {
 
@@ -23,15 +18,12 @@ struct Tap {
     double weight = 0.0;
 };
 
-// ---- 各种重采样核。x 已归一化到「核半径」单位（|x| > support 时恒为 0）----
 
-// 面积平均：输出像素覆盖的源区间内等权平均 —— 缩小时的理想核（无锯齿、无振铃）
 double kernelBox(double x)
 {
     return (x > -0.5 && x <= 0.5) ? 1.0 : 0.0;
 }
 
-// 双三次 Catmull-Rom（a = -0.5）：放大细节清楚，振铃比 Lanczos 轻，是通用首选
 double kernelCubic(double x)
 {
     constexpr double a = -0.5;
@@ -43,7 +35,6 @@ double kernelCubic(double x)
     return 0.0;
 }
 
-// Lanczos-3：最锐，代价是强边缘（黑字白底那种）会有轻微振铃
 double kernelLanczos(double x)
 {
     constexpr double kPi = 3.14159265358979323846;
@@ -58,7 +49,7 @@ double kernelLanczos(double x)
 
 struct FilterSpec {
     double (*fn)(double) = kernelCubic;
-    double support = 2.0;   // 核半径（**未**按缩放比例放大之前，单位 = 源像素）
+    double support = 2.0;
 };
 
 FilterSpec specOf(ScaleAlgo a)
@@ -98,7 +89,7 @@ std::vector<TapRow> buildTaps(int srcLen, int dstLen, const FilterSpec &spec)
     const double support = spec.support * filterScale;
 
     for (int i = 0; i < dstLen; ++i) {
-        const double center = (i + 0.5) / scale;   // 输出像素中心落在源上的位置
+        const double center = (i + 0.5) / scale;
         const int lo = std::max(0, int(std::floor(center - support + 0.5)));
         const int hi = std::min(srcLen, int(std::ceil(center + support + 0.5)));
         TapRow row;
@@ -117,7 +108,7 @@ std::vector<TapRow> buildTaps(int srcLen, int dstLen, const FilterSpec &spec)
             row.push_back({std::min(srcLen - 1, std::max(0, int(center))), 1.0});
         } else {
             for (Tap &t : row)
-                t.weight /= sum;   // 逐行归一化 → 平场不会变暗、边缘不会塌
+                t.weight /= sum;
         }
         taps[size_t(i)] = std::move(row);
     }
@@ -161,9 +152,7 @@ QImage resampleImage(const QImage &src, const QSize &target, ScaleAlgo algo)
         return src;
     dst.fill(Qt::transparent);
 
-    // 先横后纵。横向结果按行缓存：纵向每个输出行只用到核跨度内的少数源行，
-    // 丢掉窗口左边的行之后，峰值内存 ≈ 核跨度 × 目标宽度（Lanczos 缩到 1/10 也才几十行），
-    // 不必为整幅图开一张 float 大图 —— 批量压缩是 4 路并发的，内存要省着用。
+    // 先横后纵。横向结果按行缓存（只留核跨度内的源行），峰值内存 ≈ 核跨度 × 目标宽度，
     std::map<int, std::vector<float>> rows;
 
     const auto filterRow = [&](int y) {
@@ -215,7 +204,6 @@ QImage resampleImage(const QImage &src, const QSize &target, ScaleAlgo algo)
                 b += w * px[2];
                 a += w * px[3];
             }
-            // 累加值本来就是预乘的（源是预乘、线性组合仍是预乘），直接写回
             line[x] = qRgba(clamp8(r), clamp8(g), clamp8(b), clamp8(a));
         }
     }

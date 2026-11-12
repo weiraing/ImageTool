@@ -1,15 +1,6 @@
-// 网格诊断工具：把「花式」的格子规划结果直接打出来（不经过界面/截图）。
-//
-// 用来对齐参考软件：画布尺寸、镶元尺寸、列/行数、以及**竖线的实际间距分布**。
-// 截图量测容易被照片内容和缩放干扰，这里直接看算法输出。
-//
-// 用法:
-//   ./build/griddump.exe [pattern下标]
-//   ./build/griddump.exe [pattern下标] --rects [--tile 429]
-//     --rects 逐块打印格子矩形，用来和原版成品量出来的排布对结构（docs/_layoutcmp.py）。
-//   ./build/griddump.exe [pattern下标] <源图> <out.png> [每画布像素几个输出像素]
-//     后者把格子**直接渲染成 PNG**（不走界面）：倍率由你定，
-//     截图窗口大小会变、预览窗格尺寸会变，这条路子才是可复现的。
+// 网格诊断工具：把「花式」的格子规划结果直接打出来（不经界面/截图），用来对齐参考软件的画布尺寸、镶元尺寸、列/行数、以及竖线的实际间距分布。
+// 用法：./build/griddump.exe [pattern下标] [--tile <px>] [--aspect <w/h>] [模式]：--rects 逐块打印格子矩形（对 docs/_layoutcmp.py）；--map...
+#include <QDir>
 #include <QGuiApplication>
 #include <QImage>
 #include <QElapsedTimer>
@@ -17,6 +8,7 @@
 #include <QPainter>
 #include <QRegion>
 #include <QSet>
+#include <QStringList>
 #include <QTextStream>
 #include <QVector>
 #include <algorithm>
@@ -30,6 +22,10 @@ using namespace algo;
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
+    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
+        + QString::number(QCoreApplication::applicationPid());
+    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
+    QDir().mkpath(gateCfgDir);
     QTextStream out(stdout);
 
     MosaicParams p;
@@ -42,14 +38,24 @@ int main(int argc, char **argv)
     p.tileUnit = TileUnit::Tiles;
     p.tileSize = 2000;
     p.tileAspect = TileAspect::Ar4_3;
-    p.sourceAspect = 2880.0 / 1620.0;   // 参考软件截图里的原图（16:9）
-    if (argc > 1)
-        p.pattern = patternAt(QString::fromLatin1(argv[1]).toInt());
-    // --tile <px>：把镶元尺寸钉成「宽 N 像素」，用来和参考软件逐像素对齐
-    // （参考软件 100 块镶元 @A3/300ppi 量出来正好是 429 x 321）。
-    for (int i = 2; i + 1 < argc; ++i)
-        if (QString::fromLatin1(argv[i]) == QLatin1String("--tile"))
-            p.tileUnit = TileUnit::Pixel, p.tileSize = QString::fromLatin1(argv[i + 1]).toDouble();
+    p.sourceAspect = 2880.0 / 1620.0;
+
+// 收集出来的位置参数按老口径解释： [pattern] [src out scale]。
+    QStringList pos;
+    for (int i = 1; i < argc; ++i) {
+        const QString k = QString::fromLatin1(argv[i]);
+// --tile <px>：把镶元尺寸钉成「宽 N 像素」，用来和参考软件逐像素对齐（100 块镶元 @A3/300ppi 量出来正好 429×321）。
+// --aspect <w/h>：换源图宽高比（默认 16:9）—— 成品尺寸 / 镶元尺寸都跟它有关，对表时必须用同一张源图的宽高比。
+        if (k == QLatin1String("--tile") && i + 1 < argc)
+            p.tileUnit = TileUnit::Pixel,
+            p.tileSize = QString::fromLatin1(argv[++i]).toDouble();
+        else if (k == QLatin1String("--aspect") && i + 1 < argc)
+            p.sourceAspect = QString::fromLatin1(argv[++i]).toDouble();
+        else
+            pos << k;
+    }
+    if (!pos.isEmpty())
+        p.pattern = patternAt(pos[0].toInt());
 
     const QSize outSize = p.outputSize();
     const QSize tile = p.tilePixelSize();
@@ -57,7 +63,7 @@ int main(int argc, char **argv)
 
     // ./build/griddump.exe 6 --rects  → 每块格子一行「序号 x y 宽 高 横/竖」，
     // 交给 docs/_layoutcmp.py 和原版成品量出来的矩形表直接对结构。
-    if (argc > 2 && QString::fromLatin1(argv[2]) == QLatin1String("--rects")) {
+    if (pos.size() > 1 && pos[1] == QLatin1String("--rects")) {
         const QVector<MosaicCell> cs = planCells(p, outSize, QImage());
         out << "# canvas " << outSize.width() << " x " << outSize.height()
             << "  tile " << tile.width() << " x " << tile.height()
@@ -71,7 +77,7 @@ int main(int argc, char **argv)
 
     // ./build/griddump.exe 6 --map  → 按「单位格」打印 H/V 字符图，
     // 用来跟参考软件截图逐行对排布（H 横版、V 竖版、. 漏铺）。
-    if (argc > 2 && QString::fromLatin1(argv[2]) == QLatin1String("--map")) {
+    if (pos.size() > 1 && pos[1] == QLatin1String("--map")) {
         const QVector<MosaicCell> cs = planCells(p, outSize, QImage());
         QVector<qint16> id(outSize.width() * outSize.height(), -1);
         for (int i = 0; i < cs.size(); ++i) {
@@ -100,11 +106,38 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    // ./build/griddump.exe 6 --bench [格线预算] → 只测「枚举格子 + 格线去重/抽稀」的耗时和产出，
-    // 给预览叠加层定预算用。⚠️ 别拿默认那段自检去跑密格：里面的 O(n²) 交叠检查在
-    // 15 万块下要跑几分钟，量不到算法本身的耗时。
-    if (argc > 2 && QString::fromLatin1(argv[2]) == QLatin1String("--bench")) {
-        const int budget = (argc > 3) ? QString::fromLatin1(argv[3]).toInt() : 12000;
+    // ./build/griddump.exe 9 --bands → 只打「带」：每个不同的 (顶边, 底边) 一行，
+    // 给出带高、块数、朝向。混合族的带序 / 末带残高一眼就能和原版预览对。
+    if (pos.size() > 1 && pos[1] == QLatin1String("--bands")) {
+        const QVector<MosaicCell> cs = planCells(p, outSize, QImage());
+        QMap<QPair<int, int>, QVector<int>> byBand;
+        for (int i = 0; i < cs.size(); ++i)
+            byBand[{cs[i].rect.top(), cs[i].rect.bottom()}] << i;
+        out << "canvas " << outSize.width() << "x" << outSize.height() << "  tile "
+            << tile.width() << "x" << tile.height() << "\n";
+        int k = 0;
+        for (auto it = byBand.constBegin(); it != byBand.constEnd(); ++it, ++k) {
+            const QVector<int> &ids = it.value();
+            int land = 0, port = 0, wMin = 1 << 30, wMax = 0;
+            for (int id : ids) {
+                (cs[id].portrait ? port : land)++;
+                wMin = qMin(wMin, cs[id].rect.width());
+                wMax = qMax(wMax, cs[id].rect.width());
+            }
+            out << "band " << QString::number(k).rightJustified(2) << "  y "
+                << QString::number(it.key().first).rightJustified(4) << ".."
+                << QString::number(it.key().second + 1).rightJustified(4) << "  h "
+                << QString::number(it.key().second - it.key().first + 1).rightJustified(3)
+                << "  n " << QString::number(ids.size()).rightJustified(3) << "  横 " << land
+                << " 竖 " << port << "  块宽 " << wMin << ".." << wMax << "\n";
+        }
+        return 0;
+    }
+
+// ./build/griddump.exe 6 --bench [格线预算] → 只测「枚举格子 + 格线去重/抽稀」的耗时和产出，给预览叠加层定预算用。
+// ⚠️ 别拿默认那段自检去跑密格：里面的 O(n²) 交叠检查在 15 万块下要跑几分钟，量不到算法本身的耗时。
+    if (pos.size() > 1 && pos[1] == QLatin1String("--bench")) {
+        const int budget = (pos.size() > 2) ? pos[2].toInt() : 12000;
         QElapsedTimer t;
         t.start();
         const QVector<MosaicCell> cs = planCells(p, outSize, QImage());
@@ -156,8 +189,6 @@ int main(int argc, char **argv)
     dump(xv, "vertical   ");
     dump(yv, "horizontal ");
 
-    // 格线段长分布 —— 斜排花式里横缝被竖版串切成一段一段（每段 = 一个横版块），
-    // 竖缝则沿对角线阶梯推进。短线段一多 = 有碎块，说明铺贴不干净。
     QVector<int> hl;
     QVector<int> vl;
     for (const QLineF &l : grid) {
@@ -180,14 +211,11 @@ int main(int argc, char **argv)
     stats(hl, "横线段长 ");
     stats(vl, "竖线段长 ");
 
-    // ---- 硬约束自检：格子不交叠 + 横竖块数比例 = 样式说明 ----
     {
         const QVector<MosaicCell> cs = planCells(p, outSize, QImage());
         int land = 0, port = 0;
         int overlap = 0;
         int minW = 1 << 30, minH = 1 << 30;
-        // 格子按 (y, x) 排序后，每块只需要跟「y 区间有重叠」的后续块比 ——
-        // 全量 O(n²) 在 2500 块下也才 300 万次，直接暴力更不容易写错。
         for (int i = 0; i < cs.size(); ++i) {
             (cs[i].portrait ? port : land)++;
             minW = qMin(minW, cs[i].rect.width());
@@ -196,9 +224,6 @@ int main(int argc, char **argv)
                 if (cs[i].rect.intersects(cs[j].rect))
                     ++overlap;
         }
-        // 花式块数比：走参考软件同款 45° 斜排时就是样式说明的 N:M；
-        // 斜排无解（退回竖版条带）时竖版块高 tw、横版块高 th，同面积里竖版少 tw/th 倍
-        // ⇒ 块数比 N·tw : M·th（4:3 镶元时 4N:3M）。
         double want = patternAspect(p.pattern);
         QString how = QStringLiteral(" / ");
         if (patternKind(p.pattern) == 3) {
@@ -210,7 +235,6 @@ int main(int argc, char **argv)
                       .arg(parquetUsesDiagonal(p.pattern, p.tileAspect) ? QStringLiteral("斜排")
                                                                         : QStringLiteral("条带"));
         } else if (patternKind(p.pattern) == 4 || patternKind(p.pattern) == 5) {
-            // 混合：k:m 是**带**循环，块数比 = k·cols_L : m·cols_P = k : m·A
             const QPair<int, int> bc = mixedBandCounts(p.pattern);
             want = double(bc.first) / (double(qMax(1, bc.second)) * patternBaseAspect(p));
             how = QStringLiteral(" 横竖 / 带循环 %1:%2 ⇒ 块数比 ")
@@ -222,12 +246,8 @@ int main(int argc, char **argv)
         out << "cell size      = 最窄 " << minW << " px  最矮 " << minH << " px\n";
         out << "overlap        = " << overlap << (overlap == 0 ? "  OK\n" : "  ⚠️ 有交叠！\n");
 
-        // 「分成无数大小一样的矩形框」—— 花式 / 混合的**内部**每块都必须是整块基准尺寸
-        // （横版 = 镶元尺寸，竖版 = 转 90°，两者面积相同），只有画布四边的收边块允许
-        // 被裁小（混合2 左右两端的半格、末带补到底的那一条都算收边）。
-        // 格线坐标走 lround，相邻块会差 1 px，判定留 ±1 容差。
-        // ⚠️ 横版（N行）/竖版那两族不判：它们的格高按「格宽 ÷ 宽高比」算还要乘 rowSpan，
-        //    拿镶元尺寸去卡会全是误报。
+// 「分成无数大小一样的矩形框」—— 花式/混合的内部每块都必须是整块基准尺寸（横版 = 镶元尺寸、竖版 = 转 90°，两者面积相同），只有画布四边的收边块允许被裁小（混合2 左右两端的半格、末带补到底的那一条都算收边）；格线坐标走 l...
+// ⚠️ 横版（N行）/竖版那两族不判：它们的格高按「格宽 ÷ 宽高比」算还要乘 rowSpan，拿镶元尺寸去卡会全是误报。
         if (patternKind(p.pattern) >= 3) {
             auto isBase = [&](const MosaicCell &c) {
                 const QSize s = c.rect.size();
@@ -248,7 +268,7 @@ int main(int argc, char **argv)
                     || c.rect.right() >= outSize.width() - 1
                     || c.rect.bottom() >= outSize.height() - 1;
                 if (!onBorder)
-                    ++innerOdd;   // 画布中间出现非整块 = 排布真出了问题
+                    ++innerOdd;
             }
             int nOdd = 0;
             for (const auto &kv : oddSizes)
@@ -272,9 +292,7 @@ int main(int argc, char **argv)
             out << "\n";
         }
 
-        // 未覆盖区 —— 斜排的横版块与竖版串是同一套整数格点的两层格点，条带兜底时两类
-        // 区段各自贯通上下，理论上**一个洞都不该有**（早先按「行带」推进的斜排会留下
-        // 1u 的缝/缺口，靠补平通道糊）。这里报出来就是为了确认它归零。
+// 未覆盖区 —— 斜排的横版块与竖版串是同一套整数格点的两层格点，条带兜底时两类区段各自贯通上下，理论上一个洞都不该有（早先按「行带」推进的斜排会留下 1u 的缝/缺口，靠补平通道糊）。
         QRegion cov;
         for (const MosaicCell &c : cs)
             cov += c.rect;
@@ -295,11 +313,7 @@ int main(int argc, char **argv)
         out << "                 (补平阈值 宽<=" << uu * 2
             << " 高<=" << uu * 4 << " px)\n";
 
-        // ---- 起排自检 ----
-        //   · 花式 —— 中心起排：中心方框是**横版**格，且它的中心压在画布中心上；
-        //   · 混合 / 混合2 —— **从画布顶部起排**，一条横版带打头：直接打带序
-        //     （H 横版带 / V 竖版带），跟原版白图量出来的 LLPLLPL…、LPPLPPL… 逐行对；
-        //     混合2 另外打每条带的错缝标记（s = 该带整体左移半格），应严格奇偶交替。
+// 直接打带序（H 横版带 / V 竖版带），跟原版白图量出来的 LLPLLPL…、LPPLPPL… 逐行对；混合2 另外打每条带的错缝标记（s = 该带整体左移半格），应严格奇偶交替。
         {
             const int cx = outSize.width() / 2;
             const int cy = outSize.height() / 2;
@@ -327,9 +341,7 @@ int main(int argc, char **argv)
                 if (kind == 5)
                     out << "stagger        = " << stag << "  （s = 该带左移半格，应奇偶交替）\n";
             }
-            // 花式的「中心方框」= 一整个 N 块组：组沿长边方向铺开，所以只有**横向**
-            // 那条中轴必须压在画布中心上（「1横M竖」是镜像，换成纵向中轴）。
-            // N 为偶数时组中心落在两块之间，逐块比中心会误报，故只核横轴。
+// 花式的「中心方框」= 一整个 N 块组：组沿长边方向铺开，所以只有横向那条中轴必须压在画布中心上（「1横M竖」是镜像，换成纵向中轴）。
             const QPair<int, int> pc = parquetGroupCounts(p.pattern);
             const bool transposed = (pc.first == 1 && pc.second > 1);
             int found = -1;
@@ -356,8 +368,6 @@ int main(int argc, char **argv)
                                         .arg(cs[found].rect.top()))
                     << "  [中心 " << cx << "," << cy << "]\n";
             }
-            // 「水平方向每 N 横后 M 竖」—— 沿画布水平中线切一刀，把跨线的格子按 x 排开，
-            // 从中心方框起向右打印横/竖序列，直接核对循环。
             if (found >= 0) {
                 QVector<int> row;
                 for (int i = 0; i < cs.size(); ++i)
@@ -372,8 +382,6 @@ int main(int argc, char **argv)
                     out << (cs[row[i]].portrait ? " 竖" : " 横");
                 out << "\n";
             }
-            // 「底部持平」核对：竖版块的底边是否与**紧挨着它**的横版块底边重合。
-            // 用户要的是「三个横版 + 一个竖起来跟它们底部持平」——这里数出到底持平了几块。
             if (patternKind(p.pattern) == 3) {
                 int port = 0, flush = 0;
                 for (int i = 0; i < cs.size(); ++i) {
@@ -398,11 +406,10 @@ int main(int argc, char **argv)
         }
     }
 
-    // ---- 可选：把格子渲染成 PNG（倍率可指定，结果可复现）----------------
-    if (argc > 3) {
-        const QString srcPath = QString::fromLocal8Bit(argv[2]);
-        const QString outPath = QString::fromLocal8Bit(argv[3]);
-        const double scale = (argc > 4) ? QString::fromLatin1(argv[4]).toDouble() : 0.1753;
+    if (pos.size() > 3) {
+        const QString srcPath = pos[2];
+        const QString outPath = pos[3];
+        const double scale = (pos.size() > 4) ? pos[4].toDouble() : 0.1753;
         const int W = qMax(16, int(std::lround(outSize.width() * scale)));
         const int H = qMax(16, int(std::lround(outSize.height() * scale)));
         QImage img(W, H, QImage::Format_RGB32);
@@ -410,7 +417,7 @@ int main(int argc, char **argv)
         const QImage src = loadImageScaled(srcPath, QSize(W, H));
         QPainter pt(&img);
         if (!src.isNull())
-            pt.drawImage(QPoint(0, 0), src);            // 源图拉伸铺满（与 buildMosaic 一致）
+            pt.drawImage(QPoint(0, 0), src);
         pt.setRenderHint(QPainter::Antialiasing, false);
         pt.setPen(QPen(QColor(16, 18, 22, 165), 1.0));
         for (const QLineF &l : grid)

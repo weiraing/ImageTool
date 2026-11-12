@@ -2,7 +2,7 @@
 /build/
 cmake-build-*/
 
-# ===== 运行时目录(config/data/cache/i18n 都生成在 exe 目录旁,bin/ 是模型导出草稿区)=====
+# ===== 运行时目录(config/data/cache 都生成在 exe 目录旁,bin/ 是模型导出草稿区)=====
 /bin/
 
 # ===== 大体积依赖,均可重建 =====
@@ -12,7 +12,7 @@ cmake-build-*/
 /third_party/
 
 # ===== 测试 / 验收输出(coretest、uishot.ps1 随时重建)=====
-/docs/algotest/
+/docs
 /docs/_*.png
 /docs/_*.txt
 # UIA 脚本的输出（_dump/_layoutaudit/uishot 每次都重写，内容随时可重建）
@@ -21,5 +21,10 @@ cmake-build-*/
 
 # ===== IDE =====
 .idea/
+.workbuddy-ai
 
 tools/
+release/
+tmp/
+.zcode
+.agents

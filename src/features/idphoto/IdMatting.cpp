@@ -1,5 +1,11 @@
 #include "features/idphoto/IdMatting.h"
 
+#include "features/superres/Onnx.h"
+#include "features/superres/Pipelines.h"
+#include "features/superres/SuperRes.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QPainter>
 
 #include <algorithm>
@@ -19,15 +25,13 @@ inline int colorDist2(QRgb a, QRgb b)
     return dr * dr + dg * dg + db * db;
 }
 
-// 可分离的 min/max 滤波（形态学腐蚀/膨胀，方形核）：maskShift > 0 收缩人像，< 0 扩张。
 void morphMask(std::vector<uchar> &mask, int w, int h, int radius, bool erode)
 {
     if (radius <= 0 || mask.empty())
         return;
     std::vector<uchar> tmp(size_t(w) * h);
-    const uchar keep = erode ? 255 : 0;   // 窗口里只要出现另一个值，结果就变成它
+    const uchar keep = erode ? 255 : 0;
     const uchar flip = erode ? 0 : 255;
-    // 水平
     for (int y = 0; y < h; ++y) {
         uchar *out = tmp.data() + size_t(y) * w;
         const uchar *in = mask.data() + size_t(y) * w;
@@ -44,7 +48,6 @@ void morphMask(std::vector<uchar> &mask, int w, int h, int radius, bool erode)
             out[x] = v;
         }
     }
-    // 垂直
     for (int x = 0; x < w; ++x) {
         for (int y = 0; y < h; ++y) {
             const int y0 = std::max(0, y - radius);
@@ -67,7 +70,6 @@ void blurAlpha(std::vector<uchar> &alpha, int w, int h, int radius)
     if (radius <= 0 || alpha.empty())
         return;
     std::vector<int> sum(size_t(w) * h);
-    // 水平前缀和
     for (int y = 0; y < h; ++y) {
         int run = 0;
         const uchar *in = alpha.data() + size_t(y) * w;
@@ -89,7 +91,6 @@ void blurAlpha(std::vector<uchar> &alpha, int w, int h, int radius)
             out[x] = uchar((total + cnt / 2) / cnt);
         }
     }
-    // 垂直
     for (int x = 0; x < w; ++x) {
         int run = 0;
         std::vector<int> col(h);
@@ -119,10 +120,17 @@ QImage cutoutColorKey(const QImage &src, const MattingParams &p)
     if (w < 3 || h < 3)
         return img;
 
-    // 参考色：四边像素的平均值。证件照大多背景占满四边，均值足够代表「背景色」。
-    qint64 rs = 0, gs = 0, bs = 0;
-    int n = 0;
-    const auto acc = [&](QRgb c) { rs += qRed(c); gs += qGreen(c); bs += qBlue(c); ++n; };
+    // 参考色：四边像素的**中位数**。证件照大多背景占满四边，中位数对「主体顶到边界」
+    // 证件照边界均值 (203,205,203)、泛洪只吃到 2 个像素即兜底；中位数 (255,255,255) 正常铺开）。
+    std::vector<uchar> rs, gs, bs;
+    rs.reserve(size_t(2) * (w + h));
+    gs.reserve(rs.size());
+    bs.reserve(rs.size());
+    const auto acc = [&](QRgb c) {
+        rs.push_back(uchar(qRed(c)));
+        gs.push_back(uchar(qGreen(c)));
+        bs.push_back(uchar(qBlue(c)));
+    };
     const QRgb *l0 = reinterpret_cast<const QRgb *>(img.constScanLine(0));
     const QRgb *l1 = reinterpret_cast<const QRgb *>(img.constScanLine(h - 1));
     for (int x = 0; x < w; ++x) {
@@ -134,14 +142,16 @@ QImage cutoutColorKey(const QImage &src, const MattingParams &p)
         acc(row[0]);
         acc(row[w - 1]);
     }
-    const QRgb ref = qRgb(int(rs / n), int(gs / n), int(bs / n));
+    const auto median = [](std::vector<uchar> &v) {
+        const size_t n = v.size() / 2;
+        std::nth_element(v.begin(), v.begin() + long(n), v.end());
+        return int(v[n]);
+    };
+    const QRgb ref = qRgb(median(rs), median(gs), median(bs));
 
-    // 泛洪：与参考色距离 < tol 直接入队；与相邻已入队像素颜色接近、
-    // 且仍在参考色 1.6 倍容差内的也入队 —— 覆盖渐变背景/轻微阴影，
-    // 又不会顺着抗锯齿边界无限漂移吃进人像（漂移上限兜住）。
     const int tol2 = p.tolerance * p.tolerance * 3;
     const int local2 = tol2 / 4;
-    const int drift2 = int(tol2 * 2.56);   // (1.6·tol)² × 3
+    const int drift2 = int(tol2 * 2.56);
     std::vector<uchar> bg(size_t(w) * h, 0);
     std::queue<int> queue;
     const auto push = [&](int x, int y) {
@@ -195,17 +205,12 @@ QImage cutoutColorKey(const QImage &src, const MattingParams &p)
     if (fgCount < qint64(w) * h / 20 || fgCount > qint64(w) * h * 19 / 20)
         return img;
 
-    // 前景掩码 → 形态学 → 羽化 → 去色晕 → 写 alpha
     std::vector<uchar> alpha(size_t(w) * h);
     for (size_t i = 0; i < alpha.size(); ++i)
         alpha[i] = bg[i] ? 0 : 255;
     morphMask(alpha, w, h, std::abs(p.maskShift), p.maskShift > 0);
     blurAlpha(alpha, w, h, p.edgeFeather);
 
-    // 边缘去色晕（decontamination）：羽化带的半透明像素混着背景色（换到白底上
-    // 就是发丝周围一圈蓝边/红边）。已知 α 与背景色即可反解前景：
-    //     fg = (px − (1−α)·bg) / α
-    // 背景色取 3×3 邻域内完全不透明背景像素的均值（渐变背景也能贴上），取不到退回全局参考色。
     for (int y = 0; y < h; ++y) {
         QRgb *row = reinterpret_cast<QRgb *>(img.scanLine(y));
         const uchar *arow = alpha.data() + size_t(y) * w;
@@ -266,7 +271,6 @@ QImage compositeOnImage(const QImage &cutout, const QImage &background)
     if (background.isNull())
         return cutout;
     QImage bg = background.convertToFormat(QImage::Format_ARGB32);
-    // 背景按成品比例铺满：等比放大后居中裁切，不留黑边
     if (bg.size() != cutout.size()) {
         const QSize scaled = bg.size().scaled(cutout.size(), Qt::KeepAspectRatioByExpanding);
         bg = bg.scaled(scaled, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -293,20 +297,18 @@ QImage gradientBackground(const QSize &size, QRgb top, QRgb bottom, bool horizon
     return out;
 }
 
-QRectF estimateHeadCrop(const QImage &src, double aspect, int headTopPct, int eyePct)
+QRectF estimateHeadCrop(const QImage &src, const QSize &outPx, int facePx, int headPx)
 {
-    if (src.isNull() || aspect <= 0 || eyePct <= headTopPct)
+    if (src.isNull() || outPx.isEmpty() || facePx <= 0 || headPx < 0)
         return {};
-    // 分析图缩到宽 240：肤色判据与连通域都不需要原始分辨率
     QImage small = src.width() > 240
         ? src.scaledToWidth(240, Qt::SmoothTransformation) : src;
     const int w = small.width();
     const int h = small.height();
     if (w < 8 || h < 8)
         return {};
-    const double scale = double(src.width()) / w;
+    const double upScale = double(src.width()) / w;
 
-    // 肤色掩码（YCbCr 宽域）
     std::vector<uchar> skin(size_t(w) * h, 0);
     for (int y = 0; y < h; ++y) {
         const QRgb *row = reinterpret_cast<const QRgb *>(small.constScanLine(y));
@@ -319,10 +321,10 @@ QRectF estimateHeadCrop(const QImage &src, double aspect, int headTopPct, int ey
         }
     }
 
-    // 最大连通域（4 邻域 BFS），顺手取包围盒
     std::vector<int> label(size_t(w) * h, 0);
     qint64 bestArea = 0;
     QRect bestBox;
+    int bestId = 0;
     int nextLabel = 0;
     std::queue<int> queue;
     for (int start = 0; start < w * h; ++start) {
@@ -355,17 +357,15 @@ QRectF estimateHeadCrop(const QImage &src, double aspect, int headTopPct, int ey
         if (area > bestArea) {
             bestArea = area;
             bestBox = QRect(minX, minY, maxX - minX + 1, maxY - minY + 1);
+            bestId = id;
         }
     }
     // 人脸块必须存在且占比合理：太小是背景误报，太大是全图肤色（海滩/木纹之类）
     if (bestArea < w * h / 200 || bestArea > w * h * 2 / 5)
         return {};
 
-    // 面部高度估计：连通域包围盒往往连着脖子/肩膀（更高也更宽），
-    // 用「min(盒高, 盒宽 × 1.35)」压掉肩膀的贡献 —— 头面高宽比的人体测量常识。
-    // （早先用「逐行宽度突变找肩线」，头顶附近的窄行会让它在下巴以上就触发，整框报废。）
     const int faceH = std::min(bestBox.height(), qRound(bestBox.width() * 1.35));
-    if (faceH < h / 20)   // 太扁的色块不可信
+    if (faceH < h / 20)
         return {};
 
     // 头顶锚点：肤色框顶是发际线，不是发顶 —— 往上扫成片深色（头发）行，
@@ -382,37 +382,122 @@ QRectF estimateHeadCrop(const QImage &src, double aspect, int headTopPct, int ey
         if (dark >= bestBox.width() * 15 / 100)
             lastHair = y;
         else if (lastHair >= 0)
-            break;   // 发带断开即停
+            break;
     }
     if (lastHair >= 0)
         headTopY = lastHair;
 
-    // 眼线 ≈ 面部高度 42% 处；由「头顶线落 headTopPct、眼线落 eyePct」反解裁剪框
-    const double eyeY = bestBox.top() + faceH * 0.42;
-    const double faceTop = headTopY;
-    const double frac = (eyePct - headTopPct) / 100.0;
-    double cropH = (eyeY - faceTop) / frac;
-    double cropTop = faceTop - cropH * headTopPct / 100.0;
-    double cropW = cropH * aspect;
-    double cropLeft = bestBox.center().x() - cropW / 2.0;
-
-    // 超出图像则等比缩小整框（保持比例），再钳回图像范围
-    if (cropH > h) {
-        const double k = h / cropH;
-        cropH *= k;
-        cropW *= k;
-        cropTop = faceTop - cropH * headTopPct / 100.0;
+    // ⚠️ 不能用连通域包围盒宽度（裸露的肩/肤色上衣会把盒子撑到肩宽，coretest 合成人像就这么构造，会算出「脸=340px」）。
+    // ⚠️ 不能取「第一个由增转减」：眼睛/鼻孔行（非肤色）会把游程劈断，第一次衰减落在五官行上
+    double faceW = 0.0;
+    {
+        double env = 0.0;
+        int stableRows = 0;
+        const int settle = std::max(4, faceH / 8);
+        const int yEnd = std::min(h - 1, bestBox.bottom());
+        for (int y = headTopY; y <= yEnd; ++y) {
+            const int *lrow = label.data() + size_t(y) * w;
+            int run = 0, best = 0;
+            for (int x = bestBox.left(); x <= bestBox.right(); ++x) {
+                if (lrow[x] == bestId) {
+                    ++run;
+                    if (run > best)
+                        best = run;
+                } else {
+                    run = 0;
+                }
+            }
+            if (best <= 0)
+                continue;
+            if (best > env) {
+                if (stableRows >= settle && best >= env * 23 / 20)
+                    break;
+                env = best;
+                stableRows = 0;
+            } else if (best < env) {
+                ++stableRows;
+            }
+        }
+        faceW = env;
     }
-    if (cropW > w) {
-        const double k = w / cropW;
+    if (faceW < 8.0)
+        return {};
+
+    const double mag = facePx / faceW;
+    double cropW = outPx.width() / mag;
+    double cropH = outPx.height() / mag;
+    double headGap = headPx / mag;              // 头顶留白（源图口径）
+    double cropLeft = bestBox.center().x() - cropW / 2.0;
+    double cropTop = headTopY - headGap;
+
+    const double k = std::min(1.0, std::min(w / cropW, h / cropH));
+    if (k < 1.0) {
         cropW *= k;
         cropH *= k;
-        cropTop = eyeY - cropH * eyePct / 100.0;
+        headGap *= k;
         cropLeft = bestBox.center().x() - cropW / 2.0;
+        cropTop = headTopY - headGap;
     }
     cropLeft = std::clamp(cropLeft, 0.0, std::max(0.0, w - cropW));
     cropTop = std::clamp(cropTop, 0.0, std::max(0.0, h - cropH));
-    return QRectF(cropLeft * scale, cropTop * scale, cropW * scale, cropH * scale);
+    return QRectF(cropLeft * upScale, cropTop * upScale, cropW * upScale, cropH * upScale);
+}
+
+
+QStringList aiMatteMissing()
+{
+    // 词条用 QT_TRANSLATE_NOOP（本文件无 Q_OBJECT 类，tr 语境固定 "IdMatting"）
+    static const char *kMissingRuntime =
+        QT_TRANSLATE_NOOP("IdMatting", "缺少 AI 抠图运行时（onnxruntime.dll / DirectML.dll，应在程序目录内）");
+    static const char *kMissingModel =
+        QT_TRANSLATE_NOOP("IdMatting", "缺少 AI 抠图模型（models/matting/u2net_human_seg.onnx）");
+    QStringList missing;
+    const QString exeDir = QCoreApplication::applicationDirPath();
+    if (!QFileInfo::exists(exeDir + QStringLiteral("/onnxruntime.dll"))
+        || !QFileInfo::exists(exeDir + QStringLiteral("/DirectML.dll")))
+        missing << QCoreApplication::translate("IdMatting", kMissingRuntime);
+    bool haveModel = false;
+    for (const QString &root : superres::defaultModelRoots()) {
+        if (QFileInfo::exists(root + QStringLiteral("/matting/u2net_human_seg.onnx"))) {
+            haveModel = true;
+            break;
+        }
+    }
+    if (!haveModel)
+        missing << QCoreApplication::translate("IdMatting", kMissingModel);
+    return missing;
+}
+
+QImage aiMatteFor(const QImage &src, QString *err)
+{
+    const QStringList missing = aiMatteMissing();
+    if (!missing.isEmpty()) {
+        if (err)
+            *err = missing.join(QLatin1Char('\n'));
+        return {};
+    }
+    if (!superres::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
+        if (err)
+            *err = superres::OnnxSession::lastError();
+        return {};
+    }
+    QString model;
+    for (const QString &root : superres::defaultModelRoots()) {
+        const QString cand = root + QStringLiteral("/matting/u2net_human_seg.onnx");
+        if (QFileInfo::exists(cand)) {
+            model = cand;
+            break;
+        }
+    }
+    QImage out;
+    QString e;
+    // threshold=0 保留软 alpha（原版输出 RGBA png 同语义）；设备 "dml"，会话内建失败自动回退 CPU
+    if (!superres::removeBackground(model, src, out, 0, QStringLiteral("dml"), e)) {
+        if (err)
+            *err = e;
+        return {};
+    }
+    return out;
 }
 
 } // namespace algo

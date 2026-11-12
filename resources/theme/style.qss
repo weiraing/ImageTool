@@ -104,22 +104,36 @@ color: {{accentHover}};
 font-weight: 600;
 }
 
-/* ---------- 左侧目录树 ---------- */
-#FolderTree {
+/* ---------- 左侧照片列表（图片输入区） ---------- */
+#PhotoList {
 background: {{surface}};
-border: 1px solid {{border}};
-border-radius: 0px;   /* 目录区域用直角（用户要求），与右侧工作区的圆角面板形成区分 */
+border: 1px solid {{borderStrong}};
+border-radius: 0px;   /* 照片区域用直角（用户要求），与右侧工作区的圆角面板形成区分 */
 outline: none;
 font-size: 12px;
-padding: 4px 2px;
-show-decoration-selected: 1;
+padding: 2px;
 }
-#FolderTree::item { padding: 2px 3px; border-radius: 0px; }
-#FolderTree::item:hover { background: {{hover}}; }
-#FolderTree::item:selected { background: {{accentSoft}}; color: {{accentHover}}; }
+#PhotoList::item { padding: 3px 4px; border-radius: 0px; }
+#PhotoList::item:hover { background: {{hover}}; }
+#PhotoList::item:selected { background: {{accentSoft}}; color: {{accentHover}}; }
+/* 列表为空时中间那句「把照片拉到这里」：控件已设鼠标穿透，这里只管观感 */
+#PhotoEmpty { color: {{muted}}; font-size: 12px; background: transparent; }
+/* 工具条右端的「N 照片」 */
+#PhotoCount { color: {{secondary}}; font-size: 11px; background: transparent; }
+/* 标题行右端的「范围」下拉（当前图片 / 列表全部）。
+   ⚠️ 高度必须与 Theme::kHeadButtonHeight 一致 —— 这一行里所有控件的顶边、底边都要齐。
+      2026-10-08 定的是 20（当时 kHeadButtonHeight = 20），2026-10-30 统一到 24 之后
+      这里同步改成 22（+ 上下边框各 1 = 24），否则下拉会比旁边的「切换视图」矮 4，
+      垂直居中时上下各留 2px 空档、看着像没对齐。
+      宽度也一并收窄（标题行只有 270px）。 */
+#PhotoListScope {
+min-height: 22px;
+padding: 0px 4px;
+}
+#PhotoListScope::drop-down { width: 14px; }
 
 /* ---------- 面板 / 卡片 ---------- */
-#Card, #Panel {
+#Card, #Panel, #SealControlArea {
 background: {{surface}};
 border: 1px solid {{border}};
 border-radius: 8px;
@@ -220,6 +234,56 @@ QPushButton[flat="true"] { border-color: transparent; background: transparent; }
    而同一行 iconOnly 的图标按钮是 18+0+2 = 20 —— 两个并排就参差 4px。
    这里把上下内边距压掉，让文字按钮也落在 20，与「目录」行的图标按钮同高。 */
 QPushButton[compact="true"] { padding: 0px 7px; min-height: 18px; }
+/* 图片列表底部工具条的放大按键（2026-10-30 用户要求整排在现有基础上放大 1.5 倍）。
+   图标按钮的 36 盒 / 24 图标由 iconButton 的实参给，这里只补随尺寸放大的圆角（6→9）；
+   「清除列表」文字按钮挂 [bigText]：min-height 30 + 上下 padding 4 + 边框 2 = 36 高。
+   宽度不随 1.5 倍走 —— 同日用户要求「宽度收窄、文字适当放大」：字号 13px、
+   左右 padding 8，4 字文本总宽 ~70（整 1.5 倍的 ~99 会顶破面板 270 里
+   「图标钮 3×36 + 间距 + 三位计数」的宽度预算，算式见 ImageListPanel 底部工具条注释）。
+   两条都靠属性选择器特异性压过基础规则，与 [compact] 同一套机制。 */
+QPushButton[iconOnly="true"][big="true"] { border-radius: 9px; }
+QPushButton[bigText="true"] { min-height: 30px; padding: 2px 8px; font-size: 13px; }
+/* 「形状拼图 → 形状」卡里「更多」旁的「订制形状」方框。
+   原版（Shape Collage Pro）这块是 60x60 **物理**像素的方框，里面两行文字「订制 / 形状」。
+   ⚠️ 尺寸必须写死在这里：构造期的 setFixedSize(40,40) 只锁住了宽度，
+      高度会被上面 `min-height` 那条按 sizeHint 重排成 34 逻辑像素（实测 60x51 物理）。
+      写成 min/max 四条 + padding 0，方框才稳定。min/max 是**内容区**尺寸，
+      要 +2（左右/上下各 1px border）才是外框 ⇒ 写 38 得到 40 逻辑 = 60 物理，与原版同大。 */
+#ShapeCustomPreview {
+min-width: 38px; max-width: 38px;
+min-height: 38px; max-height: 38px;
+padding: 0px;
+}
+/* 「形状拼图 → 外观 → 背景 → 照片」的拖放框（BgPhotoDropZone，外观全自绘）。
+   原版是 65x65 的**方块**。2026-10-13 这一天被改了三次，别再反复：
+     ① 60x60 方框 → 横条 120x40（用户「适当降低卡片高度」）；
+     ② 横条 → 60x60 方块、跨「透明/照片」两行（用户「应该是正方形且矩形高度跨两行」）；
+     ③ 拆掉栅格、方块回到「照片」右边紧贴着它（用户「矩形图片框应该靠近参数」）—— 现在这版。
+   现在它是**第 2 行**里的方块：行 0 = 「颜色 [色块] | 透明」两半各 50%，行 1 = 「照片 [方块]」。
+   背景卡内容高 = 单选 24 + 行距 5 + 方块 60 = 89 ⇒ 卡片 116，仍在地板 135 之下。
+   ⚠️ 尺寸必须写死成 min/max 四条（内容区 58x58 + 上下左右各 1px border = **60x60**），
+      setFixedSize 的高度会被上面的 min-height 按 sizeHint 重排掉。
+   ⚠️ 60 与 ShapePageCards.cpp 的 `kDropSide`（以及那条 static_assert）**必须同步**。 */
+#ShapeBgDropZone {
+min-width: 58px; max-width: 58px;
+min-height: 58px; max-height: 58px;
+padding: 0px;
+}
+/* 「颜色」右边的纯色色块（ColorSwatchButton，外观全自绘）。
+   ⚠️ 2026-10-13 用户要求「颜色预览色块应该和项目其他一样，不要另类」——
+      从前这里是 40x23 的**宽矩形**（自绘白底 + 深灰描边），全项目只有它长这样。
+      现在尺寸与观感全部对齐 `#EditColorSwatch`（编辑页 / 马赛克 / 手写模拟用的都是它）：
+      内容区 26x22 + 上下左右各 1px border = **28x24**，1px {{borderStrong}} 描边 + 4px 圆角，
+      底色由 setStyleSheet("background:…") 给（见 ColorSwatchButton::setColor）。
+   ⚠️ 尺寸写在四条 min/max 里（QSS 的 min/max = **内容区**），构造里别 setFixedSize ——
+      高度会被全局 `QPushButton { min-height }` 吃掉。 */
+#ShapeColorSwatch {
+min-width: 26px; max-width: 26px;
+min-height: 22px; max-height: 22px;
+padding: 0px;
+border: 1px solid {{borderStrong}};
+border-radius: 4px;
+}
 QPushButton[flat="true"]:hover { background: {{hover}}; border-color: {{border}}; }
 
 /* 强调色按钮（模块主操作：开始处理 / 保存）：白字 + 强调底。
@@ -246,6 +310,46 @@ background: {{window}};
 border-color: {{border}};
 color: {{muted}};
 }
+/* 工具标签栏右端的主操作（编辑页「保存图片」，2026-10-30 从控制区底部搬上来）。
+   第一版直接复用 accentButton 的「实心强调底 + 白字」，只补了 min-height —— 用户当天第二轮
+   就指出「保存图片按键和其他 UI 不一致」：一排扁平标签中间杵着一块饱和蓝色方块，
+   连圆角都不同（实测按钮 5 / 标签 7）。现在改成与 `toolTab` **同一套几何**：
+   透明底、圆角 7、padding 4px 12px、min-height 44（逐像素同高、同基线）。
+   与「可切换的标签」的区分只靠两处语义：强调色文字/图标 + 600 字重 ——
+   颜色说「这是主操作」，字重说「这不是另一个页签」。
+   悬停才补 accentSoft 底 + 强调描边，点下去仍是标准按钮手感，不会变成死文本。
+   ⚠️ 2026-10-30 用户第二轮：「保存图片按键应该显示外边框」—— 上一版把边框也做成透明，
+      它就跟旁边那排标签长得一模一样、只剩字色不同，一眼看不出是「能按的按钮」。
+      现在常态给 1px {{borderStrong}} 外框（比 {{border}} 明显一档，与标题行的分隔线同色系），
+      悬停/按下才换成强调色描边；底色仍保持透明，所以不会破坏「一排扁平标签」的整体感。 */
+QPushButton[accent="true"][barAction="true"] {
+background: transparent;
+border: 1px solid {{borderStrong}};
+border-radius: 7px;
+padding: 4px 12px;
+min-height: 44px;
+color: {{accent}};
+font-weight: 600;
+}
+QPushButton[accent="true"][barAction="true"]:hover {
+background: {{accentSoft}};
+border-color: {{accent}};
+color: {{accentHover}};
+}
+QPushButton[accent="true"][barAction="true"]:pressed {
+background: {{accentSoft}};
+border-color: {{accentPressed}};
+color: {{accentHover}};
+}
+/* 必须显式写 :disabled —— 上面 `[accent][barAction]` 是双属性选择器，
+   特异性高于 accent 块里那条单属性 + :disabled，不写就会沿用「实心底 + 白字」的禁用态。
+   边框跟着常态一起保留（换更淡的 {{border}}）：没有图的时候它也该看得出是个按钮，
+   只是「现在按不了」，而不是整块消失。 */
+QPushButton[accent="true"][barAction="true"]:disabled {
+background: transparent;
+border-color: {{border}};
+color: {{muted}};
+}
 
 /* 可切换的次级按钮（画布标题行右端的「网格」开关）：
    勾选态用强调色底 + 白字，一眼能看出开没开 —— QPushButton 默认没有
@@ -264,28 +368,6 @@ QPushButton[toggle="true"]:checked:pressed {
 background: {{accentPressed}};
 border-color: {{accentPressed}};
 }
-
-/* ---------- 自绘标题栏（无边框窗口）---------- */
-/* 放在 QPushButton 规则之后：两者特异性相同（属性选择器 = 伪类），靠顺序取胜 */
-#TitleBar {
-background: {{surface}};
-border-bottom: 1px solid {{border}};
-}
-/* 纯布局容器，必须显式透明，否则全局 QWidget 的灰底会画出来 */
-#WinBtns { background: transparent; }
-QPushButton[winBtn="true"] {
-background: transparent;
-border: none;
-border-radius: 0px;
-padding: 0px;
-min-width: 38px;  max-width: 38px;
-min-height: 30px; max-height: 30px;
-}
-QPushButton[winBtn="true"]:hover { background: {{hover}}; }
-QPushButton[winBtn="true"]:pressed { background: {{borderStrong}}; }
-/* 关闭按钮悬停用柔和的红，与系统一致（ID 选择器特异性更高，会盖住上面那条 hover） */
-#WinCloseBtn:hover { background: #FCE8E6; }
-#WinCloseBtn:pressed { background: #F6D0CB; }
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
 background: {{surface}};
@@ -326,8 +408,9 @@ QPlainTextEdit:focus, QTextEdit:focus { border-color: {{accent}}; }
    完全接管绘制、**不再回退去画箭头** —— 实测即使一条 ::*-arrow 规则都不写，箭头依然空白
    （表现为下拉框右侧、数字框右侧各留一条空槽）。去掉容器样式能让原生箭头回来，
    但下拉框会变回 3D 立体按钮、和扁平主题冲突。
-   所以图片由 Theme::apply() 用矢量图标现画成 PNG 落到临时目录，再用 {{arrowDown}}/{{arrowUp}}
-   替换进来（见 arrowUrl()）。 */
+   所以图片由 Theme::apply() 用矢量图标现画成 PNG 落到 <exe>/cache/theme（arrowUrl 有
+   版本号 + 回验非全透明 + 原子落盘，坏缓存不会粘住 —— 2026-10-29 坏缓存粘住全消失修），
+   再用 {{arrowDown}}/{{arrowUp}} 替换进来（见 arrowUrl()）。 */
 QComboBox::drop-down { width: 16px; border: none; background: transparent; }
 QComboBox::down-arrow { image: {{arrowDown}}; width: 10px; height: 10px; }
 QComboBox QAbstractItemView { border: 1px solid {{border}}; border-radius: 5px; padding: 2px; }
@@ -359,21 +442,62 @@ QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: {{accentSof
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: {{arrowUp}}; width: 8px; height: 8px; }
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: {{arrowDown}}; width: 8px; height: 8px; }
 
-/* min-height 撑起整行高度（见上面 QPushButton 处说明）；指示器本身仍由原生样式绘制，
-   它会在这一行里垂直居中，看起来就是「方框上下留白」。 */
+/* min-height 撑起整行高度（见上面 QPushButton 处说明）。 */
 QCheckBox, QRadioButton { spacing: 4px; background: transparent; min-height: 24px; }
-/* ⚠️ indicator 的尺寸**不要**写进样式表。
-   只给 `::indicator { width/height }` 时，QStyleSheetStyle 会把绘制转交原生样式，
-   而原生样式拿到的是一个偏移过的子控件矩形 —— 方框**左边框中段会整段消失**
-   （看起来像「⊐」）。若改成 border/background 全自绘，边框是好了，但**勾选态的对勾会丢**
-   （样式表画不出 check mark）。所以：尺寸与绘制统统交给原生样式，只调色板让配色跟上主题。 */
-QCheckBox::indicator, QRadioButton::indicator { }
+/* ⚠️ indicator 必须在样式表里自绘全状态，不能指望原生样式（2026-11-07 实测定案）：
+   只要本表存在任何命中 QCheckBox/QRadioButton 的规则（哪怕只是 min-height），
+   QStyleSheetStyle 就接管 CE_CheckBox，而 windows11 基础样式在接管下的「勾选填充」
+   画不出来 ⇒ 勾了没颜色（探针三变体对比：无 QSS 有蓝、带 QSS 全花/无填充）。
+   当年「自绘会丢对勾」是因为没给 check 图 —— 现在 {{checkMark}} 由 Theme 用
+   glyphPixmap(“check”) 现画成白色 PNG 注入（同箭头机制），对勾不再依赖原生绘制。 */
+QCheckBox::indicator {
+width: 16px; height: 16px;
+border: 1px solid {{borderStrong}};
+border-radius: 4px;
+background: {{surface}};
+}
+QCheckBox::indicator:hover { border-color: {{accent}}; border-radius: 4px; }
+QCheckBox::indicator:checked {
+background: {{accent}};
+border-color: {{accent}};
+border-radius: 4px;
+image: {{checkMark}};
+}
+QCheckBox::indicator:disabled { border-color: {{border}}; background: {{window}}; border-radius: 4px; }
+/* 勾选+禁用：全对比度的白勾落在灰底上太抢眼 —— 用 45% 透明的对勾（与 iconDual 禁用态同口径） */
+QCheckBox::indicator:checked:disabled {
+background: {{window}};
+border-color: {{border}};
+border-radius: 4px;
+image: {{checkMarkDisabled}};
+}
+QRadioButton::indicator {
+width: 16px; height: 16px;
+border: 1px solid {{borderStrong}};
+border-radius: 8px;   /* = 宽高一半 → 正圆 */
+background: {{surface}};
+}
+/* ⚠️ :checked 这类状态规则会重置圆角 —— 每条状态规则都必须重写 border-radius；
+   且不能用「加粗边框当圆环」（5px 边框直接画成方框，2026-11-07 用户实测），
+   圆点观感靠 {{radioDot}} 实心圆点图（Theme 现画 accent 圆，同对勾机制）。 */
+QRadioButton::indicator:hover { border-color: {{accent}}; border-radius: 8px; }
+QRadioButton::indicator:checked {
+border: 1px solid {{accent}};
+border-radius: 8px;
+image: {{radioDot}};
+}
+QRadioButton::indicator:disabled { border-color: {{border}}; background: {{window}}; border-radius: 8px; }
 QLabel { background: transparent; }
 
 /* 卡片内的分组细线（ParamCard::addSeparator）：外套容器负责上下留白，线本身只占 1px。
    两层都必须显式写背景 —— 全局 `QWidget { background: {{window}} }` 会把它们刷成灰带。 */
 #CardSepWrap { background: transparent; }
 #CardSep { background: {{border}}; }
+
+/* 行内竖向分隔线（抹除页「选区工具」把橡皮隔到右边）：
+   比卡片横线明显一档 —— 横线是 {{border}}（#E4E5E8）几乎看不见，用户 2026-10-30 要求
+   「分割线要明显一些」，所以用 {{muted}}；宽度/高度由代码 setFixedWidth/Height 钉住。 */
+#ToolSep { background: {{muted}}; }
 
 /* QSlider 定义了 groove/sub-page/handle 等子控件后，Qt 会把全局 QWidget 的
    background 也刷到滑块自身上，表现为一条灰色底槽 —— 这里显式覆盖为透明，
@@ -403,15 +527,6 @@ padding: 3px 6px; font-size: 11px; color: {{muted}};
 }
 QTreeView { alternate-background-color: {{sidebar}}; }
 
-/* ---------- 结果表空态提示 ----------
-   超分页把它当 `results_->viewport()` 的子控件、跟随视口尺寸居中铺满
-   （见 SuperResPage::updateEmptyHint / eventFilter），用来承载原来落在运行日志里的
-   「必要信息」：引擎未就绪的原因、当前目录待处理张数。表格有结果行时自动隐藏。
-   ⚠️ 不要复用 #EmptyHint —— 那个是「虚线框拖放区」的画法（虚线边框 + 面底 + 12px 内边距），
-   浮在表格中间很怪；这里只要纯文字 + 透明底，让表格自己的白底透出来。
-   ⚠️ 鼠标穿透（WA_TransparentForMouseEvents）在 C++ 里设，不是样式能管的事。 */
-#TableEmptyHint { font-size: 12px; color: {{muted}}; background: transparent; }
-
 /* 进度条必须有可见边框（用户要求：整个项目的进度条边框可见）。
    轨道底色和边框要拉开一档：{{border}} 太浅，20px 高的条几乎看不出边界。
    chunk 用「上浅下深」的强调色渐变：20px 高时能看出一点立体感，
@@ -425,27 +540,45 @@ border-radius: 3px;
 background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                             stop:0 #5C90F2, stop:1 {{accent}});
 }
+/* 标题行（表头）里的按钮：适应窗口 / 1:1 / 切换视图，以及页面 addHeadWidget 进来的开关。
+   高度必须**精确**等于 Theme::kHeadButtonHeight（24）。
+   ⚠️⚠️ 不写这条就会出「同一份代码在不同页面高度不一样」的鬼：
+      基础规则 `QPushButton { min-height: 18px }` 会把 setFixedHeight(24) 的**最小值**
+      改回 20（实测 min=20 / max=24）⇒ 布局余量足时给 24、紧张时给 20。
+      形状页「图片列表」标题行就是这么塌成 20 的 —— 用户 2026-10-30 报的
+      「预览和图片列表标题行高度不一致」的第一层真因。
+   ⚠️⚠️ 第二层（同一处踩了两次，务必看完）：QSS 的 min-height/max-height 量的是**内容区**，
+      实际外框还要加 padding 和 border。上面两个值写 22 时：
+        · 图标按钮（[iconOnly] padding 0）+ 边框 2 = 24 ✓
+        · 文字按钮（基础规则 padding: 2px 8px）+ 4 + 2 = **28** ✗
+      ⇒ 形状页预览行那枚「编辑」（普通文字按钮）把**整行**顶到 28，而图片列表行只有 24，
+      两行的标题墨迹就差 3 物理像素（144 DPI）。所以这里必须把上下内边距也压掉，
+      让两种按钮都落在 22+2 = 24；左右内边距保留，文字按钮才不挤字。
+   ⚠️ 属性选择器特异性高于裸类型选择器，排在这后面就能覆盖，不用 !important。 */
+QPushButton[inHead="true"] {
+min-height: 22px;
+max-height: 22px;
+padding-top: 0px;
+padding-bottom: 0px;
+}
+
 /* 画布标题行里的进度条（CanvasPane::progressBar）。
    上面那条基础规则写死了 `height: 6px`，会盖掉代码里的 setFixedHeight ——
-   而这一行只有 20 高（和「适应窗口 / 1:1」两个按钮同高），进度条得跟着，
+   而这一行的高度是 Theme::kHeadButtonHeight（24，与「适应窗口 / 1:1」同高），进度条得跟着，
    否则缩成细细一条、和旁边的按钮明显不搭。
+   ⚠️ 改这个数要连 Theme::kHeadButtonHeight 一起改，两处必须相等。
    ⚠️ 属性选择器的特异性高于裸类型选择器，排在这后面就能覆盖，不用 !important。 */
 QProgressBar[inHead="true"] {
-height: 20px;
+height: 24px;
 border-radius: 6px;
 /* 轨道比基础规则再浅一档：这一行是浅灰底，轨道太深会像第三个按钮 */
 background: #E7E9ED;
+font-size: 11px;
 }
 QProgressBar[inHead="true"]::chunk { border-radius: 5px; }
-/* 进度条左边的百分比数字（CanvasPane 的 #HeadProgressText）。
-   放在条子外面是刻意的：条子内部的文字会被蓝色填充块盖住 ——
-   Qt 把文字画在 chunk 之上，深色字压在蓝底上、白色字压在浅轨道上，
-   总有一头看不清。挪出来之后两头都读得清。
-   宽度由代码钉住（32），数字在 0%→100% 之间跳变时整行不会抖。 */
-#HeadProgressText {
-font-size: 11px;
-color: {{secondary}};
-}
+/* 进度值画在**条内居中**（2026-11-08 用户要求）。⚠️ 文字不是这里画的：
+   样式只给文字一种颜色，深字压蓝 chunk / 白字压浅轨道总有一头看不清 ——
+   CanvasPane 的 HeadProgressBar::paintEvent 分两遍裁剪绘制（填充段白字、轨道段深字）。 */
 
 /* ---------- 画布窗格标题行的开关（实时预览 / 网格 等）----------
    与「适应窗口」图标按钮同款：边框 + 底色（用户要求：凡是图片上/旁边的
@@ -489,12 +622,172 @@ background: {{accentSoft}};
 color: {{accentHover}};
 border-color: {{accent}};
 }
-/* 禁用态（超分页没选中结果行时「对比原图」不可点）：
+/* 禁用态（超分页没跑出产物时「对比原图」不可点）：
    不加这条会和可用态一模一样，用户不知道「为什么点不了」。 */
 QCheckBox[inHead="true"]:disabled {
 background: {{window}};
 border-color: {{border}};
 color: {{muted}};
+}
+
+/* ---------- 图像编辑页（三区重构：工具标签栏 / 画布 / 工具控制区）----------
+   这一页不出现在 WorkbenchPage 的四区骨架里，控件全部是自建的，
+   所以样式也自成一段，靠 objectName 与自定义属性定位（不用继承来的类选择器）。 */
+#EditPage { background: {{window}}; }
+
+/* ① 顶部工具标签栏：横向一排「图标 + 文字」的大标签。
+   参考软件那一栏是 57×48 的图标按钮 + 渐变蓝底；这里改成项目配色（白底 + 下边框），
+   但保留「标签大、图标在上文字在下」的观感 —— 这是它区别于普通功能按钮的地方。
+   电子印章页（SealPage）也改用了这套三区骨架，顶栏 #SealToolBar 同享这一条。 */
+#EditToolBar, #SealToolBar {
+background: {{surface}};
+border-bottom: 1px solid {{border}};
+}
+
+QPushButton[toolTab="true"] {
+background: transparent;
+border: 1px solid transparent;
+border-radius: 7px;
+padding: 4px 12px;
+min-height: 44px;
+color: {{secondary}};
+}
+QPushButton[toolTab="true"]:hover {
+background: {{hover}};
+border-color: {{border}};
+color: {{text}};
+}
+QPushButton[toolTab="true"]:checked {
+background: {{accentSoft}};
+border-color: {{accent}};
+color: {{accentHover}};
+}
+/* ⚠️ 必须显式写 :disabled —— QSS 不给的话 setEnabled(false) 外观毫无变化，
+   而且 checked 态属性选择器的特异性高于单个伪类，不写这条连灰都变不了。 */
+QPushButton[toolTab="true"]:disabled {
+background: {{window}};
+border-color: transparent;
+color: {{muted}};
+}
+
+/* ② 画布标题行下方的「常驻便捷小工具条」：一排紧凑的图标按钮 */
+#EditMiniBar {
+background: {{surface}};
+border-bottom: 1px solid {{border}};
+}
+/* ⚠️ 20 → 27：用户 2026-10-09「常用工具条高度增加 1/3」。
+   条高 = 按钮 (27 + 上下边框 1+1 = 29) + 上下 margin 5+5 = 39 逻辑像素，
+   原来 = (20+2) + 4+4 = 30 ⇒ 39/30 ≈ 1.30 ≈ +1/3（实测 UIA 物理高度 33 → 43 px @150%）。
+   图标同步 15 → 20（保持 0.75 的图标/按钮比），见 EditPage::buildCanvasArea 的 makeMini。 */
+QPushButton[miniTool="true"] {
+background: transparent;
+border: 1px solid transparent;
+border-radius: 6px;
+padding: 0px;
+min-height: 27px; max-height: 27px;
+min-width: 27px;  max-width: 27px;
+}
+QPushButton[miniTool="true"]:hover { background: {{hover}}; border-color: {{border}}; }
+QPushButton[miniTool="true"]:pressed { background: {{accentSoft}}; }
+/* 开关型（「移动」）选中态：底色 + 边框一起变强调色。图标颜色由
+   ui::paintIconOnState(..., checked) 单独换 —— QSS 管不到 QIcon 的颜色。 */
+QPushButton[miniTool="true"]:checked {
+background: {{accentSoft}};
+border-color: {{accent}};
+}
+QPushButton[miniTool="true"]:disabled { background: transparent; border-color: transparent; }
+
+/* 缩放栏（小工具条右端）：滑杆 + 百分比 */
+/* ⚠️ 这三条必须**显式**写在 #EditMiniBar 下面：全局 `QWidget { background: {{window}}; }`
+   （文件顶部）会给滑杆和百分比标签各刷一块 #F0F1F3 灰底，跟白色工具条对不上 ——
+   2026-10-08 用户报的就是「比例那项不要底色」（截图里滑杆与「1:1」右侧一整条灰带）。
+   光靠 `QSlider { background: transparent }`（下方滑杆章节）不够：那条规则只管
+   QSlider 自己，QSlider 内部还有 groove/handle 之外的填充面，且 #EditZoomBar 这一层
+   也会被全局规则刷到。所以这里按「栏 → 滑杆 → 标签」三层一起钉成透明。 */
+#EditZoomBar, #EditZoomBar > QWidget { background: transparent; }
+#EditZoomBar QSlider { background: transparent; }
+#EditZoomBar QSlider::groove:horizontal { background: {{borderStrong}}; }
+#EditZoomLabel {
+color: {{secondary}};
+background: transparent;
+border: none;
+min-width: 44px;
+qproperty-alignment: "AlignRight | AlignVCenter";
+}
+
+/* ③ 右下工具控制区：整片白底（用户 2026-10-08：「右侧详细操作区域底色换成白色」）。
+   ⚠️ 光给 #EditControlArea 上白底不够 —— 下面两层会把窗口灰盖回来，必须一起钉：
+     · QStackedWidget（各工具的子功能页容器）命中全局 `QWidget{background:{{window}}}`；
+     · ParamCard（QGroupBox）在本页里也压不住那条全局规则（实测卡内仍是 #F0F1F3）。
+   本页是自建三区，不跟 WorkbenchPage 的「灰底 + 白卡」走，所以按编辑页自己的口径统一成白。 */
+#EditControlArea {
+background: {{surface}};
+border-left: 1px solid {{border}};
+}
+#EditControlArea QStackedWidget, #EditControlArea QGroupBox { background: {{surface}}; }
+/* Cut 57：卡片外面那层「页」也是裸 QWidget，会被全局 `QWidget{background:{{window}}}`
+   刷成灰底 ⇒ 卡片下面变成「白卡浮在灰地上」。这里钉回 surface，整列统一成白。 */
+#EditControlArea #EditControlPage { background: {{surface}}; }
+
+/* 电子印章右栏（SealControlArea，Panel 风格固定宽卡）内部的参数页栈与滚动区
+   同样别吃全局 QWidget 灰底 —— 透明叠在白卡上（与 EditControlArea 白底口径一致）。 */
+#SealControlArea QStackedWidget,
+#SealControlArea QScrollArea,
+#SealControlArea QScrollArea > QWidget,
+#SealControlArea QScrollArea > QWidget > QWidget { background: transparent; }
+
+/* 私章印面模板缩略钮（4×3 选块，站方同款）：默认细边框包住印蜕图标，
+   悬停换强调描边，选中加粗强调框 + 浅强调底 —— 与 toolTab 的勾选语义同一套配色。 */
+QPushButton[sealTemplate="true"] {
+background: {{surface}};
+border: 1px solid {{border}};
+border-radius: 4px;
+padding: 2px;
+}
+QPushButton[sealTemplate="true"]:hover {
+border-color: {{accent}};
+background: {{hover}};
+}
+QPushButton[sealTemplate="true"]:checked {
+border: 2px solid {{accent}};
+background: {{accentSoft}};
+}
+#EditControlTitle {
+font-size: 12px;
+font-weight: 600;
+color: {{text}};
+background: transparent;
+padding: 0px 2px;
+}
+/* 这里原来还有 `#EditControlHint`（卡底那行 11px muted 说明文字）。
+   2026-10-09 用户「取消红框信息显示」后，`controlHint_` 整个控件已删，规则一并去掉。 */
+
+/* 形状/选区的「工具选择」按钮（画笔 / 橡皮 / 矩形…）：同排等宽、选中即强调 */
+QPushButton[toolPick="true"] {
+background: {{surface}};
+border: 1px solid {{borderStrong}};
+border-radius: 5px;
+color: {{secondary}};
+padding: 2px 4px;
+min-height: 22px;
+}
+QPushButton[toolPick="true"]:hover { border-color: {{accent}}; color: {{accentHover}}; }
+QPushButton[toolPick="true"]:checked {
+background: {{accentSoft}};
+border-color: {{accent}};
+color: {{accentHover}};
+font-weight: 600;
+}
+QPushButton[toolPick="true"]:disabled {
+background: {{window}};
+border-color: {{border}};
+color: {{muted}};
+}
+
+/* 颜色色块（绘制工具的前景色）*/
+#EditColorSwatch {
+border: 1px solid {{borderStrong}};
+border-radius: 4px;
 }
 
 QScrollArea { border: none; background: transparent; }
@@ -528,23 +821,3 @@ background: {{text}}; color: #FFFFFF; border: none;
 padding: 4px 7px; border-radius: 5px; font-size: 11px;
 }
 QMessageBox { background: {{surface}}; }
-
-/* ---------- 目录树的路径输入框 ----------
-   可直接输入路径回车跳转；非聚焦时弱化成提示文字的观感（本次会话新增） */
-QLineEdit#TreePath {
-background: {{surface}};
-border: 1px solid {{border}};
-border-radius: 0px;
-padding: 0px 6px;
-min-height: 20px;
-color: {{secondary}};
-font-size: 11px;
-}
-QLineEdit#TreePath:focus {
-border-color: {{accent}};
-color: {{text}};
-}
-/* 「输入的路径不存在」的警示边框：控件只切 [warn] 属性，颜色集中在主题里 */
-QLineEdit#TreePath[warn="true"] {
-border-color: {{warning}};
-}

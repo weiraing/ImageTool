@@ -26,10 +26,6 @@ QImage runDocPipeline(const QImage &src, const DocParams &p)
 
     if (p.despeckleOn)
         img = despeckle(img, p.despeckleRadius);
-    if (p.darken > 0)
-        img = darkenGrayText(img, p.darken);
-    if (p.replaceBgOn)
-        img = replaceBackground(img, p.bgColor, p.bgTolerance);
     if (p.transparentOn)
         img = makeTransparent(img, p.transparentThreshold);
 

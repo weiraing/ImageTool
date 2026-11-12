@@ -1,4 +1,4 @@
-// 用法: thumb <输出目录> <最大宽度> <文件...>  生成 jpg 缩略图 thumb_<名>.jpg 于同目录
+#include <QDir>
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QImage>
@@ -7,6 +7,10 @@
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
+    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
+        + QString::number(QCoreApplication::applicationPid());
+    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
+    QDir().mkpath(gateCfgDir);
     QTextStream out(stdout);
     if (argc < 4) return 1;
     const QString dir = QString::fromLocal8Bit(argv[1]);

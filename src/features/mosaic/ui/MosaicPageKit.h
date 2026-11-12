@@ -1,15 +1,12 @@
 #pragma once
 
-// 马赛克页的「控件小工具」：卡片表单（MosaicPageCards.cpp）与页面主干
-// （MosaicPage.cpp）都要用，所以单独一个头文件，函数一律 inline。
-//
-// 这里只放**造控件与读写控件**的无状态代码；带常量的运行参数（预览防抖、素材上限、
-// 进程优先级…）留在主干的匿名 namespace 里，别顺手挪进来。
+// 马赛克页的「控件小工具」：卡片表单与页面主干都要用，单独一个头文件，函数一律 inline。
 
 #include "features/mosaic/Mosaic.h"
 #include "features/mosaic/ui/MosaicPage.h"
 #include "ui/Theme.h"
 #include "ui/widgets/ParamCard.h"
+// ⚠️ ParamTabs.h **不是**死 include：`params()` 来自基类 WorkbenchPage、返回 `ParamTabs *`，
 #include "ui/widgets/ParamTabs.h"
 
 #include <QAbstractItemView>
@@ -22,9 +19,8 @@
 
 namespace mosaicui {
 
-// 「显示文字 → 数值」一一对应的下拉框，自动贴合内容宽度。
-// 把枚举值顺序展开成 0..n-1 的下拉框（枚举定义顺序 = 下拉顺序）。
-// ⚠️ addComboRow 只塞显示文字、不写 userData，凡是用 currentData() 读值的下拉框都得走这里。
+// 「显示文字 → 数值」一一对应的下拉框，自动贴合内容宽度（枚举定义顺序 = 下拉顺序）。
+// ⚠️ 凡是用 currentData() 读值的下拉框都得走这里（addComboRow 不写 userData）。
 template <typename F>
 inline QComboBox *rangeCombo(int n, F nameOf)
 {
@@ -35,14 +31,8 @@ inline QComboBox *rangeCombo(int n, F nameOf)
     return c;
 }
 
-// ---- 「预设 + 可自定义输入」的数字下拉框 ------------------------------
-// 复刻原版 ½ 镶元 / ¼ 镶元 / 复用次数 / 复用间距 / 颜色修改 这五个控件：
-// 下拉里是一串档位（含「-- 大礼包 --」「-- 专业版 --」这类分组标题），
-// 同时**可以直接敲数字**（原版最后一项就是「nnn %」这种占位）。
-//
-// 实现：QComboBox 设为可编辑，档位文字原样显示、数值放 userData；
-// 分组标题用 Qt 的 insertSeparator（不可选中，视觉上与原版一致）。
-constexpr int kNumSep = -1;      // 分组标题（分隔线）
+// 复刻原版 ½ 镶元 / ¼ 镶元 / 复用次数 / 复用间距 / 颜色修改 五个控件：档位下拉 + **可直接敲数字**。
+constexpr int kNumSep = -1;
 constexpr int kNumCustom = -2;   // 原版的「nnn …」占位项：选中后清空输入框让用户自己敲
 
 struct NumItem {
@@ -51,10 +41,7 @@ struct NumItem {
     int unit = -1;   // 档位自带的单位（只有「分辨率」用；-1 = 不带单位）
 };
 
-// ⚠️ 可编辑下拉框**不能**用 hugContents 定宽：Qt 的 AdjustToContents 是按
-//    「当前文字 + 输入框自带内边距」估宽的，换个更长的档位就会被裁字
-//    （实测「无限次」只画出「限次」—— 输入框为了让光标可见把文字左移了）。
-//    这里按「最长条目 + 输入框/箭头余量」显式定宽。
+// ⚠️ 可编辑下拉框**不能**用 hugContents 定宽：AdjustToContents 按「当前文字 + 内边距」估宽，
 inline void hugEditableCombo(QComboBox *c)
 {
     const QFontMetrics fm(c->font());
@@ -65,21 +52,15 @@ inline void hugEditableCombo(QComboBox *c)
     //    只有「1800」、占位是「自定义」），只按档位定宽会把清空后的提示裁掉。
     if (QLineEdit *le = c->lineEdit())
         w = qMax(w, fm.horizontalAdvance(le->placeholderText()));
-    // 48 = 输入框左右内边距 + 输入框边框 + 下拉箭头 + 控件边框的余量
     c->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     c->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     c->setFixedWidth(w + 48);
     if (QAbstractItemView *v = c->view())
-        v->setMinimumWidth(w + 36);   // 弹层按最长条目撑开，不受控件宽度限制
+        v->setMinimumWidth(w + 36);
 }
 
-// ⚠️ 占位提示（placeholderText）只写「自定义」，**不带单位**。
-//    hugEditableCombo 把占位文字也算进控件宽度，而「自定义 块」「自定义 次」「自定义%」
-//    比任何一个档位文字都宽 —— 于是这些下拉框全都由**占位**决定宽度，凭空多占 10~24
-//    物理像素。放进「一行两列」里就直接顶破卡片右边界：「½ 镶元 / ¼ 镶元」那行两组各
-//    208 > 半栏 204，右侧下拉框的圆角边框被卡片裁掉（用户反馈过）。
-//    单位由档位文字本身（「3 块」「10%」「500 次」）和 tooltip 表达，占位只负责
-//    「这里可以自己敲」这一层意思，不需要重复单位。
+// ⚠️ 占位提示只写「自定义」，**不带单位** —— hugEditableCombo 把占位也算进宽度，带单位的
+//    占位比任何档位都宽，会让下拉框凭空变宽、顶破卡片右边界（用户反馈过）。
 inline QComboBox *numCombo(const QVector<NumItem> &items)
 {
     auto *c = new QComboBox;
@@ -91,8 +72,6 @@ inline QComboBox *numCombo(const QVector<NumItem> &items)
             continue;
         }
         c->addItem(it.text, it.value);
-        // 档位自带的单位放 UserRole+1 —— 「分辨率」要靠它区分 300 DPI 与 300 PPI
-        // （两者数值相同，只看 userData 选不出正确档位）。
         if (it.unit >= 0)
             c->setItemData(c->count() - 1, it.unit, Qt::UserRole + 1);
     }
@@ -108,7 +87,6 @@ inline QComboBox *numCombo(const QVector<NumItem> &items)
     return c;
 }
 
-// 读值。返回 -1 表示「当前停在 nnn 占位项 / 输入框是空的」——调用方应保持原值。
 inline int numComboValue(const QComboBox *c)
 {
     if (!c)
@@ -121,13 +99,11 @@ inline int numComboValue(const QComboBox *c)
             return v == kNumCustom ? -1 : v;
         }
     }
-    // 用户手输：从文本里抠出第一段数字（"35%" → 35，"12 次" → 12）
     static const QRegularExpression re(QStringLiteral("(-?\\d+)"));
     const QRegularExpressionMatch m = re.match(c->currentText());
     return m.hasMatch() ? m.captured(1).toInt() : -1;
 }
 
-// 写值：优先选中 userData 正好等于 v 的档位；没有就把 v 作为自定义文本填进去
 inline void setNumComboValue(QComboBox *c, int v, const QString &unit)
 {
     if (!c || v < 0)
@@ -142,9 +118,7 @@ inline void setNumComboValue(QComboBox *c, int v, const QString &unit)
     c->setEditText(QStringLiteral("%1%2").arg(v).arg(unit));
 }
 
-// 「分辨率」档位的写值：数值 **和** 单位都要对上。
-// ⚠️ 不能直接用 setNumComboValue：300 DPI 与 300 PPI 数值相同，findData(300) 永远返回第一个
-//    （「300 DPI」），于是默认值 / 读设置都会落到错误的组里。
+// 「分辨率」档位的写值：数值 **和** 单位都要对上。⚠️ 不能直接用 setNumComboValue：
 inline void setResCombo(QComboBox *c, int v, algo::ResUnit u)
 {
     if (!c || v < 0)

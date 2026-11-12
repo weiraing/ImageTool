@@ -15,20 +15,16 @@
 
 namespace {
 
-// 图标与文案的纵向节奏（逻辑像素）。整块高度由 ImageCanvas 给，这里只按固定间距往下排。
-constexpr int kIconPx = 44;      // 图标边长
-constexpr int kPadTop = 26;      // 图标距虚线框顶
-constexpr int kGapIconText = 12; // 图标 → 主文案
-constexpr int kGapTexts = 6;     // 主文案 → 次文案
+constexpr int kIconPx = 44;
+constexpr int kPadTop = 26;
+constexpr int kGapIconText = 12;
+constexpr int kGapTexts = 6;
 
-// 主文案字号比控件默认大一点：这块是空态的主角，跟正文一样大就压不住场
-constexpr qreal kMainFontDelta = 1.5;   // 字体用 pt 时加这么多
-constexpr int kMainFontDeltaPx = 2;     // 字体用 px 时加这么多
+constexpr qreal kMainFontDelta = 1.5;
+constexpr int kMainFontDeltaPx = 2;
 
-// ⚠️ 全局 QSS 里写的是 `font-size: 12px`，QStyleSheetStyle 会把像素字号灌进控件字体，
-//    这时 `pointSizeF()` 返回 **-1**（不是 12）。直接 `setPointSizeF(-1 + 1.5)` = 0.5pt，
-//    渲染出来几乎不可见 —— 表现为「图标和次文案都在，主文案凭空消失」（踩过）。
-//    所以按控件当前用的单位去加：pt 加 pt，px 加 px。
+// ⚠️ QSS 的 px 字号灌进控件字体时 pointSizeF() 返回 -1，直接 setPointSizeF(-1+delta) ≈ 0.5pt
+//    几乎不可见（主文案凭空消失的坑）；按控件当前用的单位去加：pt 加 pt，px 加 px。
 void bumpFont(QFont &f, qreal deltaPt, int deltaPx)
 {
     if (f.pointSizeF() > 0)
@@ -37,7 +33,6 @@ void bumpFont(QFont &f, qreal deltaPt, int deltaPx)
         f.setPixelSize(f.pixelSize() + deltaPx);
 }
 
-// 底色：平时近乎透明（露出画布凹陷底），悬停/拖入时点亮成强调色浅底
 QColor zoneFill(bool active)
 {
     return active ? QColor(Theme::kAccentSoft) : QColor(255, 255, 255, 110);
@@ -57,6 +52,13 @@ CanvasDropZone::CanvasDropZone(QWidget *parent)
     setToolTip(tr("点一下从磁盘选图片，或把图片 / 文件夹直接拖进来"));
 }
 
+QRect CanvasDropZone::geometryIn(const QSize &canvas)
+{
+    const int w = qMin(300, qMax(120, canvas.width() - 40));
+    const int h = qMin(180, qMax(90, canvas.height() - 40));
+    return QRect((canvas.width() - w) / 2, (canvas.height() - h) / 2, w, h);
+}
+
 void CanvasDropZone::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
@@ -66,10 +68,8 @@ void CanvasDropZone::paintEvent(QPaintEvent *)
     const QRectF box = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
 
     // 子控件拿不到父控件的背景，必须自己铺一层 —— 不铺的话这里会露出窗口的默认底色
-    // （比画布的凹陷底更亮），看着像在画布上贴了张白纸。
     p.fillRect(rect(), QColor(Theme::kCanvasBg));
 
-    // 虚线圆角框。Qt 内置的 Qt::DashLine 在这段长度上点划太稀，自己给 dash pattern。
     QPen pen(QColor(active ? Theme::kAccent : Theme::kBorderStrong), active ? 2.0 : 1.5);
     pen.setDashPattern({5, 4});
     pen.setCapStyle(Qt::RoundCap);
@@ -104,7 +104,7 @@ void CanvasDropZone::paintEvent(QPaintEvent *)
 
 void CanvasDropZone::enterEvent(QEnterEvent *event)
 {
-    update();   // 悬停要换色，underMouse() 变化本身不会触发重绘
+    update();
     QPushButton::enterEvent(event);
 }
 

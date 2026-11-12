@@ -12,17 +12,14 @@ class QWidget;
 // 所有界面模块统一从这里取色与取图标，保证风格一致。
 namespace Theme {
 
-// ---------- 调色板 ----------
-// 三层灰阶：纯白（侧栏/卡片/参数面板）→ 高级灰（内容背景）→ 深灰（画布/控件底）。
-// 层次拉开，避免多种浅灰糊成一片。
 constexpr const char *kAccent = "#2F6FEB";
 constexpr const char *kAccentHover = "#1E5AD6";
 constexpr const char *kAccentPressed = "#1747B0";
 constexpr const char *kAccentSoft = "#E9F0FE";
-constexpr const char *kWindowBg = "#F0F1F3";     // 内容区背景（高级灰）
-constexpr const char *kSurface = "#FFFFFF";      // 卡片 / 面板 / 参数 Tab
-constexpr const char *kSidebarBg = "#FFFFFF";    // 左侧导航（纯白，靠右边框分区）
-constexpr const char *kCanvasBg = "#E4E5E8";     // 画布凹陷底
+constexpr const char *kWindowBg = "#F0F1F3";
+constexpr const char *kSurface = "#FFFFFF";
+constexpr const char *kSidebarBg = "#FFFFFF";
+constexpr const char *kCanvasBg = "#E4E5E8";
 constexpr const char *kBorder = "#E4E5E8";
 constexpr const char *kBorderStrong = "#D2D4D9";
 constexpr const char *kText = "#16181C";
@@ -31,44 +28,43 @@ constexpr const char *kTextMuted = "#9AA0A8";
 constexpr const char *kSuccess = "#12A150";
 constexpr const char *kWarning = "#D97706";
 
-// ---------- 画布自绘区域的颜色（QSS 管不到的地方）----------
-// ⚠️ 只收「界面观感」的颜色。算法输出里的颜色（马赛克镶元边框、证件照排版线、
 //    手写墨色）是产品数据，不归主题管，别往这里搬。
-inline const QColor kCheckerLight("#F2F2F2");        // 透明图棋盘格 · 亮格
-inline const QColor kCheckerDark("#D8D8D8");         // 透明图棋盘格 · 暗格
-inline const QColor kOverlayGrid(16, 18, 22, 165);   // 画布叠加格线（半透明深灰：压得住亮部又不糊暗部）
-inline const QColor kCropShade(20, 23, 28, 96);      // 裁剪框外压暗（主流裁剪的通用做法）
+inline const QColor kCheckerLight("#F2F2F2");
+inline const QColor kCheckerDark("#D8D8D8");
+inline const QColor kOverlayGrid(16, 18, 22, 165);
+inline const QColor kMosaicGrid(235, 25, 25);
+inline const QColor kCropShade(20, 23, 28, 96);
 
-// ---------- 初始化 ----------
+// 标题行行高 = 行内控件高度（CanvasPane/ImageListPanel/HwSimPage 三处表头钉同一值才等高，自定义表头控件也钉它）。
+// ⚠️ 必须显式 setFixedHeight：样式表 QPushButton 的 min-height 会盖掉最小高度，不钉住按钮会被压矮、与相邻不齐。
+constexpr int kHeadButtonHeight = 24;
+
+// 表头与下面内容之间的间距：两个窗格共用同一个值，左右两栏内容顶边才齐平。
+// ⚠️ 别在其中一处单独改（差 2px 列表就比画布矮一截），要改就改这里。
+constexpr int kPaneSpacing = 4;
+
 void apply(QApplication *app);
 
-// 未获焦点的下拉框/数值框不吞滚轮，转给外层滚动区
 void applyWheelGuard(QWidget *root);
 
-// ---------- 内置矢量图标（QPainter 现画，无外部资源）----------
-// 可用名称：doc/compress/mosaic/idcard/superres/add/folder/remove/clear/rotateL/rotateR/invert/
-//          fit/ruler/corners/check/crop/undo/run/stop/save/info/help/
-//          computer/drive/image/refresh/up/print/chevronDown/chevronUp/
-//          winMin/winMax/winRestore/winClose
-QIcon icon(const QString &name, int px = 16, const QColor &color = QColor(kText));
+// color 无效（默认）= 自动取色：按语义色表上色（Theme.cpp 的 autoIconColor，未登记回退墨色）。
+// ⚠️ 窗口控制键、强调底白图标、取色色块等场景必须显式传色，别依赖默认值。
+QIcon icon(const QString &name, int px = 16, const QColor &color = QColor());
 
-// 仅图标的紧凑按钮：tooltip 与 accessibleName 用中文说明，便于识别与自动化
-QPushButton *iconButton(const QString &glyph, const QString &tip, int side = 28);
+// 「常色 + 禁用态」两套位图的 QIcon。normal 无效 = 自动取色（同 icon()）。
+// ⚠️ 单色 QIcon 在 setEnabled(false) 后 Qt 几乎不淡化，须自己 addPixmap 一套 Disabled 位图才会真变灰。
+QIcon iconDual(const QString &name, int px, const QColor &normal, const QColor &disabled);
 
-// 自绘标题栏上的窗口按钮（最小化 / 最大化 / 关闭）：扁平无边框，悬停出底色
-QPushButton *windowButton(const QString &glyph, const QString &tip);
+// 仅图标的紧凑按钮：tooltip 与 accessibleName 用中文说明（识别与自动化用）。
+QPushButton *iconButton(const QString &glyph, const QString &tip, int side = 28,
+                        int iconPx = 16);
 
 // 图标 + 文字的次级按钮。
-// ⚠️ `accessibleName` 固定取 **text**（不是 tip）—— 自动化脚本按它定位控件。
-//    以前绑的是 tooltip，结果「改一句提示文案」会**静默改掉控件名**，脚本莫名其妙找不到控件。
-//    要另起一个名字（如 text 是「选择蒙板图…」而脚本叫「蒙板图」）请在调用处显式 setAccessibleName。
+// ⚠️ accessibleName 固定取 text（不是 tip）——改提示文案才不会静默改掉自动化契约名；要另起名请在调用处显式 set。
 QPushButton *glyphButton(const QString &glyph, const QString &text,
                          const QString &tip = QString());
 
-// 图标 + 文字的**强调色**按钮：用于模块主操作（「开始处理」「保存」）。
-// 白字 + 强调底，图标另备一套「禁用态」配色，避免禁用后白图标落在浅灰底上看不见。
-// accessibleName 同样固定取 text，理由见 glyphButton。
+// 图标 + 文字的强调色按钮：模块主操作（白字+强调底；图标另备禁用态配色，避免白图标落浅灰底看不见）。
 QPushButton *accentButton(const QString &glyph, const QString &text,
                           const QString &tip = QString());
-
 } // namespace Theme

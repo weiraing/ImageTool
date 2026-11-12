@@ -1,237 +1,16 @@
 #include "features/docclean/DocDetect.h"
 
-#include "core/image/GrayUtils.h"
-
 #include <QPainter>
+#include <QPainterPath>
 #include <algorithm>
 #include <cmath>
-#include <numeric>
-#include <vector>
 
 namespace algo {
 
 namespace {
 
-struct Pt { double x, y; };
-
-double cross(const Pt &o, const Pt &a, const Pt &b)
-{
-    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-}
-
-std::vector<Pt> convexHull(std::vector<Pt> pts)
-{
-    std::sort(pts.begin(), pts.end(), [](const Pt &a, const Pt &b) {
-        return a.x < b.x || (a.x == b.x && a.y < b.y);
-    });
-    pts.erase(std::unique(pts.begin(), pts.end(), [](const Pt &a, const Pt &b) {
-        return a.x == b.x && a.y == b.y;
-    }), pts.end());
-    if (pts.size() < 3)
-        return pts;
-    std::vector<Pt> hull(2 * pts.size());
-    size_t k = 0;
-    for (size_t i = 0; i < pts.size(); ++i) {
-        while (k >= 2 && cross(hull[k - 2], hull[k - 1], pts[i]) <= 0)
-            --k;
-        hull[k++] = pts[i];
-    }
-    for (size_t i = pts.size() - 1, lower = k + 1; i-- > 0;) {
-        while (k >= lower && cross(hull[k - 2], hull[k - 1], pts[i]) <= 0)
-            --k;
-        hull[k++] = pts[i];
-    }
-    hull.resize(k - 1);
-    return hull;
-}
-
-// 求凸包面积最大的内接四边形（即文档四角）
-std::vector<Pt> maxAreaQuad(const std::vector<Pt> &hull)
-{
-    const int n = int(hull.size());
-    // 采样降点数，控制 O(n^3) 规模
-    const int step = std::max(1, n / 110);
-    std::vector<Pt> pts;
-    for (int i = 0; i < n; i += step)
-        pts.push_back(hull[i]);
-    const int m = int(pts.size());
-    if (m < 4)
-        return pts;
-
-    double best = -1;
-    std::vector<Pt> quad;
-    for (int i = 0; i < m; ++i) {
-        for (int j = i + 1; j < m; ++j) {
-            double maxPos = 0, maxNeg = 0;
-            int a = -1, b = -1;
-            for (int k = 0; k < m; ++k) {
-                if (k == i || k == j)
-                    continue;
-                const double c = cross(pts[i], pts[j], pts[k]);
-                if (c > maxPos) { maxPos = c; a = k; }
-                if (-c > maxNeg) { maxNeg = -c; b = k; }
-            }
-            if (a < 0 || b < 0)
-                continue;
-            const double area = maxPos + maxNeg;
-            if (area > best) {
-                best = area;
-                quad = {pts[i], pts[a], pts[j], pts[b]};
-            }
-        }
-    }
-    return quad;
-}
-
-// 按 左上/右上/右下/左下 排序
-QPolygonF orderCorners(std::vector<Pt> q)
-{
-    QVector<QPointF> pts;
-    for (const Pt &p : q)
-        pts << QPointF(p.x, p.y);
-    QPointF c(0, 0);
-    for (const QPointF &p : pts)
-        c += p;
-    c /= 4.0;
-    std::sort(pts.begin(), pts.end(), [&](const QPointF &a, const QPointF &b) {
-        return std::atan2(a.y() - c.y(), a.x() - c.x())
-             < std::atan2(b.y() - c.y(), b.x() - c.x());
-    });
-    int tlIdx = int(std::min_element(pts.begin(), pts.end(), [](const QPointF &a, const QPointF &b) {
-        return a.x() + a.y() < b.x() + b.y();
-    }) - pts.begin());
-    std::rotate(pts.begin(), pts.begin() + tlIdx, pts.begin() + 4);
-    if (pts[1].x() < pts[3].x())
-        std::swap(pts[1], pts[3]);
-    QPolygonF out;
-    for (const QPointF &p : pts)
-        out << p;
-    return out;
-}
-
-} // namespace
-
-QPolygonF detectCorners(const QImage &src, const DetectOptions &opt)
-{
-    if (src.isNull())
-        return {};
-
-    // 缩放加速：快速模式缩得更小、用最近邻；精确模式保留更多细节、平滑采样
-    const double maxDim = opt.fast ? 480.0 : 960.0;
-    const Qt::TransformationMode mode =
-        opt.fast ? Qt::FastTransformation : Qt::SmoothTransformation;
-    const double scale = std::min(1.0, maxDim / std::max(src.width(), src.height()));
-    QImage small = scale < 1.0
-        ? src.scaled(QSize(int(src.width() * scale), int(src.height() * scale)),
-                     Qt::KeepAspectRatio, mode)
-        : src;
-
-    GrayBuf g = toGray(small);
-    // sigma -> 平滑半径：1.8 对应半径 5，范围 1..9
-    const int blurRadius = std::clamp(int(opt.sigma * 2.5 + 0.5), 1, 9);
-    boxBlur(g, blurRadius);
-    const float thr = otsuThreshold(g);
-
-    // 纸面掩码（亮于阈值为纸）
-    std::vector<uint8_t> mask(size_t(g.w) * g.h);
-    int bright = 0;
-    for (size_t i = 0; i < g.d.size(); ++i) {
-        mask[i] = g.d[i] > thr ? 1 : 0;
-        bright += mask[i];
-    }
-    const double ratio = double(bright) / g.d.size();
-    if (ratio < 0.08 || ratio > 0.97)
-        return {}; // 对比过低或整幅过亮，检测不可信
-
-    // 最大连通域（BFS）
-    std::vector<int32_t> label(mask.size(), -1);
-    int bestComp = -1, bestSize = 0;
-    std::vector<int32_t> stack;
-    int compCount = 0;
-    std::vector<std::pair<int, int>> compBox; // minX*? 记录每域外接框与点数
-    std::vector<int> compSize;
-    for (size_t start = 0; start < mask.size(); ++start) {
-        if (!mask[start] || label[start] >= 0)
-            continue;
-        const int id = compCount++;
-        stack.clear();
-        stack.push_back(int(start));
-        label[start] = id;
-        int size = 0;
-        int minX = g.w, minY = g.h, maxX = 0, maxY = 0;
-        while (!stack.empty()) {
-            const int idx = stack.back();
-            stack.pop_back();
-            const int x = idx % g.w, y = idx / g.w;
-            minX = std::min(minX, x); maxX = std::max(maxX, x);
-            minY = std::min(minY, y); maxY = std::max(maxY, y);
-            ++size;
-            const int nb[4] = {x > 0 ? idx - 1 : -1, x < g.w - 1 ? idx + 1 : -1,
-                               y > 0 ? idx - g.w : -1, y < g.h - 1 ? idx + g.w : -1};
-            for (int n = 0; n < 4; ++n) {
-                const int j = nb[n];
-                if (j >= 0 && mask[j] && label[j] < 0) {
-                    label[j] = id;
-                    stack.push_back(j);
-                }
-            }
-        }
-        compSize.push_back(size);
-        compBox.push_back({minX, minY}); // 占位，实际用 size 判断
-        if (size > bestSize) { bestSize = size; bestComp = id; }
-        if (compSize.size() > 64)
-            break; // 只需前几个大域
-    }
-    if (bestComp < 0 || bestSize < g.w * g.h / 40)
-        return {};
-
-    // 收集边界点（域内且 4 邻域有非域像素），隔点采样
-    std::vector<Pt> boundary;
-    for (int y = 0; y < g.h; ++y) {
-        for (int x = 0; x < g.w; ++x) {
-            const size_t idx = size_t(y) * g.w + x;
-            if (label[idx] != bestComp)
-                continue;
-            bool edge = (x == 0 || y == 0 || x == g.w - 1 || y == g.h - 1)
-                || label[idx - 1] != bestComp || label[idx + 1] != bestComp
-                || label[idx - g.w] != bestComp || label[idx + g.w] != bestComp;
-            if (edge && ((x ^ y) & 1) == 0)
-                boundary.push_back({double(x), double(y)});
-        }
-    }
-    if (boundary.size() < 16)
-        return {};
-
-    std::vector<Pt> hull = convexHull(std::move(boundary));
-    if (hull.size() < 4)
-        return {};
-    std::vector<Pt> quad = maxAreaQuad(hull);
-    if (quad.size() != 4)
-        return {};
-
-    QPolygonF result = orderCorners(std::move(quad));
-    // 面积合理性检查（鞋带公式）
-    double quadArea = 0;
-    for (int i = 0; i < 4; ++i) {
-        const QPointF &a = result[i], &b = result[(i + 1) % 4];
-        quadArea += a.x() * b.y() - b.x() * a.y();
-    }
-    quadArea = std::abs(quadArea) / 2.0;
-    if (quadArea < g.w * g.h / 50.0)
-        return {};
-
-    QPolygonF full;
-    for (const QPointF &p : result)
-        full << QPointF(p.x() / scale, p.y() / scale);
-    return full;
-}
-
-namespace {
-
-// 求 4 点单应矩阵 src(4)->dst(4)，返回 3x3 行主序
 bool homography4(const QPointF s[4], const QPointF d[4], double H[9])
 {
-    // 解 8x8 线性方程组 A h = b
     double A[8][8], b[8];
     std::memset(A, 0, sizeof(A));
     std::memset(b, 0, sizeof(b));
@@ -245,7 +24,6 @@ bool homography4(const QPointF s[4], const QPointF d[4], double H[9])
         A[r2][6] = -v * x; A[r2][7] = -v * y;
         b[r2] = v;
     }
-    // 高斯消元
     for (int col = 0; col < 8; ++col) {
         int piv = col;
         for (int r = col + 1; r < 8; ++r)
@@ -294,7 +72,6 @@ QImage perspectiveCorrect(const QImage &src, const QPolygonF &quad)
     QPointF dst[4] = {QPointF(0, 0), QPointF(w - 1, 0), QPointF(w - 1, h - 1), QPointF(0, h - 1)};
     QPointF srcPts[4] = {q0, q1, q2, q3};
     double H[9];
-    // 目标矩形 -> 原图四边形
     if (!homography4(dst, srcPts, H))
         return src;
 
@@ -329,6 +106,38 @@ QImage perspectiveCorrect(const QImage &src, const QPolygonF &quad)
                 int(mix(mix(qBlue(p00), qBlue(p10), fx), mix(qBlue(p01), qBlue(p11), fx), fy)));
         }
     }
+    return out;
+}
+
+// 输出尺寸仍然等于原图。矩形选区时外接矩形即选区，等价于「框外全白」。
+// ⚠️ 两条模式共用同一套透视拉直，四角拖动在留白态一样有效，只是画布不同。
+QImage perspectiveCorrectLeaveBlank(const QImage &src, const QPolygonF &quad, QRgb bg)
+{
+    if (src.isNull() || quad.size() != 4)
+        return src;
+    const QPointF q0 = quad[0], q1 = quad[1], q2 = quad[2], q3 = quad[3];
+    const double w = std::max({QLineF(q0, q1).length(), QLineF(q3, q2).length()});
+    const double h = std::max({QLineF(q0, q3).length(), QLineF(q1, q2).length()});
+    if (w < 8 || h < 8)
+        return src;
+    QImage straight = perspectiveCorrect(src, quad);
+    // perspectiveCorrect 在单应矩阵解不出来时原样返回 src —— 别把整张原图缩到选区里。
+    if (straight.width() != int(w) || straight.height() != int(h))
+        return src;
+    const QRectF target = quad.boundingRect().intersected(QRectF(src.rect()));
+    if (target.width() < 8 || target.height() < 8)
+        return src;
+    QImage out(src.size(), QImage::Format_ARGB32);
+    out.fill(bg);
+    QPainter p(&out);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    // 选区外严格留白：倾斜四边形的外接矩形四角三角区也在选区外，必须保持底色。
+    QPainterPath clip;
+    clip.addPolygon(quad);
+    p.setClipPath(clip);
+    p.drawImage(target, straight, QRectF(straight.rect()));
+    p.end();
     return out;
 }
 

@@ -9,8 +9,14 @@
 #include <QHash>
 #include <QImage>
 
+#include <memory>
+
+namespace ui {
+class OutputCard;   // 「输出」卡片（方式/后缀/目录/示例行）—— 五个页面共用的深模块
+}
+
 class CanvasInfoBar;
-class FolderTreePanel;
+class ImageListPanel;
 class ImageCanvas;
 class QCheckBox;
 class QComboBox;
@@ -24,14 +30,6 @@ class QTreeWidget;
 class QWidget;
 class QTreeWidgetItem;
 
-// 批量压缩与格式转换
-//   ┌───────────┬──────────────────────────────────────────┐
-//   │           │ [压缩设置]                                │  ← 顶部 Tab 参数区（单页）
-//   │ 目录树    ├──────────────────────────────────────────┤
-//   │ (资源管理 │         预览画布（按当前参数压缩后的效果）   │
-//   │  器风格)  ├──────────────────────────────────────────┤
-//   │           │    工作清单（选完目录就列出，跑完填上结果）  │
-//   └───────────┴──────────────────────────────────────────┘
 class CompressPage : public WorkbenchPage
 {
     Q_OBJECT
@@ -40,63 +38,62 @@ public:
     explicit CompressPage(QWidget *parent = nullptr);
     ~CompressPage() override;
 
+    // binder 表（ini 键↔控件）与 collect（控件→引擎字段）是两条投影；这两个只读入口让探针把投影冻成基线。
+    const ParamBinder &paramBinder() const { return binder_; }
+    ParamBinder &paramBinder() { return binder_; }   // 探针要跑 apply(defaults()) 压回出厂态
+    algo::CompressParams collectParams();
+
 private slots:
     void onImageChanged(const QString &path);
     void onImagesChanged();
     void onFormatChanged(int index);
-    void onScaleChanged(int percent);      // 拖「缩放」滑块 → Percent 模式
-    void onOutWidthChanged(int width);     // 填宽度 → Width 模式（统一宽度）
-    void onOutHeightChanged(int height);   // 填高度 → Height 模式（统一高度）
+    void onScaleChanged(int percent);
+    void onOutWidthChanged(int width);
+    void onOutHeightChanged(int height);
     void onRun();
     void onResultMenu(const QPoint &pos);
-    void onResetParams() override;   // 参数重置：确认后把本模块参数恢复为出厂默认
+    void onResetParams() override;
 
 private:
-    // ---- 构建：构造函数按「参数区 / 操作区 / 工作区 / 连接」四段拆开，便于定位 ----
     void buildParamPages();
     void buildActions();
     void buildWorkArea();
     void wireSignals();
 
-    // ---- 批处理 ----
-    QStringList collectWorkSet() const;   // 当前目录下的图片（剔除上一轮的产物）
-    void showWorkList(const QStringList &paths);   // 把工作集先列成「待处理」清单
+    // 主操作按钮的悬停提示随「范围」变（只压当前图 / 压列表全部）。
+    // 必须在 buildWorkArea() 之后才能调 —— files_ 是在那里建的。
+    void refreshRunTip();
+
+    QStringList collectWorkSet() const;
+    void showWorkList(const QStringList &paths);
     void addResultRow(const algo::CompressResult &res);
     void finishBatch();
 
-    // ---- 单图预览 ----
     void scheduleEstimate();
     void schedulePreview();
     void updateCanvasInfo(bool compressed);
 
-    // ---- 输出尺寸的「比例 ↔ 宽 ↔ 高」三向联动 ----
-    void updateScaleLabel();               // 把滑块当前值写成「N%」
-    void syncSizeFieldsFromPercent();      // 由比例推宽高（Percent 模式下宽高是派生值）
-    void updateSizeFieldsFromMode();       // 换图 / 载入设置后，按 sizeMode_ 重刷三个控件
+    void updateScaleLabel();
+    void syncSizeFieldsFromPercent();
+    void updateSizeFieldsFromMode();
 
-    // ---- 输出方式（覆盖原图片 / 原路径重命名 / 指定路径）----
-    algo::OutputMode outputMode() const;
-    void refreshOutDirButton();            // 按钮文字随输出方式变（非「指定路径」时显示「源目录」）
-    void updateOutputHint();               // 卡片底部一行说明，按当前方式换文案
+    algo::OutputMode outMode() const;
 
     void applyParamsFromUi();
     void setOutDir(const QString &dir);
     QString outputDir() const;
 
-    // ---- 参数持久化（下次启动沿用上次的设置）----
     // 骨架统一交给 ParamBinder：绑定表 + 缺省回退出厂默认 + loading 守卫 + 重置确认框。
     // 参数与控件一一对应地在 buildParamPages() 里 bind()，这里只留装载/保存的收尾动作。
     void loadSettings();
-    void saveSettings();
+    void saveSettings() override;   // 基类统一落盘口径（见 WorkbenchPage.h）
 
-    // 左 / 中
-    FolderTreePanel *files_ = nullptr;
+    ImageListPanel *files_ = nullptr;
     ImageCanvas *canvas_ = nullptr;
     CanvasInfoBar *canvasBar_ = nullptr;
     QTreeWidget *results_ = nullptr;
     QLabel *totalLabel_ = nullptr;
 
-    // 参数控件（参数容器与分页由 WorkbenchPage 持有）
     QComboBox *format_ = nullptr;
     QSlider *quality_ = nullptr;
     QLabel *qualityValue_ = nullptr;
@@ -104,33 +101,24 @@ private:
     QSlider *colors_ = nullptr;
     QLabel *colorsValue_ = nullptr;
     QCheckBox *lossless_ = nullptr;
-    // 输出尺寸：一行「缩放」滑块 + 一行「宽 | 高」两列 + 一行「缩放算法」，三者联动（见 sizeMode_）
-    QSlider *scale_ = nullptr;            // 总比例（%）
+    QSlider *scale_ = nullptr;
     QLabel *scaleValue_ = nullptr;
-    QSpinBox *outWidth_ = nullptr;        // 统一宽度（px，0 = 未设置）
-    QSpinBox *outHeight_ = nullptr;       // 统一高度（px，0 = 未设置）
+    QSpinBox *outWidth_ = nullptr;
+    QSpinBox *outHeight_ = nullptr;
     QComboBox *scaleAlgo_ = nullptr;      // 重采样算法（下标 = algo::ScaleAlgo）
-    QLineEdit *suffix_ = nullptr;
-    QComboBox *outputMode_ = nullptr;     // 输出方式（下标 = algo::OutputMode）
-    QPushButton *outDirBtn_ = nullptr;
-    QLabel *outputHint_ = nullptr;        // 「输出」卡片底部那行说明（随输出方式换文案）
+    std::unique_ptr<ui::OutputCard> outCard_;
     QLabel *estimateLabel_ = nullptr;
 
-    // 运行
     QPushButton *runBtn_ = nullptr;
-    QProgressBar *progress_ = nullptr;   // 在「预览」标题行右端（CanvasPane::progressBar）
+    QProgressBar *progress_ = nullptr;
 
-    // 参数持久化（绑定表在 buildParamPages() 里填）
     ParamBinder binder_{QStringLiteral("compress")};
 
     algo::CompressParams params_;
-    QString outDir_;
     QString curPath_;
     bool running_ = false;
 
-    // 输出尺寸联动：基准是**当前选中图的原始尺寸**（不是预览用的 1400 缩略图），
-    // 只读文件头拿到，没选图时为 0（宽高框随之禁用）。
-    algo::SizeMode sizeMode_ = algo::SizeMode::None;   // 最后一次操作的是哪个控件
+    algo::SizeMode sizeMode_ = algo::SizeMode::None;
     int baseW_ = 0;
     int baseH_ = 0;
     bool syncingSize_ = false;   // 联动写控件时置位，防止互相触发成死循环

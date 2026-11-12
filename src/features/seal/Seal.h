@@ -1,0 +1,177 @@
+#pragma once
+
+#include <QColor>
+#include <QImage>
+#include <QPointF>
+#include <QString>
+#include <QVector>
+
+// 电子印章生成（复刻「电子印章图片生成器 V3.0」的参数面）：透明底 ARGB32，纯几何绘制，无任何第三方依赖。
+// ⚠️ 印章字体用系统字体族名（不捆绑字体文件），因此渲染结果不跨机器逐字节稳定 —— 门禁只断言结构，不做字节哈希。
+namespace seal {
+
+// ⚠️ 序数即 paramgate 契约：只许尾部追加（Round=0 / Square=1 历史值不变）。
+enum class Shape { Round, Square, Ellipse, Personal };
+// 中心图案：Preset = 内置贴图（索引见 RoundParams::centerPreset，0 号是空白贴图 = 无图案）；
+// Image = 用户导入图片。复刻原工具的 25 格图标下拉（4 色实为同图按印章色染色，本项目渲染期直接染色）。
+enum class CenterPattern { Preset, Image };
+enum class RiderLayout { Parallel, Arc };
+// 椭圆章中心内容（复刻 raybyte stamp 站的椭圆章表单）。
+enum class EllipseCenter { Star, Text, None };
+
+struct RoundParams {
+    QString mainText = QStringLiteral("某某有限公司");   // 上弧主文字
+    double arcAngle = 240.0;        // 夹角（主文字弧覆盖的总角度）
+    double arcOffset = 0.0;         // 角度偏移（正 = 整段弧顺时针转）
+    int shiftX = 0;                 // 主文字水平位移（像素）
+    int shiftY = 0;                 // 主文字上下偏移（像素，正 = 下移）
+    int fontSize = 44;
+    int charSpacing = 2;            // 字符间距（像素，折算成角距加在夹角之外）
+    int charWidth = 100;            // 字符宽度（% 字形横向拉伸，原版「字符宽度」）
+    QString bottomText;             // 下弧文字（原版出厂为空，渲染需勾对比线组的场景自定）
+    bool guideLines = false;        // 对比线（下弧文字两侧横线，原版「对比线/平行线」组）
+    int guideLineLength = 70;       // 线长（像素）
+    int guideLineWidth = 2;         // 线宽（像素）
+    int guideShift = 0;             // 对比线垂直位移（像素，正 = 下移，原版该组「上下移」）
+    QString rider1 = QStringLiteral("附文一");         // 附文 1～3（各字号/上下移独立，复刻原版三条附文各自可调）
+    QString rider2 = QStringLiteral("附文二");
+    QString rider3 = QStringLiteral("公司财务章");
+    int rider1Size = 18;
+    int rider2Size = 18;
+    int rider3Size = 24;            // 原版附文三尺寸默认比附文一/二大 1.33 倍
+    int rider1Shift = 0;            // 上下移（像素，正 = 下移，仅平行排列生效）
+    int rider2Shift = 0;
+    int rider3Shift = 0;
+    int riderCharWidth = 100;       // 附文字符宽度（% 共享）
+    RiderLayout riderLayout = RiderLayout::Parallel;
+    bool innerRing = false;
+    int innerRingWidth = 2;
+    QString innerText = QStringLiteral("版权所有");     // 内环文字（原版出厂值；内环未勾选不渲染）
+    int innerFontSize = 18;         // 内环文字独立字号
+    bool innerBold = false;         // 内环文字加粗
+    double innerArcAngle = 240.0;   // 内环文字夹角
+    double innerArcOffset = 0.0;    // 内环文字角度偏移
+    bool doubleRing = false;        // 双外环
+    int ringWidth = 6;              // 印章厚度（外环线宽，原版「印章厚度」）
+    int roundW = 100;               // 印章宽度（% 画布，<100 = 椭圆章，复刻原版「印章宽度/高度」）
+    int roundH = 100;               // 印章高度（% 画布）
+    CenterPattern center = CenterPattern::Preset;
+    int centerPreset = 0;           // 中心贴图索引 0..24（顺序 = 原工具下拉顺序：0 = 实心五角星，24 = 空白）
+    int centerSize = 50;            // 图案大小（% 半径占比）
+    QString imagePath;              // 中心自定义图片
+};
+
+struct SquareParams {
+    QString text = QStringLiteral("某某公司");
+    int charsPerCol = 2;            // 每列字数（1～6，右起竖排）
+    int charSpacing = 4;
+    int charWidth = 100;            // 字符宽度（% 字形横向拉伸，原版「字符宽度」）
+    int fontSize = 120;             // 网格步距 = 字号 + 间隔（可用空间放不下时步距收缩）
+    bool bold = false;
+    int frameWidth = 5;             // 框厚度
+    int padTop = 0;                 // 四边微调（像素，正 = 文字向内缩）
+    int padBottom = 0;
+    int padLeft = 0;
+    int padRight = 0;
+};
+
+// 椭圆章（复刻 raybyte stamp 站椭圆章：发票专用章 40×30mm 一类）。
+// 几何与其源码逐项对齐：本体 = (W-20)×(H-20)（四周 10px 透明 padding），默认 320×236（基准 240）。
+struct EllipseParams {
+    QString company = QStringLiteral("上海科技有限责任公司");   // 外圈文字（沿椭圆弧，顶部 -90° 对称展开）
+    int companySize = 26;
+    int companySpacing = 18;        // 字间距（像素）
+    int companyMargin = 4;          // 文字弧相对外环的内缩（像素）
+    EllipseCenter centerType = EllipseCenter::Star;
+    QString centerText;             // 中心自定义文字（centerType = Text 时渲染）
+    int centerSize = 50;            // 五角星半径 = 大小×0.5
+    int centerOffsetY = 0;
+    int centerOffsetX = 0;
+    QString stampName = QStringLiteral("发票专用章");           // 章名（水平文字，基于中心偏移）
+    int stampNameSize = 20;
+    int stampNameOffsetY = 40;      // 正 = 下移
+    int stampNameOffsetX = 0;
+    QString security = QStringLiteral("01234567890");          // 防伪码（底部弧排 flip 正读）
+    int securitySize = 14;
+    int securitySpacing = 2;
+    int securityMargin = 4;
+    int outerBorder = 8;            // 外边线宽
+    bool showInner = false;         // 内边线开关
+    int innerBorder = 1;            // 内边线宽
+    int borderGap = 6;              // 内边线相对外环的间距
+    bool aging = true;              // 老化（站方椭圆章默认开）
+    int agingLevel = 50;            // 0~100，平方曲线放大梯度
+};
+
+// 私章篆刻（复刻 raybyte stamp 站私章：12 个固定印蜕模板 + 动态填字）。
+// 模板图含外轮廓/分格/纹饰/磨损，按 alpha 蒙版上色；白文=文字镂空（凿字）、朱文=画红字。
+struct PersonalParams {
+    int templateId = 10;            // 1..12，对应 shapes/s01..s12.png（顺序 = 站方 001..012）
+    QString text = QStringLiteral("金恩正印");                 // 姓名/闲章内容
+    int fontSize = 55;              // 逻辑像素（站方出厂 55 @ 220 尺寸）
+    int spacingX = 0;               // 左右间距
+    int spacingY = 10;              // 上下间距
+};
+
+struct Params {
+    Shape shape = Shape::Round;
+    RoundParams round;
+    SquareParams square;
+    EllipseParams ellipse;
+    PersonalParams personal;
+    QColor color = QColor(0xE6, 0x00, 0x12);
+    QString fontFamily;             // 系统字体族名；空 = 默认字体
+    int width = 420;
+    int height = 420;
+    int dpi = 96;
+    // 中心贴图目录（<exe>/data/seal/patterns，页面构造时算好传入；空 = 贴图缺失，
+    // 21 号实心五角星退回矢量绘制 —— 门禁/无资源环境仍能出图）
+    QString patternDir;
+    // 私章印蜕模板目录（<exe>/data/seal/shapes，同 patternDir 口径；空/缺文件 = 模板缺失，
+    // 退回整面矩形 + 凿字，门禁/无资源环境仍能出图）
+    QString shapesDir;
+};
+
+struct Result {
+    QImage image;
+    QString error;
+};
+
+// ── 纯几何（无字体依赖，门禁直接断言）───────────────────────────────────
+// 上弧主文字各字符的位置角（度，数学约定 0=右 90=上，逆时针为正；返回序 = 从左端到右端）。
+// 字符间距折算成角距（radiusPx 处每像素的角度）加在夹角之外，夹角仍保证被字符铺满。
+QVector<double> arcTopAngles(int count, double spanDeg, double offsetDeg, double extraGapDeg);
+// 下弧文字各字符的位置角（返回序 = 从左端到右端，方向与上弧相反）。
+QVector<double> arcBottomAngles(int count, double spanDeg, double offsetDeg, double extraGapDeg);
+// 圆位置角 → 屏幕坐标（y 向下）。
+QPointF polarPoint(const QPointF &center, qreal radius, double angleDeg);
+// 方形章网格：第 i 个字的 (col, row)，col 0 = 最右列、row 0 = 首行（右起竖排、自上而下）；
+// 最后一列不满时垂直居中。
+QVector<QPoint> squareGridCells(int charCount, int charsPerCol);
+
+// 椭圆弧排字（复刻 raybyte drawEllipseArcText 口径，门禁可直测）：返回各字符的
+// 落点与旋转角（弧度）。步长按「中心角处弧速」一次折算（step = (字号+间距)/avgSpeed），
+// 字符朝向用椭圆法线角 atan2(sin(t)/ery, cos(t)/erx)；flip=false 顶部展开（字头朝外，
+// 中心角 -π/2），true 底部展开（字头朝心、字符顺序反转正读，中心角 +π/2）。
+struct EllipseGlyph {
+    QPointF pos;        // 椭圆坐标（未含中心平移）
+    double rotateRad;   // 字符旋转角
+};
+QVector<EllipseGlyph> ellipseArcGlyphs(int charCount, qreal erx, qreal ery,
+                                       double centerAngleRad, double fontSize,
+                                       double letterSpacing, bool flip);
+
+// 私章格位：第 i 个字相对印面中心的偏移向量（x/y ∈ {-1,0,1}，x 向右 y 向下），
+// 站方排布实证（楷体一二三四直调其 API）：行优先、每行右→左、行自上而下 ——
+// 4 字 = 上行「一右/二左」+ 下行「三右/四左」；2 字单行右→左；3 字上行 2 字 + 下行居中；
+// 1 字居中(0,0)；>4 字站方 HTTP 400 拒绝（validate 拦截）。渲染期乘以「画布 22% + 用户间距」。
+QVector<QPointF> personalCells(int charCount);
+
+// 中心贴图复色：贴图是灰度 ramp（g=0 全色 … g=255 白，与原工具 ImageList 四色版同构），
+// 逐像素 lerp(color, white, g)。页面给下拉图标染色也走它，保证与预览同一套观感。
+QImage tintPatternTile(const QImage &grayTile, const QColor &color);
+
+QString validate(const Params &p);
+Result render(const Params &p);
+
+} // namespace seal
