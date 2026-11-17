@@ -111,8 +111,8 @@ void msvcMakeHeap(T *a, int first, int last, const Less &less)
 }
 
 
-// AntiWatermark 口径（= MSVC _Pop_heap_unchecked）。
-struct AwHeapPop {
+// AntiWatermark（awSort）口径（= MSVC _Pop_heap_unchecked）。
+struct HeapPopAntiWm {
     template <class T, class Less>
     static void finish(T *a, int first, int last, const Less &less)
     {
@@ -134,8 +134,8 @@ struct AwHeapPop {
     }
 };
 
-// HitPaw 口径。
-struct HpHeapPop {
+// HitPaw（hpSort）口径。
+struct HeapPopHitPaw {
     template <class T, class Less>
     static void finish(T *a, int first, int last, const Less &less)
     {
@@ -250,13 +250,13 @@ void msvcSort(T *a, int first, int last, int ideal, const Less &less)
 template <class T, class Less>
 void awSort(T *a, int first, int last, int ideal, const Less &less)
 {
-    msvcSort<T, Less, AwHeapPop>(a, first, last, ideal, less);
+    msvcSort<T, Less, HeapPopAntiWm>(a, first, last, ideal, less);
 }
 
 template <class T, class Less>
 void hpSort(T *a, int first, int last, int ideal, const Less &less)
 {
-    msvcSort<T, Less, HpHeapPop>(a, first, last, ideal, less);
+    msvcSort<T, Less, HeapPopHitPaw>(a, first, last, ideal, less);
 }
 
 } // namespace detail

@@ -137,7 +137,7 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
         break;
     case RemoveMode::Texture2:
         // ⚠️ 与 Texture 不同，这一档**洞外一个像素都不动**（写回处都带「是洞」判据）。
-        detail::fillTexture2(work, fillBits, w, h);
+        detail::fillTextureHitpaw(work, fillBits, w, h);
         break;
     case RemoveMode::Sample:
         // ⚠️ 取样修补不用 bounds —— 它从掩码自己重算 job 矩形，洞的包围盒与它无关。

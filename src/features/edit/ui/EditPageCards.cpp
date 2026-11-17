@@ -94,7 +94,7 @@ ParamCard *EditPage::makeRemoveCard()
         b->setProperty("toolPick", true);
         b->setCheckable(true);
         b->setChecked(int(d.mode) == kDefaultRemoveMode);
-        b->setToolTip(tr(d.tip));
+        b->setToolTip(ui::tipNamed(tr(d.name), tr(d.tip)));
         b->setAccessibleName(tr(d.name));
         b->setCursor(Qt::PointingHandCursor);
         removeGroup_->addButton(b, int(d.mode));   // id = 枚举值（不靠行序下标）
@@ -140,11 +140,11 @@ ParamCard *EditPage::makeRemoveCard()
     const SelDef selDefs[] = {
         {"selPen",     "涂抹选出要抹掉的地方",       "画笔"},
         {"selEraser",  "从选区里擦掉画错的部分",     "橡皮"},
-        {"selRect",    "拖出矩形选区\nShift 正方形，Esc 取消", "矩形"},
-        {"selPolygon", "单击加顶点，回起点圈内或双击闭合\nShift 45°，Backspace 退点", "多边形"},
-        {"selLasso",   "单击定起点，移动画轨迹\n回起点圈内或再单击闭合，Esc 取消",   "套索"},
+        {"selRect",    "拖出矩形选区；Shift 正方形，Esc 取消", "矩形"},
+        {"selPolygon", "单击加顶点，回起点圈内或双击闭合；Shift 45°，Backspace 退点", "多边形"},
+        {"selLasso",   "单击定起点，移动画轨迹；回起点圈内或再单击闭合，Esc 取消",   "套索"},
         // ⚠️ 无障碍名「智能笔」是自动化定位的锚点，别改。
-        {"selSmartPen", "在主体上点一下自动圈出选区；右键点要去掉的地方", "智能笔"},
+        {"selSmartPen", "点一下自动圈出选区；右键点要去掉的地方", "智能笔"},
     };
     // 22px：与 QSS 的 toolPick { min-height: 22px } 对齐，按钮高度不用另调。
     constexpr int kSelectIconPx = 22;
@@ -160,7 +160,7 @@ ParamCard *EditPage::makeRemoveCard()
         b->setChecked(i == kSelectRect);
         b->setIcon(Theme::icon(QString::fromLatin1(d.glyph), kSelectIconPx));
         b->setIconSize(QSize(kSelectIconPx, kSelectIconPx));
-        b->setToolTip(tr(d.tip));
+        b->setToolTip(ui::tipNamed(tr(d.name), tr(d.tip)));
         b->setAccessibleName(tr(d.name));
         b->setCursor(Qt::PointingHandCursor);
         selectGroup_->addButton(b, i);
@@ -266,7 +266,7 @@ ParamCard *EditPage::makeDrawCard()
         b->setChecked(i == kDrawLine);
         b->setIcon(Theme::icon(QString::fromLatin1(defs[i].glyph), 15));
         b->setIconSize(QSize(15, 15));
-        b->setToolTip(tr(defs[i].tip));
+        b->setToolTip(ui::tipNamed(tr(defs[i].name), tr(defs[i].tip)));
         b->setAccessibleName(tr(defs[i].name));
         b->setCursor(Qt::PointingHandCursor);
         drawGroup_->addButton(b, i);

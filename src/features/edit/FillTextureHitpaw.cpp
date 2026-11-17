@@ -1192,7 +1192,6 @@ struct HpEng {
             }
     }
 
-    // FUN_1400224a0
     void copyBlock(int r, int x, int y, int sx, int sy)
     {
         for (int j = -r; j <= r; ++j)
@@ -1299,7 +1298,7 @@ struct HpEng {
 };
 
 // 纹理修补(2) 主流程。`bits` = 掩码（1 = 洞），与另外四档同口径。
-void fillTexture2(QImage &img, const std::vector<quint8> &bits, int w, int h)
+void fillTextureHitpaw(QImage &img, const std::vector<quint8> &bits, int w, int h)
 {
     const std::vector<HpRect> rects = hpMaskToHoleRects(bits, w, h);
     if (rects.empty())

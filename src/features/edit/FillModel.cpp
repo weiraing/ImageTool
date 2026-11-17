@@ -225,9 +225,7 @@ struct ModelSessions
 {
     QMutex mutex;
     ModelSlot lama;
-    ModelSlot migan;
-    // aot/anime 的主 dll 会话槽已移除：DML EP 对这两张图段错误/广播错（见 ensureSession 注释）
-    // 若将来 ORT 修复，恢复 ModelSlot aot/anime 两槽 + ensureSession 两案即可（git 历史有）。
+    ModelSlot migan;   // aot/anime 不设主 dll 会话槽，原因见 ensureSession
 };
 
 ModelSessions &sessions()

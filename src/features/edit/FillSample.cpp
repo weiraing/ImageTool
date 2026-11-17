@@ -203,12 +203,12 @@ inline void sampleIset(SampleEng &e, int x, int y, int v)
 }
 
 // 原版无边界检查；越界下标是 UB，这里夹 0 兜底（参考用例不触发）。
-//    sampleClampReg = nreg（原版自带的判空写法）。
 inline int sampleRegIdx(const SampleEng &e, int idx)
 {
     return (idx >= 0 && idx < int(e.regions.size())) ? idx : 0;
 }
 
+// 复刻原版按 nreg 判空的写法。
 inline int sampleClampReg(const SampleEng &e, int idx)
 {
     return (idx >= 0 && idx < e.nreg) ? idx : 0;
