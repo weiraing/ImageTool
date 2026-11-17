@@ -647,7 +647,7 @@ void MosaicPage::syncEnabledState()
 
     const bool canReuse = numComboValue(dupLimit_) != 1;
     dupSpacing_->setEnabled(canReuse);
-    dupSpacing_->setToolTip(canReuse ? dupSpacingTip() : dupSpacingDisabledTip());
+    dupSpacing_->setToolTip(canReuse ? reuseSpacingTip() : reuseSpacingDisabledTip());
 
     // 边框：原版没有「无边框」项，「尺寸 = 0」就是无边框；三项保持可用，否则先选色再给尺寸会卡住。
 

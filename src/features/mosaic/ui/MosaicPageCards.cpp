@@ -297,7 +297,7 @@ ParamCard *MosaicPage::buildTileCard()
                             {MosaicPage::tr("nnn 块"), kNumCustom}});
     setNumComboValue(dupSpacing_, 3, MosaicPage::tr(" 块"));
     dupSpacing_->setAccessibleName(MosaicPage::tr("复用间距"));
-    dupSpacing_->setToolTip(dupSpacingTip());
+    dupSpacing_->setToolTip(reuseSpacingTip());
     card->addPairRowContent(MosaicPage::tr("复用"), dupLimit_,
                             MosaicPage::tr("间距"), dupSpacing_);
     // 四行的第一列拉平 → 第二列同一起点（宽度取四行里最宽的那组，即「样式」238）

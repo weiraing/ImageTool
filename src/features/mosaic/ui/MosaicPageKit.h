@@ -4,6 +4,8 @@
 
 #include "features/mosaic/Mosaic.h"
 #include "features/mosaic/ui/MosaicPage.h"
+
+#include "ui/UiUtils.h"
 #include "ui/Theme.h"
 #include "ui/widgets/ParamCard.h"
 // ⚠️ ParamTabs.h **不是**死 include：`params()` 来自基类 WorkbenchPage、返回 `ParamTabs *`。
@@ -139,22 +141,23 @@ inline void setResCombo(QComboBox *c, int v, algo::ResUnit u)
 // 蒙板图按钮的出厂文案。构造与「清空蒙板」两处共用，避免文案漂移。
 inline QString maskButtonTip()
 {
-    return MosaicPage::tr("不规则马赛克的模板：每块连通同色区域变成一块镶元。\n"
-                          "白 = 背景（不铺镶元，用边框色填）；黑 = 并入最近的镶元；\n"
-                          "请用纯色、别带渐变，并保存为最高画质的 JPG");
+    return ui::tipNamed(MosaicPage::tr("蒙板图"),
+                        MosaicPage::tr("不规则马赛克的模板：每块连通同色区域变成一块镶元；"
+                                       "白=背景（不铺镶元，用边框色填），黑=并入最近镶元。用纯色无渐变 JPG"));
 }
 
 // 「复用间距」的提示分可用/禁用两种，造控件（Cards）与联动刷新（主干）都要写，
 // 集中在这里，避免两处文案漂移。
-inline QString dupSpacingTip()
+inline QString reuseSpacingTip()
 {
-    return MosaicPage::tr("同一张素材两次出现至少隔开几块，建议 ≥3。\n"
-                          "值太大而素材不够时会出现空缺。");
+    return ui::tipNamed(MosaicPage::tr("复用间距"),
+                        MosaicPage::tr("同一素材两次出现至少隔开几块，建议 ≥3；值太大而素材不够会出现空缺"));
 }
 
-inline QString dupSpacingDisabledTip()
+inline QString reuseSpacingDisabledTip()
 {
-    return MosaicPage::tr("复用次数选了「不复用」，素材不会重复，这个间距没有意义");
+    return ui::tipNamed(MosaicPage::tr("复用间距"),
+                        MosaicPage::tr("复用次数选了「不复用」，素材不会重复，这个间距没有意义"));
 }
 
 } // namespace mosaicui
