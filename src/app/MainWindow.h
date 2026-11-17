@@ -8,8 +8,6 @@
 
 class QButtonGroup;
 class QCloseEvent;
-class QEvent;
-class QLabel;
 class QPushButton;
 class QStackedWidget;
 class QWidget;
@@ -55,7 +53,6 @@ private:
     QRect normalGeom_;                // 普通状态下的几何（最大化时 Windows 给的不是客户区，不能直接用）
     QStackedWidget *stack_ = nullptr;
     QButtonGroup *navGroup_ = nullptr;
-    QLabel *moduleLabel_ = nullptr;
     // 恢复上次模块期间为 true：`nav->click()` 会触发「切换即记」那条接线，
     // 别让它把刚读出来的值又写回去（多余的磁盘写，且掩盖「读失败」这类问题）。
     bool restoring_ = false;

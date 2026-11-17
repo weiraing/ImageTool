@@ -103,12 +103,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setCentralWidget(central);
 
-    statusBar()->setSizeGripEnabled(false);
-    // 窗口没有菜单栏，快捷键只能靠这里被看见一次
-    statusBar()->showMessage(MainWindow::tr("就绪 · 把图片拖进窗口，或按 Ctrl+O 打开"));
-    moduleLabel_ = new QLabel;
-    moduleLabel_->setObjectName(QStringLiteral("Hint"));
-    statusBar()->addPermanentWidget(moduleLabel_);
+    statusBar()->setVisible(false);
 
     restoreShellState();
     addShellShortcuts();
@@ -312,9 +307,6 @@ void MainWindow::chooseImages()
     QSettings shell = AppConfig::settings(QStringLiteral("app"));
     shell.setValue(QLatin1String(kShellOpenDir), QFileInfo(picked.first()).absolutePath());
     openFiles(picked);
-    statusBar()->showMessage(MainWindow::tr("已打开 %1 张图片，已加入当前模块的图片列表")
-                                 .arg(picked.size()),
-                             6000);
 }
 
 QWidget *MainWindow::buildSidebar()
@@ -415,10 +407,8 @@ QPushButton *MainWindow::addNavItem(const QString &glyph, const QString &text,
     navGroup_->addButton(button);
     navByKey_.insert(moduleKey, button);
 
-    connect(button, &QPushButton::clicked, this, [this, page, text, moduleKey] {
+    connect(button, &QPushButton::clicked, this, [this, page, moduleKey] {
         stack_->setCurrentWidget(page);
-        if (moduleLabel_)
-            moduleLabel_->setText(MainWindow::tr("当前模块：%1").arg(text));
         rememberModule(moduleKey);   // 切到哪个模块就记哪个（不等关闭）
     });
     return button;
