@@ -29,7 +29,7 @@ void fillPrefixSum(MaskImg &m)
     }
 }
 
-// FUN_0046a364 + FUN_0046a05c + FUN_00469f10
+// 复刻原版 FUN_0046a364 + FUN_0046a05c + FUN_00469f10 三个函数的合成体。
 void buildMaskImg(const QImage &src, MaskImg &out)
 {
     out = MaskImg();
