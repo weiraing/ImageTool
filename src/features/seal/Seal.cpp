@@ -117,7 +117,7 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
     }
 
     // 内环圈半径 = 显式参数（原由主文字弧派生，跨卡耦合已拆除）；⚠️ 文字弧要给外环让够：字形外缘 ≈ textR + 0.55×行高，太贴边会顶穿双外环。
-    // 边距 = 主文字到外环圈的距离（原版固定 4，2026-11-15 起为用户参数 rTextMargin）
+    // 边距 = 主文字到外环圈的距离（用户参数 rTextMargin）
     const qreal textR = R - rp.ringWidth / 2.0 - rp.fontSize * 0.75 - rp.textMargin;
     // ri 内缩线宽的一半：线宽向外扩的部分被补回，「半径」即内环外径、变厚只向内长（与外环同口径）
     const qreal ri = rp.innerRadius - rp.innerRingWidth / 2.0;

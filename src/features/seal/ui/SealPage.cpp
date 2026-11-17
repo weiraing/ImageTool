@@ -594,8 +594,7 @@ void SealPage::buildRoundCards()
             }
         }
         centerCombo_->addItem(SealPage::tr("自定义图片"), kPatternImageSentinel);
-        // 出厂默认 = 首项实心五角星（与原工具默认一致）
-        centerCombo_->setCurrentIndex(centerCombo_->findData(0));
+        centerCombo_->setCurrentIndex(centerCombo_->findData(0));   // 出厂默认 = 首项实心五角星
         ui::hugCombo(centerCombo_, 64);
 
         // 图案大小滑杆 + 值标签包一层透明容器再进等分行（collect/几何断言按行收集）
@@ -1432,9 +1431,7 @@ void SealPage::wireSignals()
 }
 
 // binder 键表 = ini 契约（49 r* + 12 s* + 25 e* + 11 p* + 3×15 做旧独立 + shapePage + 2 path）；顺序无关，但必须在 loadSettings 之前建好；
-// ⚠️ 只增不减——删键/改键要重冻 paramgate 基线。2026-11-15 方形章改站方口径：删 sCharsPerCol/sCharSpacing/
-// sCharWidth/sBold/sFrameWidth/sPadTop/sPadBottom/sPadLeft/sPadRight，增 sDoubleBorder/sOuterBorder/
-// sInnerBorder/sBorderGap/sSize。2026-11-16 做旧按印章独立：删 g* 15 键，增 r*/s*/e* 各 15 键（基线已重冻）。
+// ⚠️ 只增不减——删键/改键要重冻 paramgate 基线。
 void SealPage::bindParams()
 {
     binder_.bind("rMainText", mainText_);
