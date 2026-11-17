@@ -54,6 +54,17 @@
 - 102(11-13) 边距框外框不变显示更多位，UiUtils unitCompact+style.qss，新增marginwidthgate82。103(11-13) 14框统一applyUnitForm、QSS #UnitSpin 内衬1px，marginwidthgate82→383。104(11-13) 手写双列等分，applyUnitForm 分 stretch/fixed，marginwidthgate383→439。
 - 105(11-16) 电子印章做旧按印章独立：`AgingWidgets[3]` 三套控件/15键 g*→r*/s*/e*，paramsFromUi 按形状各读各；新增sealaginggate16(变异广播→D段2红→还原回绿)；paramgate基线13836→16967字节(bind120→150, TOTAL ff22d8e1…)；删死函数sealHalfCol/sealColRow回0warning。全量85步0/0、coretest 0✗、8 seal门禁全绿；电池既有环境红未扩大。
 - 106(11-16) 印章颜色色块首位加「深红」#cc0000：kColorPresets[] 首位插入、count 4→5，四tab共用自动生效；色走bindValue故paramgate基线704行不变。全量88步0/0、8 seal门禁全绿、离屏图像素采样中心(204,0,0)确认。
+- 108(11-17) LaMa 真走 DML：模型换 rank-5 MatMul 改写版(10be5108…)+download/checksums 升级，`FillModel.cpp` 去恒 CPU、DML Run 失败换 CPU 会话；修潜伏坑「GPU 成功也无条件 outs.clear()→段错误」。`lamadmlprobe` 加产品入口断言。全量77步0/0，coretest/editgate/superresgate/srmodes/srgpugate/probe 全绿；热运行 267ms vs CPU 3952ms。模型和 tools/ 被 .gitignore 忽略，未 commit。
+- 108b(11-17) `lama_manga.onnx` 调查：模型**无需改**（432 MatMul 已 rank4×2），当前 ORT 的 DML 实测可跑且与主 dll CPU 差 ≤0.002 灰阶，512²/928² 快 3–7×；瓶颈是 FillModel 里 AiAnime 恒 CPU-only 的过期闸门（临时放开后产品入口跑通）。产品代码已还原，只留 `mangadmlprobe` target 未 commit。
+- 109(11-17) AOT 大洞人脸：根因是 Qualcomm 发布用 **CelebAHQ 权重**（官方 README），Places2 权重可根治。已换 `NimaBoscarino/aot-gan-places2` pth → `tools/superres/export_aot_places2.py`（内联 researchmm 生成器，opset18，归一化/合成对齐旧 ONNX，PyTorch/ORT max 5.9e-5，导出可复现）。`aotgan.onnx` 42d32d50→ee1b465f，checksums/download 脚本/Inpaint.h 注释同步，下载脚本顶部固定 `HF_ENDPOINT=https://hf-mirror.com` 并删掉会覆盖新模型的裸 fetch。旧模型备份 tmp/aotgan_celeba_backup.onnx。验证：200×140 洞 vs LaMa max 99→14、240×160 186→25，全脸消失；全量254步0/0、coretest/editgate/samplebench 全绿，AOT 性能持平。
+
+- 110(11-17) AOT 辅助小洞终态：仅**恰好 1 个连通选区**触发（`countRegions` 8邻接，2块即返回），多独立选区不加；辅助洞只进模型 mask、不写回。位置改为补边区**四角随机+jitter**，与主洞内容区最小间隔 8px（gap=10 扣除2px边距），补边不足则跳过。实测三次落点左下/右下/左下 jitter 各异、输出 sha 全不同。全量75步0/0、aotprobe outsideDiff=0、coretest/editgate 0✗、samplebench 0；photo 无脸/蓝占位清除。仍未 commit。
+
+- 111(11-17) AOT 辅助洞自适应距离：弃补边区方案（映射回原图太近），改 `planAuxHole()` 按 `S=max(bw,bh)` 与图短边算距离 `clamp(k*S∈[1.2,2.5], max(1.2S,6%短边), 872-1.25S)` +随机方向，窗口取主洞∪辅助洞并集（辅助洞点亮进 winMask，写回仍仅原 bits）。4K 300×260 脸洞实测辅助洞距 276×409px（12.8%图宽）。全量154步0/0、aotprobe outsideDiff=0、coretest/editgate 0✗、samplebench 0。工具 usercase/auxdistprobe 映射用两 blob 相对位移。未 commit。
+
+- 112(11-17) AOT 辅助洞距离最终改**图幅驱动**：`planAuxHole()` 输入只依赖图幅+选区位置——`d=短边×uniform(0.28,0.40)`、辅助洞=短边4%(≤主洞半)、方向按选区到四边可用空间筛选只在放得下的方向随机。4K 脸洞实测辅助洞距 639/867px(图高30/40%)，最坏主洞画布133px 但无脸无色块。全量0/0、aotprobe outsideDiff=0、coretest/editgate 0✗、samplebench 0。未 commit。
+
+- 113(11-17) AOT 辅助洞距离终态：共用512画布⇒距离↑主洞↓硬权衡。`planAuxHole()` 用选区位置选最空旷方向推到近图边，辅助洞=短边2%(极小)，受 `dCap=460*mainS/100 - mainS/2 - aw/2` 约束保主洞≥100px。4K 脸洞实测辅助洞距1209px(图宽31.5%)落画面中部偏左，无脸无色块。全量0/0、aotprobe outsideDiff=0、coretest/editgate 0✗、samplebench 0。未 commit。
 
 ## 作废结论（勿再引用）
 - 唯一真未覆盖门禁=compress WebP解码；模块记忆切换即落盘；Cut 75/73/62/61/69/54/78/80/81/82/83 旧布局结论作废。文档漂白最终态见每日 md。Cut96「只替换两入口/legacy回退」作废。

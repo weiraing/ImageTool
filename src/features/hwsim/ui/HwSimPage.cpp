@@ -681,7 +681,8 @@ void HwSimPage::buildWorkArea()
     rightBox->addWidget(text_, 1);
     rightBox->addLayout(countRow);
 
-    workArea()->addWidget(makeSplitter({left, right}, {3, 2}, {760, 380}, QStringLiteral("workspace")), 1);
+    // 左预览 : 右文字 = 3 : 2（默认首开比例；stretch 同为 3:2，拉伸时保持不变）
+    workArea()->addWidget(makeSplitter({left, right}, {3, 2}, {750, 500}, QStringLiteral("workspace")), 1);
 }
 
 void HwSimPage::wireSignals()

@@ -17,6 +17,8 @@ FULL="${FULL:-0}"
 mkdir -p "$MODELS/upscale" "$MODELS/rembg" "$MODELS/face" "$MODELS/colorize"
 cd "$ROOT"
 PROXY="${HTTP_PROXY:-}"
+# 国内默认走 hf-mirror；用户可自行覆盖为 https://huggingface.co
+export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
 
 # -f：HTTP 404/5xx 直接失败，不把错误页写成模型文件
 fetch() { # fetch <url> <dest>
@@ -161,9 +163,14 @@ fi
 
 # AI 模型修补（编辑页抹除「AI 抹除」各档）：
 #   LaMa (Carve/LaMa-ONNX 移植 big-lama, Apache-2.0)：定死 512×512 输入，质量优先。
+#     常驻的是 rank-5 MatMul 改写版：DirectML 的 GEMM 只吃 rank 2-4，原版 FFC 图在
+#     DML Run 阶段报 E_INVALIDARG；改写数值一致，脚本见 tools/superres/lama_dml_fix.py。
+#     优先取现成改写版；GitHub 不可达时下原版本地改写（依赖 python onnx，同 AOT 导出段）。
 #   MI-GAN (imagingforgood/mi-gan-512-onnx, Apache-2.0)：UINT8 进出、尺寸任意，速度优先。
-#   AOT-GAN (cwxue/aotgan-onnx-float, Apache-2.0)：轻量均衡。原发布是 onnx+外部数据两件，
-#     引擎需要 opset≤18（opset21 在内置 ORT 上执行偏差），降级时权重已内联成单文件。
+#   AOT-GAN (researchmm/AOT-GAN-for-Inpainting, Apache-2.0)：轻量均衡，定死 512×512 输入。
+#     常驻的是 Places2 权重版：原 Qualcomm 发布用的是 CelebAHQ 权重，大洞会补出人脸。
+#     HF NimaBoscarino/aot-gan-places2 的 pytorch_model.bin → tools/superres/export_aot_places2.py
+#     导出 opset18 单文件（依赖 torch，与人脸档导出同环境）；归一化/合成路径对齐旧发布。
 #   LaMa 漫画 (ogkalu/lama-manga-onnx-dynamic, Apache-2.0，基于 dreMaz/AnimeMangaInpainting)：
 #     动漫/线稿特化，动态尺寸（宽高需 8 的倍数，引擎内部补齐）。
 #   ⚠️ 走 hf-mirror.com（国内直连 huggingface.co 不通；有代理想走原站可自行改 URL）。
@@ -174,22 +181,21 @@ if have ./inpaint/lama_fp32.onnx && have ./inpaint/migan512.onnx \
 else
   mkdir -p "$MODELS/inpaint"
   have ./inpaint/lama_fp32.onnx || \
-    fetch "https://hf-mirror.com/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx" "$MODELS/inpaint/lama_fp32.onnx"
+  {
+    if ! fetch "https://github.com/mschneider85/silberkorn/releases/download/lama-dml-1/lama_dml.onnx" "$MODELS/inpaint/lama_fp32.onnx"; then
+      fetch "https://hf-mirror.com/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx" "$MODELS/inpaint/lama_fp32_orig.onnx"
+      python tools/superres/lama_dml_fix.py models/inpaint/lama_fp32_orig.onnx models/inpaint/lama_fp32.onnx
+      rm "$MODELS/inpaint/lama_fp32_orig.onnx"
+    fi
+  }
   have ./inpaint/migan512.onnx || \
     fetch "https://hf-mirror.com/imagingforgood/mi-gan-512-onnx/resolve/main/migan.onnx" "$MODELS/inpaint/migan512.onnx"
   have ./inpaint/aotgan.onnx || \
   {
-    # 原始发布：opset21 图(87KB) + 外部权重(aotgan.data，被 onnx 按相对路径引用，必须原名相邻)
-    fetch "https://hf-mirror.com/cwxue/aotgan-onnx-float/resolve/main/aotgan.onnx" "$MODELS/inpaint/aotgan_orig.onnx"
-    fetch "https://hf-mirror.com/cwxue/aotgan-onnx-float/resolve/main/aotgan.data" "$MODELS/inpaint/aotgan.data"
-    # 降级 opset21→18 并把权重内联成单文件（内置 ORT 对 opset21 执行有偏差）→ 删原始两件
-    python -c "import onnx; from onnx import version_converter as vc; \
-m = onnx.load('models/inpaint/aotgan_orig.onnx'); \
-m18 = vc.convert_version(m, 18); \
-onnx.save(m18, 'models/inpaint/aotgan.onnx')"
-    rm "$MODELS/inpaint/aotgan_orig.onnx" "$MODELS/inpaint/aotgan.data"
+    fetch "https://hf-mirror.com/NimaBoscarino/aot-gan-places2/resolve/main/pytorch_model.bin" "$MODELS/inpaint/aotgan_places2.pth"
+    python tools/superres/export_aot_places2.py models/inpaint/aotgan_places2.pth models/inpaint/aotgan.onnx
+    rm "$MODELS/inpaint/aotgan_places2.pth"
   }
-    fetch "https://hf-mirror.com/cwxue/aotgan-onnx-float/resolve/main/aotgan.onnx" "$MODELS/inpaint/aotgan.onnx"
   have ./inpaint/lama_manga.onnx || \
     fetch "https://hf-mirror.com/ogkalu/lama-manga-onnx-dynamic/resolve/main/lama-manga-dynamic.onnx" "$MODELS/inpaint/lama_manga.onnx"
 fi

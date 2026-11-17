@@ -25,6 +25,7 @@ struct EditOp {
     QImage mask;
     algo::RemoveMode removeMode = algo::RemoveMode::Texture;  // 直接存枚举：杜绝序数外泄（UI checkedId 与枚举序数一一对应，C2）
     int removeDilate = 0;
+    bool removeAuxHole = true;   // 修补时添加辅助选区（与 RemoveOptions::auxHole 同口径）
 
     QRect cropRect;
 

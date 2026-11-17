@@ -9,6 +9,8 @@
 
 #include <QGuiApplication>
 
+#include <cmath>
+
 
 using namespace editcanvas;
 
@@ -16,7 +18,7 @@ namespace {
 
 // 各选区工具的工作区光标（用户定稿）：
 //   画笔/橡皮 = 隐藏系统光标，画布内画「选区同色圆环」预览笔刷半径（见 paintBrushCursor）；
-//   套索/多边形 = 深灰**指针**主体（白描边保证亮暗底可读）+ 右下角工具小徽标，热点=箭头尖；
+//   套索/多边形 = 深灰**指针**主体 + 右下角工具小徽标，较宽白描边 + 纤细箭头，热点=箭头尖；
 //   矩形 = 精密十字；智能笔 = 黑色箭头。每个光标只造一次。
 QCursor selectCursorForImpl(EditCanvas::SelectTool tool)
 {
@@ -31,66 +33,68 @@ QCursor selectCursorForImpl(EditCanvas::SelectTool tool)
         return cache[idx] = QCursor(Qt::BlankCursor);
 
     const qreal dpr = qGuiApp ? qGuiApp->devicePixelRatio() : 1.0;
-    constexpr int S = 32;   // 逻辑像素
+    constexpr int S = 24;   // 逻辑像素（缩小）
     QPixmap pm(int(S * dpr), int(S * dpr));
     pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
 
-    // 套索/多边形/智能笔 = 指针主体（经典箭头形），热点 = 箭头尖 (4,4)。
+    // 套索/多边形/智能笔 = 指针主体（经典箭头形），热点 = 箭头尖 (3,3)。
     //   套索/多边形 = 深灰 + 右下角工具小徽标；智能笔 = 纯黑色无徽标（用户定稿）。
+    //   外圈宽白描边（亮暗底都能看清）+ 纤细箭头主体。
     if (tool == EditCanvas::SelectTool::Lasso || tool == EditCanvas::SelectTool::Polygon
         || tool == EditCanvas::SelectTool::SmartPen) {
+        // 箭头围绕尖端 (3,3) 收窄 ~12%，只缩主体、保留白边视觉宽度，热点不动。
         static const QPolygonF kArrow = {
-            QPointF(4, 4), QPointF(4, 22.5), QPointF(9.8, 18.2), QPointF(13.4, 26),
-            QPointF(17.2, 24.4), QPointF(13.2, 16.6), QPointF(20.6, 16.6)
+            QPointF(3, 3), QPointF(3, 15.4), QPointF(6.9, 12.4), QPointF(9.3, 17.6),
+            QPointF(11.7, 16.5), QPointF(9.1, 11.4), QPointF(14.1, 11.4)
         };
         const QColor body = tool == EditCanvas::SelectTool::SmartPen
             ? QColor(0, 0, 0)               // 智能笔 = 黑色箭头
             : QColor(70, 70, 70);           // 套索/多边形 = 深灰
-        // 白色描边打底（外扩一圈），再填主体色 —— 亮暗底都清晰
-        p.setPen(QPen(Qt::white, 4.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.setBrush(Qt::white);
+        // 宽白描边打底（2.8），再细主体色描边(0.6)+填充 —— 白边宽、箭头细
+        p.setPen(QPen(Qt::white, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
         p.drawPolygon(kArrow);
-        p.setPen(QPen(Qt::white, 1.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setPen(QPen(body, 0.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(body);
         p.drawPolygon(kArrow);
 
-        // 右下角徽标：白描边打底 + 主体色勾形（智能笔无徽标）
+        // 右下角徽标：宽白描边打底 + 细主体色勾形（智能笔无徽标）
         auto glyph = [&](const QPen &pen) {
             if (tool == EditCanvas::SelectTool::SmartPen)
                 return;   // 黑色箭头无徽标
             p.setPen(pen);
             p.setBrush(Qt::NoBrush);
             if (tool == EditCanvas::SelectTool::Lasso) {
-                p.drawEllipse(QPointF(24.5, 23.0), 4.2, 3.4);   // 绳圈
-                p.drawLine(QPointF(22.0, 26.0), QPointF(20.5, 28.5));   // 甩尾
+                p.drawEllipse(QPointF(18.5, 17.0), 3.2, 2.6);   // 绳圈
+                p.drawLine(QPointF(16.5, 19.5), QPointF(15.4, 21.5));   // 甩尾
             } else {
-                p.drawLine(QPointF(23.5, 18.5), QPointF(23.5, 27.5));   // 旗杆
-                p.drawPolygon(QPolygonF({ QPointF(23.5, 19.0), QPointF(30.5, 21.5),
-                                          QPointF(23.5, 24.5) }));   // 三角旗
+                p.drawLine(QPointF(17.5, 14.0), QPointF(17.5, 21.0));   // 旗杆
+                p.drawPolygon(QPolygonF({ QPointF(17.5, 14.5), QPointF(22.5, 16.5),
+                                          QPointF(17.5, 18.5) }));   // 三角旗
             }
         };
-        glyph(QPen(Qt::white, 3));
-        glyph(QPen(QColor(70, 70, 70), 1.4));
+        glyph(QPen(Qt::white, 2.8));
+        glyph(QPen(QColor(70, 70, 70), 1.0));
         p.end();
 
-        cache[idx] = QCursor(pm, 4, 4);
+        cache[idx] = QCursor(pm, 3, 3);
         return cache[idx];
     }
 
-    // 矩形 = 精密十字：先描白边再描深灰线（与套索/多边形指针同色），任何底色都看得清。
-    // 热点 (10,10)。
+    // 矩形 = 精密十字：先描白边再描深灰线，任何底色都看得清。
+    // 热点 (8,8)。
     p.setPen(QPen(Qt::white, 3));
-    p.drawLine(2, 10, 16, 10);
-    p.drawLine(10, 2, 10, 16);
+    p.drawLine(1, 8, 14, 8);
+    p.drawLine(8, 1, 8, 14);
     p.setPen(QPen(QColor(70, 70, 70), 1));
-    p.drawLine(2, 10, 16, 10);
-    p.drawLine(10, 2, 10, 16);
+    p.drawLine(1, 8, 14, 8);
+    p.drawLine(8, 1, 8, 14);
     p.end();
 
-    cache[idx] = QCursor(pm, 10, 10);
+    cache[idx] = QCursor(pm, 8, 8);
     return cache[idx];
 }
 
@@ -116,6 +120,13 @@ void drawStartDisc(QPainter &p, const QPointF &c)
     p.setPen(QPen(QColor(90, 90, 90, 160), 1.0));
     p.setBrush(QColor(214, 214, 214, 150));   // 浅灰
     p.drawEllipse(c, kSnapClosePx, kSnapClosePx);
+}
+
+// 起点圆盘是圆，闭合判定必须同样用欧氏距离。用曼哈顿距离会变成内接菱形（45° 方向
+// 半径缩到 kSnapClosePx/√2），光标看着在圆盘里却不闭合 —— 斜着绕回起点时最明显。
+bool inStartDisc(const QPointF &a, const QPointF &b)
+{
+    return std::hypot(a.x() - b.x(), a.y() - b.y()) <= kSnapClosePx;
 }
 
 } // namespace
@@ -184,6 +195,7 @@ bool EditCanvas::pressSelectTool(QMouseEvent *event)
             break;
         }
         lassoActive_ = true;
+        lassoLeftStart_ = false;
         lassoPts_.clear();
         lassoPts_ << pt;
         selectCur_ = pt;
@@ -192,13 +204,13 @@ bool EditCanvas::pressSelectTool(QMouseEvent *event)
     case SelectTool::Polygon:
         // 点回起点闭合（悬停入圈会自动确认，这里是兜底）；双击/Enter 同效。
         if (polygonActive_ && !polyPts_.isEmpty()
-            && (imageToView(polyPts_.first()) - event->position()).manhattanLength()
-                <= kSnapClosePx) {
+            && inStartDisc(imageToView(polyPts_.first()), event->position())) {
             finishPolygon();
             break;
         }
         if (!polygonActive_) {
             polygonActive_ = true;
+            polygonLeftStart_ = false;
             polyPts_.clear();
         }
         polyPts_ << pt;
@@ -254,6 +266,8 @@ bool EditCanvas::moveSelectTool(QMouseEvent *event, const QPointF &ip, const QPo
             || (QPoint(pt - lassoPts_.last()).manhattanLength() > 2))
             lassoPts_ << pt;
         selectCur_ = pt;
+        if (!inStartDisc(imageToView(lassoPts_.first()), imageToView(pt)))
+            lassoLeftStart_ = true;
         maybeSnapClose();
         if (lassoActive_)   // 确认过就走 finishLasso 的整幅刷新了
             updateCursorRect(livePreviewRect());
@@ -261,6 +275,9 @@ bool EditCanvas::moveSelectTool(QMouseEvent *event, const QPointF &ip, const QPo
     }
     if (polygonActive_) {
         selectCur_ = pt;
+        if (!polyPts_.isEmpty()
+            && !inStartDisc(imageToView(polyPts_.first()), imageToView(pt)))
+            polygonLeftStart_ = true;
         if (!polyPts_.isEmpty() && (event->modifiers() & Qt::ShiftModifier)) {
             // 主流（Photoshop）约定：Shift = 45° 角度吸附（从上一个顶点出发）。
             const QPointF d = selectCur_ - polyPts_.last();
@@ -362,6 +379,7 @@ bool EditCanvas::keySelectTool(QKeyEvent *event)
     if (event->key() == Qt::Key_Escape) {
         if (polygonActive_) {
             polygonActive_ = false;
+            polygonLeftStart_ = false;
             polyPts_.clear();
             cursorLastRect_ = QRect();
             update();
@@ -374,6 +392,7 @@ bool EditCanvas::keySelectTool(QKeyEvent *event)
         }
         if (lassoActive_) {
             lassoActive_ = false;
+            lassoLeftStart_ = false;
             lassoPts_.clear();
             cursorLastRect_ = QRect();
             update();
@@ -423,11 +442,11 @@ void EditCanvas::maybeSnapClose()
     // 光标进入起点圆盘（浅灰，半径 kSnapClosePx）即自动确认 —— 多边形与套索共用判定。
     // ⚠️ ≥3 点才生效：刚定完起点时光标就在圈内，不能立刻把退化路径提交掉。
     const QPointF cur = imageToView(selectCur_);
-    if (lassoActive_ && lassoPts_.size() >= 3
-        && (imageToView(lassoPts_.first()) - cur).manhattanLength() <= kSnapClosePx)
+    if (lassoActive_ && lassoLeftStart_ && lassoPts_.size() >= 3
+        && inStartDisc(imageToView(lassoPts_.first()), cur))
         finishLasso();
-    else if (polygonActive_ && polyPts_.size() >= 3
-             && (imageToView(polyPts_.first()) - cur).manhattanLength() <= kSnapClosePx)
+    else if (polygonActive_ && polygonLeftStart_ && polyPts_.size() >= 3
+             && inStartDisc(imageToView(polyPts_.first()), cur))
         finishPolygon();
 }
 

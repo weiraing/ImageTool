@@ -46,6 +46,8 @@ const int kPathRole = Qt::UserRole;
 const char kSettingsModule[] = "app";
 const char kViewKey[] = "app/photoListView";
 const char kViewGrid[] = "grid";
+// 「打开文件夹」起点的跨进程记忆：上次用对话框成功打开的目录（同 app.ini，全局一份）。
+const char kLastOpenDirKey[] = "app/photoOpenDir";
 
 // 缩略图解码上限。⚠️ 必须 ≥ 最大的那个显示尺寸（kGridIcon），否则网格里是放大出来的糊图。
 // 两种模式共用同一份缓存，按大的那个取。
@@ -89,6 +91,20 @@ void writeViewMode(ImageListPanel::ViewMode mode)
     s.setValue(QString::fromLatin1(kViewKey),
                mode == ImageListPanel::ViewMode::Grid ? QLatin1String(kViewGrid)
                                                       : QLatin1String("list"));
+}
+
+// 上次打开的目录（读时校验还在——用户可能删了目录/换了盘）。空 = 没记过或已失效。
+QString readLastOpenDir()
+{
+    const QSettings s = AppConfig::settings(QString::fromLatin1(kSettingsModule));
+    const QString d = s.value(QString::fromLatin1(kLastOpenDirKey)).toString();
+    return !d.isEmpty() && QFileInfo::exists(d) ? d : QString();
+}
+
+void writeLastOpenDir(const QString &dir)
+{
+    QSettings s = AppConfig::settings(QString::fromLatin1(kSettingsModule));
+    s.setValue(QString::fromLatin1(kLastOpenDirKey), QDir::cleanPath(dir));
 }
 
 } // namespace
@@ -394,11 +410,20 @@ void ImageListPanel::addFilesDialog()
 
 void ImageListPanel::addFolderDialog()
 {
-    const QString start = folder_.isEmpty() ? QDir::homePath() : folder_;
+    // 逻辑口径：默认**直接打开**上次打开过的目录（不弹框，重复载入按路径去重）；
+    // 没有记录（或目录已失效）才弹文件夹选择框（起点 = 当前列表目录 → 家目录）。
+    const QString last = readLastOpenDir();
+    if (!last.isEmpty()) {
+        addPaths({last});
+        return;
+    }
     const QString dir = QFileDialog::getExistingDirectory(
-        this, ImageListPanel::tr("添加文件夹里的照片"), start);
-    if (!dir.isEmpty())
-        addPaths({dir});
+        this, ImageListPanel::tr("添加文件夹里的照片"),
+        folder_.isEmpty() ? QDir::homePath() : folder_);
+    if (dir.isEmpty())
+        return;
+    writeLastOpenDir(dir);
+    addPaths({dir});
 }
 
 void ImageListPanel::setStatusColor(const QString &path, const QColor &color)

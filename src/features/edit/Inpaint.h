@@ -19,7 +19,7 @@ enum class RemoveMode {
     AiLama,    // AI 模型修补（big-lama ONNX，质量优先；需 models/inpaint/lama_fp32.onnx）
     AiMigan,   // AI 模型修补（MI-GAN ONNX，轻量快速；需 models/inpaint/migan512.onnx）
     AiAnime,   // AI 模型修补（LaMa 漫画微调，动漫/线稿特化；需 models/inpaint/lama_manga.onnx）
-    AiAot,     // AI 模型修补（AOT-GAN ONNX，轻量均衡；需 models/inpaint/aotgan.onnx + .data）
+    AiAot,     // AI 模型修补（AOT-GAN Places2 权重 ONNX，轻量均衡；需 models/inpaint/aotgan.onnx）
     Count,     // ⚠️ 哨兵（非真实模式）：加新模式插到本行之前，kRemoveModes/modeDefs/switch 都从它推导
 };
 
@@ -31,6 +31,9 @@ struct RemoveOptions {
     // 接缝羽化宽度。⚠️ 界面恒传 0（逐像素复刻原版硬切；开羽化会把 IDW 的「最近非洞
     // 且离线回归基线就是硬切，别改。
     int feather = 0;
+    // 修补时添加辅助选区：单一选区时在远处规划一个只进模型、不写回的辅助洞，提升
+    // AI 修补质量（四档 AI 模式共用；非 AI 模式忽略）。界面默认勾选。
+    bool auxHole = true;
 };
 
 QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &opt = {});

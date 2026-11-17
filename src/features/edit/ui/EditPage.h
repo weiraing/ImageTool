@@ -197,6 +197,9 @@ private:
     // 「画笔大小」那**一整行**的容器（名称 + 滑杆 + 数值）。整体 setVisible 才能连行间距一起收掉。
     QWidget *brushSizeRow_ = nullptr;
     QSpinBox *removeDilate_ = nullptr;
+    // 「修补时添加辅助选区」：AI 抹除四档共用的辅助洞开关（出厂勾选，落盘键 auxHole）。
+    // ⚠️ 仅 AI 模式可勾，非 AI 置灰（见 refreshRemoveEnabled）。
+    QCheckBox *auxHole_ = nullptr;
     // 「选择完成后自动去除水印」，出厂不勾选。
     // ⚠️ 这个勾选会落盘（键 autoRemove）：用户勾过之后下次启动保持勾着，别按「每次都不勾」改。
     QCheckBox *autoRemove_ = nullptr;

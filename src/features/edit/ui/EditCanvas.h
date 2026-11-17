@@ -215,8 +215,11 @@ private:
     QPoint selectCur_;
     bool lassoActive_ = false;
     QVector<QPoint> lassoPts_;
+    // 轨迹曾离开起点圆盘 —— 回起点自动闭合的前置条件，防止刚定起点就抖动误闭合。
+    bool lassoLeftStart_ = false;
     bool polygonActive_ = false;
     QVector<QPoint> polyPts_;
+    bool polygonLeftStart_ = false;
 
     // 画笔/橡皮的「圆环光标」悬停位（隐藏系统光标，画布内画与选区同色的细线圆）。
     // ⚠️ 存**未夹取**的图像坐标：出图片区仍在工作区时圆环要继续跟随，而不是钉在图边。
@@ -236,6 +239,8 @@ private:
     QRectF crop_;
     int cropHandle_ = -1;
     bool cropDragging_ = false;
+    // 框外拖新框进行中：老框在按下瞬间就被替换，松手时退化则回退到按下时的框。
+    bool cropDrawingNew_ = false;
     QPointF cropDragStartImg_;
     // 按下那一刻的裁剪框。缩放类手柄不用它（直接从当前鼠标位置算边）。
     QRectF cropStartRect_;

@@ -102,6 +102,16 @@ ParamCard *EditPage::makeRemoveCard()
     }
     card->addWidget(modeGrid);
 
+    // 「修补时添加辅助选区」：单一选区时在远处添一个只进模型、不写回的辅助洞（AOT 实测
+    // 提升明显，AI 四档共用）。⚠️ 会落盘（键 auxHole）；仅 AI 模式可勾，非 AI 置灰（勾选态
+    // 保留，切回 AI 模式恢复——启停见 refreshRemoveEnabled）。
+    auxHole_ = ParamCard::makeCheck(
+        tr("修补时添加辅助选区"),
+        tr("单一选区时在远处加一个辅助洞帮 AI 修补\n辅助洞只参与推理，不会写回画面"));
+    // ⚠️ 不设 setAccessibleName()：无障碍名取可见文字，自动化按屏幕上那行字定位。
+    auxHole_->setChecked(true);
+    card->addWidget(auxHole_);
+
     // ⚠️ 会落盘（键 autoRemove）：用户勾过之后下次启动保持勾着，别按「每次启动都不勾」改回去。
     // ⚠️ 智能笔勾上后点一下就立刻抹掉，想用正/负点微调必须先取消勾选（tooltip 写清楚了）。
     autoRemove_ = ParamCard::makeCheck(

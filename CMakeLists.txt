@@ -208,6 +208,18 @@ if(BUILD_CORE_TEST)
     target_link_libraries(samprobe PRIVATE imtool_algo)
     imagetool_strict_warnings(samprobe)
 
+    # 漫画档（AiAnime）多独立选区离线探针：断言两个相距较远的圆洞都被真正修补，
+    # 回归「多选区不起作用」（窗口上限误抄 512 截短并集 bbox），见 tools/animeprobe.cpp。
+    qt_add_executable(animeprobe tools/animeprobe.cpp)
+    target_link_libraries(animeprobe PRIVATE imtool_algo)
+    imagetool_strict_warnings(animeprobe)
+
+    # AI 四档「修补时添加辅助选区」探针：单一选区 × auxHole 开/关，断言洞被修补且
+    # 洞外逐字节不变（辅助洞只进模型不写回），见 tools/auxprobe.cpp。
+    qt_add_executable(auxprobe tools/auxprobe.cpp)
+    target_link_libraries(auxprobe PRIVATE imtool_algo)
+    imagetool_strict_warnings(auxprobe)
+
     # 临时基准：取样修补热点计时（性能调优期间用，调优完成后删除）
     qt_add_executable(samplebench tools/samplebench.cpp)
     target_link_libraries(samplebench PRIVATE imtool_algo)
@@ -299,6 +311,13 @@ if(BUILD_CORE_TEST)
     target_include_directories(editgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(editgate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
     imagetool_strict_warnings(editgate)
+
+    # 套索选区闭合探针：真实鼠标事件序列，排查三段式各条闭合路径。
+    qt_add_executable(lassoprobe tools/lassoprobe.cpp ${IMTOOL_EDIT_UI_SOURCES}
+                      ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
+    target_include_directories(lassoprobe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(lassoprobe PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
+    imagetool_strict_warnings(lassoprobe)
 
     # 编辑页「清除图片」危险按钮契约：真页面文案 + 真主题下的危险红渲染像素（离屏）。
     qt_add_executable(clearbuttongate tools/clearbuttongate.cpp ${IMTOOL_EDIT_UI_SOURCES}
@@ -813,6 +832,31 @@ if(BUILD_CORE_TEST)
     qt_add_executable(srgpugate tools/srgpugate.cpp)
     target_link_libraries(srgpugate PRIVATE imtool_algo)
     imagetool_strict_warnings(srgpugate)
+
+    # LaMa DirectML 可行性探针：验证 rank-5 MatMul 改写模型能否在项目自带 ORT(DML) 上建会话+推理。
+    qt_add_executable(lamadmlprobe tools/lamadmlprobe.cpp)
+    target_link_libraries(lamadmlprobe PRIVATE imtool_algo)
+    imagetool_strict_warnings(lamadmlprobe)
+
+    # 漫画模型 DML 探针：CPU/DML 建会话+推理对比（模型是动态尺寸，输出名 inpainted）。
+    qt_add_executable(mangadmlprobe tools/mangadmlprobe.cpp)
+    target_link_libraries(mangadmlprobe PRIVATE imtool_algo)
+    imagetool_strict_warnings(mangadmlprobe)
+
+    # AOT-GAN 大洞人脸伪影探针：单遍/二遍/不同掩码尺寸落盘对比。
+    qt_add_executable(aotprobe tools/aotprobe.cpp)
+    target_link_libraries(aotprobe PRIVATE imtool_algo)
+    imagetool_strict_warnings(aotprobe)
+
+    # 任意图片 + 矩形选区跑 AOT 修补，落盘选区标注/结果/前后对比（手工目检用）。
+    qt_add_executable(usercase tools/usercase.cpp)
+    target_link_libraries(usercase PRIVATE imtool_algo)
+    imagetool_strict_warnings(usercase)
+
+    # 辅助洞自适应距离实验：主洞 + 真实远处辅助洞，扫描距离看 AOT 修复质量。
+    qt_add_executable(auxdistprobe tools/auxdistprobe.cpp)
+    target_link_libraries(auxdistprobe PRIVATE imtool_algo)
+    imagetool_strict_warnings(auxdistprobe)
 
     # mosaic（马赛克拼图）的逐字节回归安全网：补上最后一个没有常驻门禁的功能模块
     # （候选 #3 拆分时只做过一次性双跑比对）。可门禁的依据：无字体/ONNX/网络依赖（完全

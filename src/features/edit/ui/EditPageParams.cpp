@@ -38,6 +38,7 @@ void EditPage::bindParams()
         });
     binder_.bind("brushSize", brushSize_);
     binder_.bind("removeDilate", removeDilate_);
+    binder_.bind("auxHole", auxHole_);   // 修补时添加辅助选区（AI 四档共用，出厂勾选）
 
     binder_.bindValue(
         "drawShape", [this] { return drawGroup_->checkedId(); },

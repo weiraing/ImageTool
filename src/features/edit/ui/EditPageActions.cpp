@@ -3,6 +3,9 @@
 
 #include "features/edit/ui/EditPageInternal.h"
 
+#include "core/config/AppConfig.h"
+
+#include <QSettings>
 #include <QtConcurrent/QtConcurrentRun>
 
 
@@ -73,6 +76,7 @@ void EditPage::onRemoveRun()
     opt.dilate = removeDilate_->value();
     // ⚠️ 不开接缝羽化（kRemoveFeather = 0 硬切）：别凭观感把它改回 3。
     opt.feather = kRemoveFeather;
+    opt.auxHole = auxHole_->isChecked();
 
     setBusy(true);
     const auto t0 = QDateTime::currentMSecsSinceEpoch();
@@ -104,6 +108,7 @@ void EditPage::onRemoveRun()
             op.mask = mask;
             op.removeMode = opt.mode;
             op.removeDilate = opt.dilate;
+            op.removeAuxHole = opt.auxHole;
             op.label = tr("抹除");
             // ⚠️ 必须用 pushComputed 把后台刚算好的这张交进去；写成 push(op) 会丢掉 out、
             //    在 UI 线程从头再算一遍，界面正好冻在第二遍上（QTimer 都发不出 timeout）。
@@ -387,11 +392,20 @@ void EditPage::onRedo()
 }
 void EditPage::onOpenClicked()
 {
-    const QString start = curPath_.isEmpty() ? QString() : QFileInfo(curPath_).absolutePath();
+    // 打开目录口径：默认打开上次打开过的目录（app.ini 的 shell/openDir，与主窗口 Ctrl+O
+    // 共用一份记忆）；没有记录（或已失效）退到当前图片目录，仍没有交给文件浏览器的默认位置。
+    // 成功打开后回写，下次从这儿继续。
+    const QSettings shell = AppConfig::settings(QStringLiteral("app"));
+    QString start = shell.value(QStringLiteral("shell/openDir")).toString();
+    if (start.isEmpty() || !QDir(start).exists())
+        start = curPath_.isEmpty() ? QString() : QFileInfo(curPath_).absolutePath();
     const QString path = QFileDialog::getOpenFileName(
         this, tr("打开图片"), start, algo::supportedReadFilters().join(QStringLiteral(";;")));
-    if (!path.isEmpty())
-        openImage(path);
+    if (path.isEmpty())
+        return;
+    QSettings(AppConfig::settings(QStringLiteral("app")))
+        .setValue(QStringLiteral("shell/openDir"), QFileInfo(path).absolutePath());
+    openImage(path);
 }
 void EditPage::onSaveClicked()
 {

@@ -113,6 +113,12 @@ void EditPage::refreshRemoveEnabled()
     const bool empty = canvas_->maskEmpty();
     removeRun_->setEnabled(has && !busy_ && !empty);
     removeRun_->setToolTip(empty ? tr("先选出要抹掉的地方") : tr("把选区内的内容填补回来"));
+    // 「修补时添加辅助选区」仅 AI 模式可用，非 AI 置灰；勾选态保留，切回 AI 模式恢复。
+    // AiLama..AiAot 是枚举末尾连续段（Count 之前），区间判据跟随枚举增删自动成立。
+    if (auxHole_) {
+        const int m = removeGroup_ ? removeGroup_->checkedId() : -1;
+        auxHole_->setEnabled(m >= int(algo::RemoveMode::AiLama) && m < int(algo::RemoveMode::Count));
+    }
     if (removeInfo_) {
         // ⚠️ 勾了「自动去除」后卡底提示要跟着变（这条优先级放在画笔/智能笔提示之前）。
         if (!empty)

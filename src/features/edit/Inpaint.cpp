@@ -149,7 +149,7 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
     case RemoveMode::AiAot:
         // ⚠️ 模型修补也不用 bounds（自己裁洞+邻域框）；失败时错误串留在 lastInpaintModelError，
         //    work 保持原样，由调用方决定是否提示用户。
-        detail::fillModel(work, fillBits, w, h, opt.mode);
+        detail::fillModel(work, fillBits, w, h, opt.mode, opt.auxHole);
         break;
     case RemoveMode::Count:
         Q_UNREACHABLE();   // 哨兵（见 Inpaint.h），非真实模式；保证 switch 对枚举穷尽（-Wswitch，C2）

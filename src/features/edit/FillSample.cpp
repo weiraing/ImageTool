@@ -18,6 +18,34 @@
 #define AI_HAS_SSE2 1
 #endif
 
+// AVX2 只用于 MSE 内核，按函数加 target 属性 + 运行时 __builtin_cpu_supports 分派，
+// 不全局开 -mavx2（老 CPU 上不会执行到非法指令）。
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(__AVX2__)
+#include <immintrin.h>
+#define AI_HAS_AVX2 1
+#define AI_AVX2_TARGET __attribute__((target("avx2")))
+#define AI_AVX2_INLINE inline __attribute__((always_inline, target("avx2")))
+#elif defined(__AVX2__)
+#include <immintrin.h>
+#define AI_HAS_AVX2 1
+#define AI_AVX2_TARGET
+#define AI_AVX2_INLINE inline __attribute__((always_inline))
+#else
+#define AI_HAS_AVX2 0
+#define AI_AVX2_TARGET
+#define AI_AVX2_INLINE inline
+#endif
+
+// MSE 内核每个候选调一次（千万级），必须内联进搜索循环：函数调用+序言本身就和
+// 一行的计算量同量级。GCC 对大函数默认不内联，所以显式强制。
+#if defined(__GNUC__)
+#define AI_FORCE_INLINE inline __attribute__((always_inline))
+#elif defined(_MSC_VER)
+#define AI_FORCE_INLINE __forceinline
+#else
+#define AI_FORCE_INLINE inline
+#endif
+
 namespace algo {
 namespace detail {
 
@@ -83,21 +111,28 @@ struct SampleJob {
 struct SampleTmpl {
     int r = 0;
     int n = 0;
-    // n 上取整到 4（2r+1 恒为奇数 ⇒ nPad > n）。SSE2 路径的 u8/known4 按行 stride
-    // nPad*4 存 —— 补零伪像素的 known4=0，无论候选读到什么值贡献恒 0，标量尾巴消失。
+    // n 上取整到 4（2r+1 恒为奇数 ⇒ nPad > n）。SIMD 路径的 u16/known16 按行 stride
+    // nPad*4 存 —— 补零伪像素的 known16=0，无论候选读到什么值贡献恒 0，标量尾巴消失。
     int nPad = 0;
     int cnt = 0;
     int pix[225 * 4] = { 0 };
-    // pix 的 8 位镜像（值恒 0..255）：SSE2 路径按字节读，省掉 int 展开。
-    // known4 = known 按通道展开 4 倍（每字节对应候选/模板的一个通道），SSE2 路径专用。
-    // ⚠️ 四者必须由 sampleTmplBuild 一起填（sampleMseSumAt 两个路径共用同一份语义）。
-    quint8 u8[16 * 16 * 4] = { 0 };
-    quint8 known4[16 * 16 * 4] = { 0 };
+    // pix 的 16 位镜像（值恒 0..255）：SIMD 路径直接读，省掉每个候选每次的字节→字展开。
+    // known16 = 掩码按通道展开 4 倍，值 0 / -1，SIMD 路径直接 and 进差值。
+    // ⚠️ 必须由 sampleTmplBuild 一起填（sampleMseSumAt 各路径共用同一份语义）。
+    qint16 u16[16 * 16 * 4] = { 0 };
+    qint16 known16[16 * 16 * 4] = { 0 };
     quint8 known[225] = { 0 };
     // 每行的已知像素数（= n 整行已知、= 0 整行未知）。整行未知时候选行根本不用读
     // （贡献恒 0）；整行已知时中间整组不用再套 known 掩码 —— 合成阶段洞内模板
     // 大部分行属于这两种。
     int rowKnown[225] = { 0 };
+    // 已知行按「已知像素数降序」排好的遍历序（+ 行字节偏移，省掉每行一次乘法）。
+    // 和是顺序无关的，所以换序不改变结果；但前缀和涨得更快 ⇒ 更早达到放弃阈值、
+    // 少算若干行。n 恒 ≤ 15（2r+1，r ≤ 7）。
+    int rowIdx[16] = { 0 };
+    int rowOff[16] = { 0 };      // rowIdx[q] * imgStride
+    int rowT16[16] = { 0 };      // rowIdx[q] * nPad4（u16/known16 共用）
+    int nRowKnown = 0;
 };
 
 // 引擎对象（原版 = `*(int*)(ctx+0)` 那块）。
@@ -194,82 +229,122 @@ void sampleTmplBuild(const SampleEng &e, SampleTmpl &t, int rx, int ry, int r)
         for (int i = 0; i < t.n; ++i) {
             const int k = j * t.n + i;
             int *dst = t.pix + k * 4;
-            const int su = (j * t.nPad + i) * 4;   // u8/known4 按 nPad 步长存
+            const int su = (j * t.nPad + i) * 4;   // u16/known16 按 nPad 步长存
             for (int c = 0; c < 4; ++c) {
                 const int v = src[i * 4 + c];
                 dst[c] = v;
-                t.u8[su + c] = quint8(v);
+                t.u16[su + c] = qint16(v);
             }
             const int s = sst[i];
             if ((s & 0xC0) == 0 || (s & 0x10) != 0 || r <= (s & 0xF)) {
                 t.known[k] = 1;
-                t.known4[su] = t.known4[su + 1] = t.known4[su + 2] = t.known4[su + 3] = 1;
+                t.known16[su] = t.known16[su + 1] = t.known16[su + 2] = t.known16[su + 3] = -1;
                 ++t.cnt;
                 ++rowKnown;
             } else {
                 t.known[k] = 0;
-                t.known4[su] = t.known4[su + 1] = t.known4[su + 2] = t.known4[su + 3] = 0;
+                t.known16[su] = t.known16[su + 1] = t.known16[su + 2] = t.known16[su + 3] = 0;
             }
         }
-        // 补零伪像素：u8/known4 全 0（known4=0 ⇒ 无论候选读到什么都贡献 0）
+        // 补零伪像素：u16/known16 全 0（known16=0 ⇒ 无论候选读到什么都贡献 0）
         for (int i = t.n; i < t.nPad; ++i) {
             const int su = (j * t.nPad + i) * 4;
-            t.u8[su] = t.u8[su + 1] = t.u8[su + 2] = t.u8[su + 3] = 0;
-            t.known4[su] = t.known4[su + 1] = t.known4[su + 2] = t.known4[su + 3] = 0;
+            t.u16[su] = t.u16[su + 1] = t.u16[su + 2] = t.u16[su + 3] = 0;
+            t.known16[su] = t.known16[su + 1] = t.known16[su + 2] = t.known16[su + 3] = 0;
         }
         t.rowKnown[j] = rowKnown;
     }
+    t.nRowKnown = 0;
+    for (int j = 0; j < t.n; ++j) {
+        if (t.rowKnown[j] == 0)
+            continue;
+        int p = t.nRowKnown++;
+        while (p > 0 && t.rowKnown[t.rowIdx[p - 1]] < t.rowKnown[j]) {
+            t.rowIdx[p] = t.rowIdx[p - 1];
+            --p;
+        }
+        t.rowIdx[p] = j;
+    }
+    const int nPad4 = t.nPad * 4;
+    for (int q = 0; q < t.nRowKnown; ++q) {
+        t.rowOff[q] = t.rowIdx[q] * e.imgStride;
+        t.rowT16[q] = t.rowIdx[q] * nPad4;
+    }
 }
 
-// 候选中心 (cx, cy) 的平方差累加和（**未除 cnt** 的原始 sum）。部分和一旦达到
+// 组数在编译期定死：nPad 只可能是 16/8/4（r = 7/3/1），于是组循环整段展开成
+// 直线代码。实测运行期 nPad 的带分支循环比展开慢一倍 —— 这是本模块最大的单项收益。
+template <int NPAD>
+struct SampleShape {
+    static constexpr int kN = NPAD - 1;                 // 2r+1
+    static constexpr int kFullEnd = (kN / 4) * 4;        // [0, kFullEnd) 的组不含补零伪像素
+};
+
+// 候选窗口（左上角 srcBase）的平方差累加和（**未除 cnt** 的原始 sum）。部分和一旦达到
 // thresh 就提前放弃返回 -1 —— 平方差恒非负、逐行累加单调不减，所以「部分和 ≥ thresh」
 // 蕴含完整 sum ≥ thresh。配合 thresh = max(best+1, 0x11) * cnt 使用可精确复刻原版
 // 搜索的两条短路语义（见 sampleSearch 内注释），输出逐字节不变（erasehash 回归兜底）。
 // ⚠️ 调用方必须先确认 `t.cnt != 0`（原版在这里会除零崩）。
-// SSE2 路径与标量逐位一致：32 位累加无溢出（≤900 项 × 65025 ≈ 5.85e7 < 2^31），
+// SIMD 路径与标量逐位一致：32 位累加无溢出（≤900 项 × 65025 ≈ 5.85e7 < 2^31），
 // 整数加法可结合交换，求和顺序无关。
-inline int sampleMseSumAt(const SampleEng &e, const SampleTmpl &t, int cx, int cy, qint64 thresh)
+// srcBase 由调用方算好（搜索的 x 循环里按 +4 递推），内核里不再做乘加。
+template <int NPAD>
+AI_FORCE_INLINE int sampleMseSumAt([[maybe_unused]] const SampleEng &e, const SampleTmpl &t,
+                                   const quint8 *srcBase, qint64 thresh)
 {
     int sum = 0;
 #ifdef AI_HAS_SSE2
     const __m128i zero = _mm_setzero_si128();
-    for (int j = 0; j < t.n; ++j) {
-        if (t.rowKnown[j] == 0)
-            continue;   // 整行未知：贡献恒 0，候选行都不用读
-        const quint8 *src = samplePx(e, cx - t.r, cy - t.r + j);
-        const quint8 *t8 = t.u8 + j * t.nPad * 4;
-        const bool fullRow = t.rowKnown[j] == t.n;
+    // sum ≤ 900 通道 × 65025 < 2^31，所以 64 位阈值夹到 int 后判据等价，省掉 movslq
+    const int th = (thresh > 0x7FFFFFFF) ? 0x7FFFFFFF : int(thresh);
+    for (int q = 0; q < t.nRowKnown; ++q) {
+        const int j = t.rowIdx[q];
+        const quint8 *srcRow = srcBase + t.rowOff[q];
+        const qint16 *t16 = t.u16 + t.rowT16[q];
+        const qint16 *k16row = t.known16 + t.rowT16[q];
         // 双累加器：madd→paddd 的串行链是每组的延迟瓶颈，lo/hi 分开让两条链交错
         __m128i accLo = zero;
         __m128i accHi = zero;
-        int rowPartial = 0;
         int i = 0;
-        // n 恒为奇数 ⇒ 最后一组必含补零伪像素，必须走掩码（known4=0 保证贡献 0）；
-        // 整行已知的行只有这一组付掩码代价，其余组免掉 known 展开与按位与。
-        for (; i + 4 <= t.nPad; i += 4) {
-            const __m128i cv = _mm_loadu_si128(reinterpret_cast<const __m128i *>(src + i * 4));
-            const __m128i tv = _mm_loadu_si128(reinterpret_cast<const __m128i *>(t8 + i * 4));
-            __m128i dlo = _mm_sub_epi16(_mm_unpacklo_epi8(cv, zero), _mm_unpacklo_epi8(tv, zero));
-            __m128i dhi = _mm_sub_epi16(_mm_unpackhi_epi8(cv, zero), _mm_unpackhi_epi8(tv, zero));
-            if (!fullRow || i + 4 > t.n) {
-                const __m128i k8 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(
-                    t.known4 + (j * t.nPad + i) * 4));
-                dlo = _mm_and_si128(dlo, _mm_cmpgt_epi16(_mm_unpacklo_epi8(k8, zero), zero));
-                dhi = _mm_and_si128(dhi, _mm_cmpgt_epi16(_mm_unpackhi_epi8(k8, zero), zero));
+        if (t.rowKnown[j] == SampleShape<NPAD>::kN) {
+            // 整行已知：前 kFullEnd 组免掩码，去掉内层每组的掩码分支
+            for (; i < SampleShape<NPAD>::kFullEnd; i += 4) {
+                const __m128i cv = _mm_loadu_si128(reinterpret_cast<const __m128i *>(srcRow + i * 4));
+                const __m128i dlo = _mm_sub_epi16(
+                    _mm_unpacklo_epi8(cv, zero),
+                    _mm_loadu_si128(reinterpret_cast<const __m128i *>(t16 + i * 4)));
+                const __m128i dhi = _mm_sub_epi16(
+                    _mm_unpackhi_epi8(cv, zero),
+                    _mm_loadu_si128(reinterpret_cast<const __m128i *>(t16 + i * 4 + 8)));
+                accLo = _mm_add_epi32(accLo, _mm_madd_epi16(dlo, dlo));
+                accHi = _mm_add_epi32(accHi, _mm_madd_epi16(dhi, dhi));
             }
+        }
+        // 尾组（含补零伪像素）与部分已知行：走掩码，known16=0 保证贡献 0
+        for (; i + 4 <= NPAD; i += 4) {
+            const __m128i cv = _mm_loadu_si128(reinterpret_cast<const __m128i *>(srcRow + i * 4));
+            const __m128i dlo = _mm_and_si128(
+                _mm_sub_epi16(_mm_unpacklo_epi8(cv, zero),
+                              _mm_loadu_si128(reinterpret_cast<const __m128i *>(t16 + i * 4))),
+                _mm_loadu_si128(reinterpret_cast<const __m128i *>(k16row + i * 4)));
+            const __m128i dhi = _mm_and_si128(
+                _mm_sub_epi16(_mm_unpackhi_epi8(cv, zero),
+                              _mm_loadu_si128(reinterpret_cast<const __m128i *>(t16 + i * 4 + 8))),
+                _mm_loadu_si128(reinterpret_cast<const __m128i *>(k16row + i * 4 + 8)));
             accLo = _mm_add_epi32(accLo, _mm_madd_epi16(dlo, dlo));
             accHi = _mm_add_epi32(accHi, _mm_madd_epi16(dhi, dhi));
-            // 组粒度的放弃检查：rowPartial = 本行到目前为止的总和（单调不减），
-            // 行尾 sum += rowPartial 即完整行贡献。
-            const __m128i racc = _mm_add_epi32(accLo, accHi);
-            const __m128i h = _mm_add_epi32(racc, _mm_srli_si128(racc, 8));
-            rowPartial = _mm_cvtsi128_si32(_mm_add_epi32(h, _mm_srli_si128(h, 4)));
-            if (sum + rowPartial >= thresh)
-                return -1;
         }
-        sum += rowPartial;
+        // 行粒度放弃检查：平方差非负、行内部分和单调不减 ⇒ 行尾判据与「任意组已超阈」等价。
+        const __m128i racc = _mm_add_epi32(accLo, accHi);
+        const __m128i h = _mm_add_epi32(racc, _mm_srli_si128(racc, 8));
+        sum += _mm_cvtsi128_si32(_mm_add_epi32(h, _mm_srli_si128(h, 4)));
+        if (sum >= th)
+            return -1;
     }
 #else
+    const ptrdiff_t off = srcBase - e.img.data();
+    const int cx = int((off % e.imgStride) / 4) - kSamplePad + t.r;
+    const int cy = int(off / e.imgStride) - kSamplePad + t.r;
     for (int j = 0; j < t.n; ++j) {
         if (t.rowKnown[j] == 0)
             continue;
@@ -292,10 +367,106 @@ inline int sampleMseSumAt(const SampleEng &e, const SampleTmpl &t, int cx, int c
     return sum;
 }
 
+#if AI_HAS_AVX2
+// AVX2 内核：每 4 像素 vpmovzxbw 一次得到 16 个 16 位通道，模板/掩码各只需 1 次
+// 32 字节 load。相比 SSE2 版每组 5 次 load + 17 条指令，正好减半。整数运算逐位一致。
+template <int NPAD>
+AI_AVX2_INLINE int sampleMseSumAvx2(const SampleTmpl &t, const quint8 *srcBase, qint64 thresh)
+{
+    int sum = 0;
+    // sum ≤ 900 通道 × 65025 < 2^31，所以 64 位阈值夹到 int 后判据等价，省掉 movslq
+    const int th = (thresh > 0x7FFFFFFF) ? 0x7FFFFFFF : int(thresh);
+    for (int q = 0; q < t.nRowKnown; ++q) {
+        const int j = t.rowIdx[q];
+        const quint8 *srcRow = srcBase + t.rowOff[q];
+        const qint16 *t16 = t.u16 + t.rowT16[q];
+        const qint16 *k16row = t.known16 + t.rowT16[q];
+        // 双累加器：madd 的 5 拍延迟靠两条独立链掩盖
+        __m256i a0 = _mm256_setzero_si256();
+        __m256i a1 = _mm256_setzero_si256();
+        int i = 0;
+        if (t.rowKnown[j] == SampleShape<NPAD>::kN) {
+            for (; i + 8 <= SampleShape<NPAD>::kFullEnd; i += 8) {
+                const __m256i d0 = _mm256_sub_epi16(
+                    _mm256_cvtepu8_epi16(
+                        _mm_loadu_si128(reinterpret_cast<const __m128i *>(srcRow + i * 4))),
+                    _mm256_loadu_si256(reinterpret_cast<const __m256i *>(t16 + i * 4)));
+                const __m256i d1 = _mm256_sub_epi16(
+                    _mm256_cvtepu8_epi16(
+                        _mm_loadu_si128(reinterpret_cast<const __m128i *>(srcRow + i * 4 + 16))),
+                    _mm256_loadu_si256(reinterpret_cast<const __m256i *>(t16 + i * 4 + 16)));
+                a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(d0, d0));
+                a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(d1, d1));
+            }
+            for (; i < SampleShape<NPAD>::kFullEnd; i += 4) {
+                const __m256i d = _mm256_sub_epi16(
+                    _mm256_cvtepu8_epi16(
+                        _mm_loadu_si128(reinterpret_cast<const __m128i *>(srcRow + i * 4))),
+                    _mm256_loadu_si256(reinterpret_cast<const __m256i *>(t16 + i * 4)));
+                a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(d, d));
+            }
+        }
+        // 尾组（含补零伪像素）与部分已知行：known16 = 0 / -1，直接 and 进差值
+        for (; i + 4 <= NPAD; i += 4) {
+            __m256i d = _mm256_sub_epi16(
+                _mm256_cvtepu8_epi16(
+                    _mm_loadu_si128(reinterpret_cast<const __m128i *>(srcRow + i * 4))),
+                _mm256_loadu_si256(reinterpret_cast<const __m256i *>(t16 + i * 4)));
+            d = _mm256_and_si256(
+                d, _mm256_loadu_si256(reinterpret_cast<const __m256i *>(k16row + i * 4)));
+            a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(d, d));
+        }
+        const __m256i racc = _mm256_add_epi32(a0, a1);
+        __m128i h = _mm_add_epi32(_mm256_castsi256_si128(racc),
+                                  _mm256_extracti128_si256(racc, 1));
+        h = _mm_add_epi32(h, _mm_srli_si128(h, 8));
+        sum += _mm_cvtsi128_si32(_mm_add_epi32(h, _mm_srli_si128(h, 4)));
+        if (sum >= th)
+            return -1;
+    }
+    return sum;
+}
+#endif
+
+// 内核包装：让搜索循环按 ISA + 组数各实例化一份（见 sampleSearchT）。
+template <int NPAD>
+struct SampleMseSse2 {
+    AI_FORCE_INLINE int operator()(const SampleTmpl &t, const quint8 *srcBase,
+                                   qint64 thresh) const
+    {
+        return sampleMseSumAt<NPAD>(e, t, srcBase, thresh);
+    }
+    const SampleEng &e;
+};
+
+#if AI_HAS_AVX2
+template <int NPAD>
+struct SampleMseAvx2 {
+    AI_AVX2_INLINE int operator()(const SampleTmpl &t, const quint8 *srcBase,
+                                  qint64 thresh) const
+    {
+        return sampleMseSumAvx2<NPAD>(t, srcBase, thresh);
+    }
+};
+#endif
+
+// 运行期组数的入口：rematch 与 sampleMseAt 的半径不固定，按 t.nPad 分派。
+AI_FORCE_INLINE int sampleMseSumAny(const SampleEng &e, const SampleTmpl &t, const quint8 *base,
+                                    qint64 thresh)
+{
+    if (t.nPad >= 16)
+        return sampleMseSumAt<16>(e, t, base, thresh);
+    if (t.nPad >= 8)
+        return sampleMseSumAt<8>(e, t, base, thresh);
+    return sampleMseSumAt<4>(e, t, base, thresh);
+}
+
 // 候选中心 (cx, cy) 的 MSE（有符号整数除法 = 原版 `idiv`）。
 inline int sampleMseAt(const SampleEng &e, const SampleTmpl &t, int cx, int cy)
 {
-    const int s = sampleMseSumAt(e, t, cx, cy, qint64(1) << 62);
+    const quint8 *base = e.img.data() + ptrdiff_t(cy - t.r + kSamplePad) * e.imgStride
+                         + ptrdiff_t(cx - t.r + kSamplePad) * 4;
+    const int s = sampleMseSumAny(e, t, base, qint64(1) << 62);
     return s / t.cnt;
 }
 
@@ -963,8 +1134,10 @@ void sampleFlood(SampleEng &e)
     e.r2 = (nx0 <= nx1 && ny0 <= ny1) ? SampleBox { nx0, ny0, nx1, ny1 } : SampleBox();
 }
 
-// FUN_100095d0 —— 搜索最佳匹配位置：safe1 内 ±0x32 窗口栅格扫 + 随机采样
-int sampleSearch(SampleEng &e, SampleRect &rect)
+// FUN_100095d0 —— 搜索最佳匹配位置：safe1 内 ±0x32 窗口栅格扫 + 随机采样。
+// 按 MSE 内核类型实例化两份（SSE2 / AVX2），循环体只有一份源码。
+template <class Mse>
+int sampleSearchT(SampleEng &e, SampleRect &rect, const Mse &mse)
 {
     const int r = e.r;
     const int ex = rect.x + rect.dx;
@@ -987,17 +1160,29 @@ int sampleSearch(SampleEng &e, SampleRect &rect)
     // 阈值只在 best 变化时重算（cnt 对整个模板恒定），不进内层循环。
     qint64 abortThresh = qint64(1) << 62;
     if (y0 <= y1) {
+        const quint8 *imgData = e.img.data();
+        const int span = x1 - x0 + 1;
+        const int off0 = (x0 - r + kSamplePad) * 4;
+        // st 过滤分支不可预测（161M 次、通过率 58%），先用无分支压实把通过的位置
+        // 收集成偏移列表，MSE 循环里就只剩一次早退分支。
+        qint32 xoff[128];
         for (int y = y0; y <= y1; ++y) {
-            for (int x = x0; x <= x1; ++x) {
-                if ((sampleSt(e, x, y) & 0xCF) != 0)
-                    continue;
-                const int s = sampleMseSumAt(e, t, x, y, abortThresh);
+            const quint8 *stRow = e.st.data() + size_t(e.stOff + y * e.stStride + x0);
+            int nx = 0;
+            int off = off0;
+            for (int i = 0; i < span; ++i, off += 4) {
+                xoff[nx] = off;
+                nx += ((stRow[i] & 0xCF) == 0);
+            }
+            const quint8 *rowBase = imgData + ptrdiff_t(y - r + kSamplePad) * e.imgStride;
+            for (int k = 0; k < nx; ++k) {
+                const int s = mse(t, rowBase + xoff[k], abortThresh);
                 if (s < 0)
                     continue;
                 const int c = s / t.cnt;
                 if (c <= best) {
                     best = c;
-                    rect.dx = x;
+                    rect.dx = int(xoff[k] >> 2) + r - kSamplePad;
                     rect.dy = y;
                     abortThresh = qint64(std::max(best + 1, 0x11)) * t.cnt;
                 }
@@ -1018,7 +1203,9 @@ int sampleSearch(SampleEng &e, SampleRect &rect)
         const int x = int((qint64(e.rng.next()) * sw) >> 15) + e.safe.x0;
         const int y = int((qint64(e.rng.next()) * sh) >> 15) + e.safe.y0;
         if ((sampleSt(e, x, y) & 0xCF) == 0) {
-            const int s = sampleMseSumAt(e, t, x, y, abortThresh);
+            const quint8 *base = e.img.data() + ptrdiff_t(y - r + kSamplePad) * e.imgStride
+                                 + ptrdiff_t(x - r + kSamplePad) * 4;
+            const int s = mse(t, base, abortThresh);
             if (s < 0)
                     continue;
             const int d = s / t.cnt;
@@ -1033,6 +1220,52 @@ int sampleSearch(SampleEng &e, SampleRect &rect)
         }
     }
     return best;
+}
+
+template <int NPAD>
+int sampleSearchSse2(SampleEng &e, SampleRect &rect)
+{
+    return sampleSearchT(e, rect, SampleMseSse2<NPAD> { e });
+}
+
+#if AI_HAS_AVX2
+// 特化必须按 avx2 编译，否则 GCC 拒绝把 AVX2 内核内联进来（target 不匹配）。
+#pragma GCC push_options
+#pragma GCC target("avx2")
+template int sampleSearchT<SampleMseAvx2<16>>(SampleEng &, SampleRect &,
+                                             const SampleMseAvx2<16> &);
+template int sampleSearchT<SampleMseAvx2<8>>(SampleEng &, SampleRect &,
+                                            const SampleMseAvx2<8> &);
+template int sampleSearchT<SampleMseAvx2<4>>(SampleEng &, SampleRect &,
+                                            const SampleMseAvx2<4> &);
+#pragma GCC pop_options
+
+template <int NPAD>
+int sampleSearchAvx2(SampleEng &e, SampleRect &rect)
+{
+    return sampleSearchT(e, rect, SampleMseAvx2<NPAD> {});
+}
+#endif
+
+// nPad 只可能是 16/8/4（半径 7/3/1），按它分派一次，内核与组循环就都是编译期常量。
+int sampleSearch(SampleEng &e, SampleRect &rect)
+{
+    const int nPad = (2 * e.r + 4) & ~3;
+#if AI_HAS_AVX2
+    static const bool avx2 = __builtin_cpu_supports("avx2");
+    if (avx2) {
+        if (nPad >= 16)
+            return sampleSearchAvx2<16>(e, rect);
+        if (nPad >= 8)
+            return sampleSearchAvx2<8>(e, rect);
+        return sampleSearchAvx2<4>(e, rect);
+    }
+#endif
+    if (nPad >= 16)
+        return sampleSearchSse2<16>(e, rect);
+    if (nPad >= 8)
+        return sampleSearchSse2<8>(e, rect);
+    return sampleSearchSse2<4>(e, rect);
 }
 
 // FUN_100097f0 —— 整块复制候选到 rect（只写「洞且层级 != r」的像素）。
@@ -1079,7 +1312,9 @@ void sampleRematch(SampleEng &e, int i0)
                 SampleTmpl t;
                 sampleTmplBuild(e, t, rc.x, rc.y, r);
                 // 阈值 = 0x80*cnt：被放弃 ⟺ MSE ≥ 0x80 ⟺ 原判据 `mse < 0x80` 为假，语义不变
-                if (t.cnt != 0 && sampleMseSumAt(e, t, tx, ty, qint64(0x80) * t.cnt) >= 0) {
+                const quint8 *base = e.img.data() + ptrdiff_t(ty - r + kSamplePad) * e.imgStride
+                                     + ptrdiff_t(tx - r + kSamplePad) * 4;
+                if (t.cnt != 0 && sampleMseSumAny(e, t, base, qint64(0x80) * t.cnt) >= 0) {
                     sampleBlit(e, rc, tx, ty);
                     rc.dx = dx;
                     rc.dy = dy;

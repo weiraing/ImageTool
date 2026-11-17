@@ -168,25 +168,35 @@ void EditCanvas::paintCropFrame(QPainter &p, const QRectF &ir)
     p.drawPath(shade);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(QColor(255, 255, 255, 120), 1.0));
+    // 内部三分线：白色细虚线（与四边框粗细分明）。
+    QPen grid(QColor(255, 255, 255, 150), 1.0, Qt::DashLine);
+    grid.setDashPattern({3, 3});
+    p.setPen(grid);
     for (int i = 1; i <= 2; ++i) {
         const double fx = cr.left() + cr.width() * i / 3.0;
         const double fy = cr.top() + cr.height() * i / 3.0;
         p.drawLine(QPointF(fx, cr.top()), QPointF(fx, cr.bottom()));
         p.drawLine(QPointF(cr.left(), fy), QPointF(cr.right(), fy));
     }
-    p.setPen(QPen(QColor(Theme::kAccent), 1.5));
+    // 四边框：白色细虚线（比三分线仍粗一档）。短划短、间距大——留白出节奏感。
+    QPen frame(Qt::white, 1.5, Qt::DashLine);
+    frame.setDashPattern({3, 6});
+    p.setPen(frame);
     p.drawRect(cr);
-    const QPointF pts[8] = {
-        cr.topLeft(), QPointF(cr.center().x(), cr.top()), cr.topRight(),
-        QPointF(cr.right(), cr.center().y()), cr.bottomRight(),
-        QPointF(cr.center().x(), cr.bottom()), cr.bottomLeft(),
-        QPointF(cr.left(), cr.center().y()),
+    // 四角实线角标：比虚线框更粗、沿两条边向内伸一段（取代旧「边中点白点」手柄）。
+    // 拖动抓手 = 角 + 整条边任意位置（见 hitCropTarget），角标只是视觉锚点。
+    const double arm = qMin(14.0, qMin(cr.width(), cr.height()) / 3.0);
+    const QPointF corners[4] = { cr.topLeft(), cr.topRight(), cr.bottomRight(), cr.bottomLeft() };
+    const QPointF dirs[4][2] = {
+        {QPointF(1, 0), QPointF(0, 1)},
+        {QPointF(-1, 0), QPointF(0, 1)},
+        {QPointF(-1, 0), QPointF(0, -1)},
+        {QPointF(1, 0), QPointF(0, -1)},
     };
-    for (const QPointF &pt : pts) {
-        p.setBrush(Qt::white);
-        p.setPen(QPen(QColor(Theme::kAccent), 1.5));
-        p.drawRect(QRectF(pt - QPointF(4, 4), QSizeF(8, 8)));
+    p.setPen(QPen(Qt::white, 3.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    for (int i = 0; i < 4; ++i) {
+        p.drawLine(corners[i], corners[i] + dirs[i][0] * arm);
+        p.drawLine(corners[i], corners[i] + dirs[i][1] * arm);
     }
 }
 void EditCanvas::paintTextBox(QPainter &p)

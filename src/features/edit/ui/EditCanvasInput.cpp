@@ -50,6 +50,17 @@ void EditCanvas::mousePressEvent(QMouseEvent *event)
             cropDragging_ = true;
             cropDragStartImg_ = ip;
             cropStartRect_ = crop_;
+        } else {
+            // 框外按下 = 重新框一个：老框立即让位（crop_ 当场被零尺寸新框顶掉）。
+            // 拖出来的矩形从按下点算起；松手时点了一下没拖则回退到 cropStartRect_。
+            cropDrawingNew_ = true;
+            cropDragging_ = true;
+            cropHandle_ = kCropHandleNew;
+            cropDragStartImg_ = clampImagePt(ip);
+            cropStartRect_ = crop_;
+            crop_ = QRectF(cropDragStartImg_, cropDragStartImg_);
+            emit cropRectChanged(crop_);
+            update();
         }
         return;
     }
@@ -143,6 +154,16 @@ void EditCanvas::mouseReleaseEvent(QMouseEvent *event)
         return;
     if (cropDragging_) {
         cropDragging_ = false;
+        if (cropDrawingNew_) {
+            cropDrawingNew_ = false;
+            cropHandle_ = -1;
+            // 点了一下没拖（或拖得太扁）= 误触，恢复按下时的老框，别把裁剪框弄没。
+            if (crop_.width() < 8 || crop_.height() < 8)
+                crop_ = cropStartRect_;
+            emit cropRectChanged(crop_);
+            update();
+            return;
+        }
         cropHandle_ = -1;
         emit cropRectChanged(crop_);
         return;
@@ -201,28 +222,48 @@ int EditCanvas::hitCropTarget(const QPointF &viewPos) const
 {
     if (crop_.isEmpty())
         return -1;
-    const QPointF pts[8] = {
-        crop_.topLeft(),
-        QPointF(crop_.center().x(), crop_.top()),
-        crop_.topRight(),
-        QPointF(crop_.right(), crop_.center().y()),
-        crop_.bottomRight(),
-        QPointF(crop_.center().x(), crop_.bottom()),
-        crop_.bottomLeft(),
-        QPointF(crop_.left(), crop_.center().y()),
-    };
-    for (int i = 0; i < 8; ++i) {
-        if (QLineF(viewPos, imageToView(pts[i])).length() < kHandleTol)
-            return i;
+    const QRectF cr(imageToView(crop_.topLeft()), imageToView(crop_.bottomRight()));
+    // 角优先于边（角附近同时落在两条边的容差内，必须先让角赢），边优先于框内。
+    const QPointF corners[4] = { cr.topLeft(), cr.topRight(), cr.bottomRight(), cr.bottomLeft() };
+    for (int i = 0; i < 4; ++i) {
+        if (QLineF(viewPos, corners[i]).length() < kCornerHitTol)
+            return i * 2;   // 0/2/4/6 = 左上/右上/右下/左下
     }
-    // 手柄优先，其次是「框内」（整框平移）。⚠️ 包含判断要用视图坐标矩形 ——
+    // 点到线段的距离（钳到端点）：边命中必须沿边全长有效。
+    const auto segDist = [](const QPointF &a, const QPointF &b, const QPointF &pt) {
+        const QPointF ab = b - a;
+        const double t = std::clamp(QPointF::dotProduct(pt - a, ab) / QPointF::dotProduct(ab, ab),
+                                    0.0, 1.0);
+        return QLineF(pt, a + ab * t).length();
+    };
+    const QPointF edges[4][2] = {
+        {cr.topLeft(), cr.topRight()},
+        {cr.topRight(), cr.bottomRight()},
+        {cr.bottomLeft(), cr.bottomRight()},
+        {cr.topLeft(), cr.bottomLeft()},
+    };
+    for (int i = 0; i < 4; ++i) {
+        if (segDist(edges[i][0], edges[i][1], viewPos) < kEdgeHitTol)
+            return i * 2 + 1;   // 1/3/5/7 = 上/右/下/左，整条边任意位置都可拖
+    }
+    // 「框内」（整框平移）。⚠️ 包含判断要用视图坐标矩形 ——
     // 不能用 crop_，那是图像坐标，缩放过就对不上了。
-    if (QRectF(imageToView(crop_.topLeft()), imageToView(crop_.bottomRight())).contains(viewPos))
+    if (cr.contains(viewPos))
         return kCropHandleMove;
     return -1;
 }
 void EditCanvas::applyCropDrag(const QPointF &imgPos)
 {
+    // 框外拖新框：按下点 → 当前点的矩形，四边始终夹在图像内。
+    if (cropHandle_ == kCropHandleNew) {
+        const double x = std::clamp(imgPos.x(), 0.0, double(image_.width()));
+        const double y = std::clamp(imgPos.y(), 0.0, double(image_.height()));
+        crop_ = QRectF(cropDragStartImg_, QPointF(x, y)).normalized();
+        emit cropRectChanged(crop_);
+        update();
+        return;
+    }
+
     // 整框平移：尺寸不变，只挪位置（用按下时的框当基准，避免逐帧累积误差）
     if (cropHandle_ == kCropHandleMove) {
         QRectF r = cropStartRect_;

@@ -240,4 +240,7 @@ void EditPage::wireSignals()
     connect(removeGroup_, &QButtonGroup::idClicked, this, onGroupPick);
     connect(selectGroup_, &QButtonGroup::idClicked, this, onGroupPick);
     connect(drawGroup_, &QButtonGroup::idClicked, this, onGroupPick);
+    // 去除模式切换要额外刷新「修补时添加辅助选区」的 AI/非 AI 可用态（载入时的 setChecked
+    // 不发 idClicked，靠 setTool 里的 refreshRemoveEnabled 兜底）。
+    connect(removeGroup_, &QButtonGroup::idClicked, this, [this](int) { refreshRemoveEnabled(); });
 }

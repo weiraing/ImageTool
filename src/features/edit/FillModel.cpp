@@ -24,6 +24,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <random>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -47,6 +48,81 @@ void setModelError(const QString &e)
 {
     QMutexLocker lock(&g_errMutex);
     g_modelErr = e;
+}
+
+// 8 邻接统计掩码里的独立选区数，找到 2 个即返回（辅助洞只在恰好 1 个时启用）。
+int countRegions(const std::vector<quint8> &bits, int w, int h)
+{
+    std::vector<quint8> seen(size_t(w) * size_t(h), 0);
+    int regions = 0;
+    for (int y = 0; y < h && regions < 2; ++y) {
+        for (int x = 0; x < w && regions < 2; ++x) {
+            const size_t start = size_t(y) * size_t(w) + size_t(x);
+            if (!bits[start] || seen[start])
+                continue;
+            ++regions;
+            std::vector<size_t> queue;
+            queue.push_back(start);
+            seen[start] = 1;
+            for (size_t head = 0; head < queue.size(); ++head) {
+                const int cy = int(queue[head] / size_t(w));
+                const int cx = int(queue[head] % size_t(w));
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        if (!dx && !dy)
+                            continue;
+                        const int nx = cx + dx, ny = cy + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h)
+                            continue;
+                        const size_t ni = size_t(ny) * size_t(w) + size_t(nx);
+                        if (!bits[ni] || seen[ni])
+                            continue;
+                        seen[ni] = 1;
+                        queue.push_back(ni);
+                    }
+                }
+            }
+        }
+    }
+    return regions;
+}
+
+// AI 模型修补单一选区时规划远处辅助洞：以图幅 + 选区位置为准，把辅助洞推向
+// 选区对侧最空旷方向、尽量靠近图边；辅助洞很小，主洞缩放留下限。
+// dimCap = 各档模型窗口缩放上限（LaMa/AOT 460、漫画 928、MI-GAN 512），约束辅助洞
+// 距离：并集缩放后主洞尺寸不低于洞尺寸的 dimCap/100 倍。四档 AI 模式共用。
+QRect planAuxHole(const QRect &main, int w, int h, int dimCap)
+{
+    const int shortSide = std::min(w, h);
+    const QPoint c = main.center();
+    std::mt19937 rng(std::random_device{}());
+
+    const int aw = std::clamp(int(shortSide * 0.02), 24, std::max(24, main.width() / 3));
+    const int ah = std::clamp(int(shortSide * 0.02), 24, std::max(24, main.height() / 3));
+    // 四方向可用空间：中心到边界 - 辅助洞半尺寸 - 边距
+    const int room[4] = {
+        c.x() - aw / 2 - 8,
+        w - c.x() - aw / 2 - 8,
+        c.y() - ah / 2 - 8,
+        h - c.y() - ah / 2 - 8
+    };
+    // 主洞缩放下限：并集 ≤ dimCap*(主洞尺寸/100) ⇒ 距离上限
+    const int mainS = std::max(main.width(), main.height());
+    const int dCap = std::max(0, int(double(dimCap) * mainS / 100.0) - mainS / 2 - aw / 2);
+    // 选最空旷方向，推进到近图边（room 的 78%~92%），并受 dCap 约束。
+    int best = 0;
+    for (int i = 1; i < 4; ++i)
+        if (room[i] > room[best])
+            best = i;
+    if (room[best] < mainS)
+        return {};
+    const int d = int(room[best] * std::uniform_real_distribution<double>(0.78, 0.92)(rng));
+    const int dd = std::max(mainS, std::min(d, std::min(room[best], dCap)));
+    const QPoint ac = best == 0 ? QPoint(c.x() - dd, c.y())
+                     : best == 1 ? QPoint(c.x() + dd, c.y())
+                     : best == 2 ? QPoint(c.x(), c.y() - dd)
+                                 : QPoint(c.x(), c.y() + dd);
+    return QRect(ac.x() - aw / 2, ac.y() - ah / 2, aw, ah);
 }
 
 // 8U 3 通道双线性缩放（HWC 交错，源 = RGB888 即每像素 3 字节），半像素中心映射
@@ -142,6 +218,7 @@ struct ModelSlot
 {
     std::unique_ptr<superres::OnnxSession> s;
     bool gpu = false;          // 会话最终是否跑在 DML 上（OnnxSession::dmlActive）
+    bool gpuDisabled = false;  // LaMa：DML 建会话成功但 Run 失败 → 本进程后续只用 CPU
 };
 
 struct ModelSessions
@@ -210,14 +287,14 @@ bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
         return false;
     }
     slot->s = std::make_unique<superres::OnnxSession>();
-    // 设备优先级（用户口径）：独显/核显（DML）优先，不可用回退纯 CPU。
-    // 例外：LaMa 的 FFC(FFT) 算子 DML 不支持（实测 E_INVALIDARG）→ 恒 CPU。
-    //    IMTOOL_FILLMODEL_DEVICE 可强制指定（排查用）。
+    // 设备优先级（用户口径）：DML 优先，不可用回退纯 CPU。
+    // IMTOOL_FILLMODEL_DEVICE 可强制指定（排查用）；LaMa 一旦 Run 失败则本进程不再试 DML。
     QString device;
     if (const QString env = qEnvironmentVariable("IMTOOL_FILLMODEL_DEVICE"); !env.isEmpty())
         device = env;
     else
-        device = (mode == RemoveMode::AiLama) ? QStringLiteral("cpu") : QStringLiteral("dml");
+        device = (mode == RemoveMode::AiLama && slot->gpuDisabled)
+            ? QStringLiteral("cpu") : QStringLiteral("dml");
     if (!slot->s->create(path, device)) {
         *error = slot->s->error();
         slot->s.reset();
@@ -232,6 +309,36 @@ bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
     }
     *out = slot->s.get();
     *gpuOut = slot->gpu;
+    return true;
+}
+
+// LaMa 的 DML 会话建成了但 Run 失败（个别驱动/算子实现差异）→ 丢掉它换 CPU 会话。
+// 改写模型在 CPU/DML 两侧数值一致，所以这里不必换模型文件。
+bool fallBackToCpu(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, QString *error)
+{
+    ModelSessions &s = sessions();
+    QMutexLocker lock(&s.mutex);
+    ModelSlot *slot = (mode == RemoveMode::AiLama) ? &s.lama : nullptr;
+    if (!slot) {
+        *error = QStringLiteral("非 LaMa 模式不支持 CPU 兜底");
+        return false;
+    }
+    slot->s.reset();
+    slot->gpu = false;
+    slot->gpuDisabled = true;
+    const QString path = findModelFile(QStringLiteral("lama_fp32.onnx"));
+    if (path.isEmpty()) {
+        *error = QStringLiteral("找不到模型 lama_fp32.onnx");
+        return false;
+    }
+    slot->s = std::make_unique<superres::OnnxSession>();
+    if (!slot->s->create(path, QStringLiteral("cpu"))) {
+        *error = slot->s->error();
+        slot->s.reset();
+        return false;
+    }
+    *out = slot->s.get();
+    *gpuOut = false;
     return true;
 }
 
@@ -426,9 +533,10 @@ void resetInpaintModelError()
     setModelError(QString());
 }
 
-// 模型修补主入口。bits = 洞掩码（0/1，已按 opt.dilate 外扩）。
-// 失败时把 lastInpaintModelError 置为原因并返回 false（img 保持不变）。
-bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, RemoveMode mode)
+// 模型修补主入口。bits = 洞掩码（0/1，已按 opt.dilate 外扩）。auxHole = 修补时添加
+// 辅助选区开关。失败时把 lastInpaintModelError 置为原因并返回 false（img 保持不变）。
+bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, RemoveMode mode,
+               bool auxHole)
 {
     setModelError(QString());
     auto setError = [](const QString &e) { setModelError(e); };
@@ -451,14 +559,30 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
     }
     if (maxX < 0)
         return true;   // 空洞：无事可做，不算失败
+    const bool singleRegion = countRegions(bits, w, h) == 1;
 
-    // 裁剪框 = 洞 bbox + 邻域 margin（上下文越多修复越有据可依），夹到图界。
-    const int bw = maxX - minX + 1;
-    const int bh = maxY - minY + 1;
+    // 辅助洞规划（AI 四档共用）：单一选区时在远处添一个只进模型、不写回的小洞（AOT
+    // 实测提升明显，其余三档同样适用）。多选区不启用——多洞本身就是分布。距离上限按
+    // 各档窗口缩放上限折算，保证并集缩放后主洞不过分变小。
+    // ⚠️ LaMa/AOT 定死 512² 画布（460）、漫画动态 1024（928）、MI-GAN 512 名义（512）。
+    const int auxDimCap = (mode == RemoveMode::AiAnime) ? 928
+                        : (mode == RemoveMode::AiMigan) ? 512 : 460;
+    const QRect aux = (singleRegion && auxHole)
+        ? planAuxHole(QRect(minX, minY, maxX - minX + 1, maxY - minY + 1), w, h, auxDimCap)
+        : QRect();
+    const bool hasAux = !aux.isEmpty();
+    const int ux0 = hasAux ? std::min(minX, aux.left()) : minX;
+    const int uy0 = hasAux ? std::min(minY, aux.top()) : minY;
+    const int ux1 = hasAux ? std::max(maxX, aux.right()) : maxX;
+    const int uy1 = hasAux ? std::max(maxY, aux.bottom()) : maxY;
+
+    // 裁剪框 = 洞∪辅助洞 bbox + 邻域 margin（上下文越多修复越有据可依），夹到图界。
+    const int bw = ux1 - ux0 + 1;
+    const int bh = uy1 - uy0 + 1;
     const int margin = std::clamp(std::max(bw, bh), 64, 256);
-    const QRect crop(std::max(0, minX - margin), std::max(0, minY - margin),
-                     std::min(w, maxX + margin + 1) - std::max(0, minX - margin),
-                     std::min(h, maxY + margin + 1) - std::max(0, minY - margin));
+    const QRect crop(std::max(0, ux0 - margin), std::max(0, uy0 - margin),
+                     std::min(w, ux1 + margin + 1) - std::max(0, ux0 - margin),
+                     std::min(h, uy1 + margin + 1) - std::max(0, uy0 - margin));
 
     superres::OnnxSession *sess = nullptr;
     bool sessGpu = false;              // 会话是否真跑在 DML 上
@@ -530,29 +654,32 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
         // 原生 512 窗口 + 补边则洞内完全重生成（蓝残留 0.000）。
         // 所以：优先取「洞 bbox + 上下文」的**原生分辨率**窗口，洞本身超过上限才等比缩小。
         // image/255，mask 二值 {0,1}（1 = 修补），模型视野外补边掩码为 0（= 保留）。
+        // 窗口以「洞∪辅助洞」并集为准（辅助洞在外层已规划，hasAux/ux0..uy1 直接用）。
         const bool fixed512 = (mode != RemoveMode::AiAnime);   // LaMa/AOT 定死 512²，漫画动态
         const int dimCap = fixed512 ? 460 : 928;               // 洞超过上限才缩（动态版窗口≤1024）
-        const int bw = maxX - minX + 1;
-        const int bh = maxY - minY + 1;
         const double scale = std::min({1.0, double(dimCap) / bw, double(dimCap) / bh});
-        const int bwS = std::max(1, int(std::lround(bw * scale)));
-        const int bhS = std::max(1, int(std::lround(bh * scale)));
+        const int uwS = std::max(1, int(std::lround(bw * scale)));
+        const int uhS = std::max(1, int(std::lround(bh * scale)));
         int marginS = fixed512
-            ? std::min({48, (512 - bwS) / 2, (512 - bhS) / 2})
+            ? std::min({48, (512 - uwS) / 2, (512 - uhS) / 2})
             : 48;
         marginS = std::max(marginS, 8);
-        int wwS = std::min(512, bwS + 2 * marginS);
-        int whS = std::min(512, bhS + 2 * marginS);
+        // ⚠️ 窗口上限：fixed512 的画布就是 512；动态版（漫画）画布可达 1024，上限照抄 512
+        // 会把并集 bbox 宽/高 >416 的洞截出窗外（两个独立选区的并集轻松超），窗外掩码
+        // 永不写回 → 表现为「多选区不起作用」。uwS ≤ dimCap=928 ⇒ uwS+96 ≤ 1024 恰好装下。
+        const int winCap = fixed512 ? 512 : 1024;
+        int wwS = std::min(winCap, uwS + 2 * marginS);
+        int whS = std::min(winCap, uhS + 2 * marginS);
         if (!fixed512) {
             // 动态版：窗口原生分辨率直喂，宽高向上取整到 8 的倍数（图内位置编码对齐要求）
             wwS = std::min(((wwS + 7) / 8) * 8, 1024);
             whS = std::min(((whS + 7) / 8) * 8, 1024);
         }
-        // 窗口（原图坐标）：以洞中心为中心，尺寸按 scale 折算回原生分辨率
+        // 窗口（原图坐标）：以并集中心为中心，尺寸按 scale 折算回原生分辨率
         const int wwO = std::clamp(int(std::lround(wwS / scale)), 1, w);
         const int whO = std::clamp(int(std::lround(whS / scale)), 1, h);
-        const int bcx = (minX + maxX) / 2;
-        const int bcy = (minY + maxY) / 2;
+        const int bcx = (ux0 + ux1) / 2;
+        const int bcy = (uy0 + uy1) / 2;
         const int wx0 = std::clamp(bcx - wwO / 2, 0, w - wwO);
         const int wy0 = std::clamp(bcy - whO / 2, 0, h - whO);
 
@@ -563,6 +690,16 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
             uchar *dst = winMask.data() + size_t(y) * size_t(wwO);
             for (int x = 0; x < wwO; ++x)
                 dst[x] = src[x] ? 255 : 0;
+        }
+        // 辅助洞只进模型不写回：在窗口掩码里点亮，后面照常 resize 进画布。
+        if (hasAux) {
+            const int ax = aux.left() - wx0, ay = aux.top() - wy0;
+            for (int y = std::max(0, ay); y < std::min(whO, ay + aux.height()); ++y) {
+                const int x0 = std::max(0, ax), x1 = std::min(wwO, ax + aux.width());
+                if (x1 > x0)
+                    std::memset(winMask.data() + size_t(y) * size_t(wwO) + x0, 255,
+                                size_t(x1 - x0));
+            }
         }
 
         // 内容 = 窗口缩放到 wwS×whS（scale=1 且无取整差时直拷）。AOT 输出 0..1 → ×255。
@@ -626,16 +763,17 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
         }
         bool ran = false;
         if (sessGpu && sess) {
-            // AOT/动漫：主 dll DML 激活（独显/核显）→ GPU 路径（DML/CPU 输出已验证一致）。
-            // LaMa 不会进这里（恒 CPU），MI-GAN 在自己的分支里走 DML。
-            const std::string outName = (mode == RemoveMode::AiAot) ? "painted_image" : "inpainted";
+            // DML 可用 → GPU 路径。输出名按模型：LaMa "output"、AOT "painted_image"、MI-GAN "inpainted"。
+            const std::string outName = (mode == RemoveMode::AiLama) ? "output"
+                : (mode == RemoveMode::AiAot) ? "painted_image" : "inpainted";
             std::vector<superres::OnnxSession::TensorDesc> feeds;
             feeds.push_back({"image", {1, 3, cvH, cvW}, kFloat, imgChw.data()});
             feeds.push_back({"mask", {1, 1, cvH, cvW}, kFloat, maskChw.data()});
             if (sess->runGeneric(feeds, {outName}, outs) && !outs.empty()
                 && outs[0].size() >= size_t(3) * size_t(cvW) * size_t(cvH))
                 ran = true;
-            outs.clear();     // DML 路径失败/输出异常 → 清空，走 CPU 兜底
+            if (!ran)
+                outs.clear();   // DML 路径失败/输出异常 → 清空，走 CPU 兜底
         }
         if (!ran) {
             if (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime) {
@@ -646,7 +784,18 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
                     return false;
                 }
             } else {
-                // LaMa：恒 CPU（DML 不支持 FFC/FFT）
+                if (mode == RemoveMode::AiLama && sessGpu && sess) {
+                    // DML Run 失败：换 CPU 会话再跑一次，本进程后续直接用 CPU。
+                    QString why2;
+                    if (!fallBackToCpu(mode, &sess, &sessGpu, &why2)) {
+                        setError(why2);
+                        return false;
+                    }
+                }
+                if (!sess) {
+                    setError(QStringLiteral("模型会话不可用"));
+                    return false;
+                }
                 std::vector<superres::OnnxSession::TensorDesc> feeds;
                 feeds.push_back({"image", {1, 3, cvH, cvW}, kFloat, imgChw.data()});
                 feeds.push_back({"mask", {1, 1, cvH, cvW}, kFloat, maskChw.data()});
@@ -710,6 +859,17 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
     std::vector<uchar> mChw(size_t(size_t(cw) * size_t(ch)));
     for (int i = 0; i < cw * ch; ++i)
         mChw[size_t(i)] = cropMask[size_t(i)] ? uchar(0) : uchar(255);
+    // 辅助洞只进模型不写回：只点亮模型输入掩码（MI-GAN 极性反：0 = 修补区）。
+    // ⚠️ cropMask 保持只含真洞 = 写回权威，别把辅助洞画进去（会把辅助区一起重写）。
+    if (hasAux) {
+        const int ax0 = std::max(0, aux.left() - crop.x());
+        const int ay0 = std::max(0, aux.top() - crop.y());
+        const int ax1 = std::min(cw - 1, aux.right() - crop.x());
+        const int ay1 = std::min(ch - 1, aux.bottom() - crop.y());
+        for (int y = ay0; y <= ay1; ++y)
+            for (int x = ax0; x <= ax1; ++x)
+                mChw[size_t(y) * size_t(cw) + size_t(x)] = 0;
+    }
     dbgSaveU8("migan_in_image", imgChw.data(), cw, ch, 3, cw);
     dbgSaveU8("migan_in_mask", mChw.data(), cw, ch, 1, cw);
 

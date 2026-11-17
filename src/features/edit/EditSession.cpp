@@ -123,6 +123,7 @@ QImage EditSession::applyOp(const QImage &src, const EditOp &op)
         algo::RemoveOptions o;
         o.mode = op.removeMode;
         o.dilate = op.removeDilate;
+        o.auxHole = op.removeAuxHole;
         return algo::removeRegion(src, op.mask, o);
     }
     case EditOp::Type::Crop:

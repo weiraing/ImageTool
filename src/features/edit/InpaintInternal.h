@@ -36,7 +36,9 @@ void fillTexture(QImage &img, const std::vector<quint8> &bits, int w, int h);
 void fillTexture2(QImage &img, const std::vector<quint8> &bits, int w, int h);
 void fillSample(QImage &img, const std::vector<quint8> &bits, int w, int h);
 // AI 模型修补（LaMa / MI-GAN，见 FillModel.cpp）。失败返回 false 并写 lastInpaintModelError。
-bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, RemoveMode mode);
+// auxHole = 修补时添加辅助选区（单一选区时远处加只进模型、不写回的辅助洞）。
+bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, RemoveMode mode,
+               bool auxHole);
 // 清空模型修补错误串（removeRegion 进入时调用，防上一轮的失败残留误报）。
 void resetInpaintModelError();
 
