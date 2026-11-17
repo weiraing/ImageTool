@@ -1,4 +1,4 @@
-#include "features/idphoto/IdBackset.h"
+#include "features/idphoto/IdBackSet.h"
 
 #include "core/io/ImageIO.h"
 #include "features/idphoto/IdMatting.h"
@@ -59,7 +59,7 @@ QString resolveBackgroundImage(const QString &specsDir, const QString &imageName
     return QFileInfo::exists(path) ? path : QString();
 }
 
-QString builtinBacksetSample(const QString &specsDir)
+QString builtinBackSetSample(const QString &specsDir)
 {
     if (specsDir.isEmpty())
         return {};
@@ -67,9 +67,9 @@ QString builtinBacksetSample(const QString &specsDir)
     return QFileInfo::exists(path) ? path : QString();
 }
 
-QImage composeBacksetSample(const BackgroundPreset &p, const QString &specsDir)
+QImage composeBackSetSample(const BackgroundPreset &p, const QString &specsDir)
 {
-    const QString samplePath = builtinBacksetSample(specsDir);
+    const QString samplePath = builtinBackSetSample(specsDir);
     if (samplePath.isEmpty())
         return {};
     const QImage sample = loadImage(samplePath);
@@ -89,7 +89,7 @@ QImage composeBacksetSample(const BackgroundPreset &p, const QString &specsDir)
 
 QImage composeGradientSample(const QString &specsDir, QRgb from, QRgb to, bool horizontal)
 {
-    const QString samplePath = builtinBacksetSample(specsDir);
+    const QString samplePath = builtinBackSetSample(specsDir);
     if (samplePath.isEmpty())
         return {};
     const QImage sample = loadImage(samplePath);
@@ -99,9 +99,9 @@ QImage composeGradientSample(const QString &specsDir, QRgb from, QRgb to, bool h
     return compositeOnImage(cutout, gradientBackground(cutout.size(), from, to, horizontal));
 }
 
-BacksetResult presetToResult(const BackgroundPreset &p, const QString &specsDir)
+BackSetResult presetToResult(const BackgroundPreset &p, const QString &specsDir)
 {
-    BacksetResult r;
+    BackSetResult r;
     if (p.kind == 1) {
         r.kind = IdBgKind::Image;
         r.imagePath = resolveBackgroundImage(specsDir, p.imageName);

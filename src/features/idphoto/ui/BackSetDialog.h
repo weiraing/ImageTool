@@ -1,6 +1,6 @@
 #pragma once
 
-#include "features/idphoto/IdBackset.h"
+#include "features/idphoto/IdBackSet.h"
 
 #include <QCheckBox>
 #include <QDialog>

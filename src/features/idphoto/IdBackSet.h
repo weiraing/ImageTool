@@ -26,18 +26,18 @@ QString backgroundPresetDisplayName(const BackgroundPreset &p);
 
 QString resolveBackgroundImage(const QString &specsDir, const QString &imageName);
 
-QString builtinBacksetSample(const QString &specsDir);
+QString builtinBackSetSample(const QString &specsDir);
 
-QImage composeBacksetSample(const BackgroundPreset &p, const QString &specsDir);
+QImage composeBackSetSample(const BackgroundPreset &p, const QString &specsDir);
 QImage composeGradientSample(const QString &specsDir, QRgb from, QRgb to, bool horizontal);
 
 // 预设 → 页面背景状态（门禁缝，纯函数）。
-struct BacksetResult {
+struct BackSetResult {
     IdBgKind kind = IdBgKind::Color;
     QRgb color = qRgb(255, 255, 255);
     QString imagePath;
 };
-BacksetResult presetToResult(const BackgroundPreset &p, const QString &specsDir);
+BackSetResult presetToResult(const BackgroundPreset &p, const QString &specsDir);
 
 int matchBackgroundPreset(const QVector<BackgroundPreset> &presets, const QString &specsDir,
                           IdBgKind kind, QRgb color, const QString &imagePath);

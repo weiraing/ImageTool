@@ -301,7 +301,7 @@ void BackSetDialog::refresh()
     setPreview(gradientActive_
                    ? algo::composeGradientSample(specsDir_, gradientFrom(), gradientTo_,
                                                 gradientHorizontal_)
-                   : algo::composeBacksetSample(selected(), specsDir_));
+                   : algo::composeBackSetSample(selected(), specsDir_));
     syncStatus();
 }
 

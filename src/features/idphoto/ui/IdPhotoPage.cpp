@@ -363,20 +363,25 @@ void IdPhotoPage::buildSpecPage()
     }
 
     // 标题行图标钮：objectName/accessibleName 保持原动作名（门禁按它们定位）。
-    rotDegreeBtn_ = Theme::iconButton(QStringLiteral("rotateFree"), IdPhotoPage::tr("任意角度（按住绕中心拖拽调角度，Shift 按 15° 吸附，方向键微调；双击/Enter 确定，Esc 取消）"), 26);
+    rotDegreeBtn_ = Theme::iconButton(QStringLiteral("rotateFree"),
+                                      ui::tipNamed(IdPhotoPage::tr("任意角度"),
+                                                   IdPhotoPage::tr("按住绕中心拖拽调角度，Shift 按 15° 吸附，方向键微调；双击/Enter 确定，Esc 取消")),
+                                      26);
     rotDegreeBtn_->setObjectName(QStringLiteral("Btn_RotateDegree"));
     rotDegreeBtn_->setAccessibleName(IdPhotoPage::tr("任意角度"));
     rotDegreeBtn_->setCheckable(true);
     connect(rotDegreeBtn_, &QPushButton::clicked, this, &IdPhotoPage::onRotateDegree);
     srcPane_->addHeadWidget(rotDegreeBtn_);
 
-    auto *rotCw = Theme::iconButton(QStringLiteral("rotateR"), IdPhotoPage::tr("顺时针90度（宽高互换）"), 26);
+    auto *rotCw = Theme::iconButton(QStringLiteral("rotateR"),
+                                    ui::tipNamed(IdPhotoPage::tr("顺时针90度"), IdPhotoPage::tr("旋转后宽高互换")), 26);
     rotCw->setObjectName(QStringLiteral("Btn_RotateCW90"));
     rotCw->setAccessibleName(IdPhotoPage::tr("顺时针90度"));
     connect(rotCw, &QPushButton::clicked, this, &IdPhotoPage::onRotateCW90);
     srcPane_->addHeadWidget(rotCw);
 
-    auto *rotCcw = Theme::iconButton(QStringLiteral("rotateL"), IdPhotoPage::tr("逆时针90度（宽高互换）"), 26);
+    auto *rotCcw = Theme::iconButton(QStringLiteral("rotateL"),
+                                     ui::tipNamed(IdPhotoPage::tr("逆时针90度"), IdPhotoPage::tr("旋转后宽高互换")), 26);
     rotCcw->setObjectName(QStringLiteral("Btn_RotateCCW90"));
     rotCcw->setAccessibleName(IdPhotoPage::tr("逆时针90度"));
     connect(rotCcw, &QPushButton::clicked, this, &IdPhotoPage::onRotateCCW90);
@@ -1364,14 +1369,14 @@ void IdPhotoPage::onBackSetDialog()
         pushUndo(IdPhotoPage::tr("默认背景"));
         return;
     }
-    if (applyBacksetResult(dlg.selected()))
+    if (applyBackSetResult(dlg.selected()))
         pushUndo(IdPhotoPage::tr("默认背景"));
 }
 
 // 门禁缝（tools/backsetgate.cpp 的驱动口）：预设 → 页面背景状态。
-bool IdPhotoPage::applyBacksetResult(const algo::BackgroundPreset &p)
+bool IdPhotoPage::applyBackSetResult(const algo::BackgroundPreset &p)
 {
-    const algo::BacksetResult r = algo::presetToResult(p, specsDir());
+    const algo::BackSetResult r = algo::presetToResult(p, specsDir());
     if (r.kind == algo::IdBgKind::Image) {
         if (r.imagePath.isEmpty())
             return false;
@@ -1432,7 +1437,7 @@ void IdPhotoPage::onBackEditDialog()
         return;
     const algo::BackgroundPreset chosen = dlg.selected();
     if (applyBackEditResult(dlg.result())) {
-        applyBacksetResult(chosen);
+        applyBackSetResult(chosen);
         pushUndo(IdPhotoPage::tr("智能背景替换"));
     }
 }

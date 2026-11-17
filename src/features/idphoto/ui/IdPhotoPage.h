@@ -2,7 +2,7 @@
 
 #include "app/ParamBinder.h"
 #include "features/idphoto/IdBackEditor.h"
-#include "features/idphoto/IdBackset.h"
+#include "features/idphoto/IdBackSet.h"
 #include "features/idphoto/IdLayout.h"
 #include "features/idphoto/IdShoulder.h"
 #include "features/idphoto/IdPipeline.h"
@@ -68,7 +68,7 @@ public:
     // 旋转的破坏性回写（tools/rotategate.cpp 驱动口）：整图替换；旋转改变像素坐标系 ⇒ 旧裁剪框与肤色测量区一律清空（不自动重摆，用户要裁再点 自动/手动裁切）。
     bool applyRotate(const QImage &rotatedBase);
     // 「默认背景设置」回写通路（tools/backsetgate.cpp 驱动口，复刻 TFRM_BACKSET）：把选中的背景预设
-    bool applyBacksetResult(const algo::BackgroundPreset &p);
+    bool applyBackSetResult(const algo::BackgroundPreset &p);
     // 「调整肩膀高低」破坏性回写（tools/shouldergate.cpp 驱动口，复刻 TFRM_SHOULDER）：与细节四项同链路，作用在裁剪后的工作图上，确定后烘回 Item::base 裁剪区；尺寸不一致 ⇒ 拒绝并返回 false。
     bool applyShoulderCorrect(const QImage &corrected);
     // 「智能背景替换」破坏性回写（tools/backeditgate.cpp 驱动口，复刻 TFRM_BACK）：把「抠图+新背景」合成图烘回 Item::base 裁剪区（与细节四项/肩膀矫正同一条链路）。尺寸不一致 ⇒ 拒绝。
