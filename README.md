@@ -11,7 +11,7 @@
 | 批量压缩 | `src/features/compress` | 批量重编码与尺寸压缩（Qt 没带 WebP / TIFF / PSD 插件，libwebp 静态编入、TIFF 与 PSD 走 `core/io/TiffPsdCodec` 自研编码器，都由 `core/io/ImageIO` 分派） |
 | 马赛克拼图 | `src/features/mosaic` | 对齐原版 AndreaMosaic 的马赛克拼图：样式下拉、布局框架叠加、蒙板模式、预设 |
 | 手写模拟 | `src/features/hwsim` | 手写字体渲染到纸张底图（`resources/hwsim` 提供字体与底图） |
-| 图像超分与增强 | `src/features/superres` | SuperImage 复刻：AI 超分（照片/动漫/通用，2x/4x）、背景移除、人像增强（GFPGAN）、黑白照上色（DDColor）。**纯 C++ 引擎**（ONNX Runtime C API 加载官方 DLL 走 DirectML，模型 FP16 约 0.8GB 在 [`models/`](docs/superres/README.md)），切片推理/人脸检测对齐/贴回全在算法层（coretest 有回归），复刻资料文档在 [`docs/superres/`](docs/superres/) |
+| 图像超分与增强 | `src/features/superres` | SuperImage 复刻：AI 超分（照片/动漫/通用，2x/4x）、背景移除、人像增强（GFPGAN）、黑白照上色（DDColor）。**纯 C++ 引擎**（ONNX Runtime C API 加载官方 DLL 走 DirectML，模型 FP16 约 0.8GB 在 `models/`，来源见 [`docs/models.md`](docs/models.md)），切片推理/人脸检测对齐/贴回全在算法层（coretest 有回归），复刻资料文档在 [`docs/superres/`](docs/superres/) |
 
 ## 构建
 
@@ -67,7 +67,7 @@ sh build.cmd.sh          # 关掉占用 exe 的进程后增量构建，只输出
 | `./build/griddump.exe <样式下标> --map` | 按「单位格」打印 H/V 字符图，用来跟参考软件截图逐行对排布 |
 | `./build/griddump.exe <样式下标> <源图> <out.png> <倍率>` | 直接渲染格子为 PNG（可复现，不受预览窗格尺寸影响） |
 | `./build/thumb.exe` | 缩略图工具 |
-| `docs/uishot.ps1` | 用 UI Automation 驱动界面做验收 + PrintWindow 截图（本会话合成鼠标键盘输入不可用，必须走 UIA；导航名含中文时写进 `docs/_nav.txt`，别走命令行）。同类还有 `docs/_combos.ps1`（打每个下拉的条目）、`docs/_dump.ps1`（连 ValuePattern 一起打）、`docs/_extras.ps1` / `docs/_fmtsave.ps1`（预置 ini → 生成 → 保存结果的端到端模板，后者用 `-Fmt <枚举值>` 换输出格式） |
+| `docs/uishot.ps1`（已丢失，重建时适用） | 用 UI Automation 驱动界面做验收 + PrintWindow 截图（本会话合成鼠标键盘输入不可用，必须走 UIA；导航名含中文时写进 `docs/_nav.txt`，别走命令行）。同类还有 `docs/_combos.ps1`（打每个下拉的条目）、`docs/_dump.ps1`（连 ValuePattern 一起打）、`docs/_extras.ps1` / `docs/_fmtsave.ps1`（预置 ini → 生成 → 保存结果的端到端模板，后者用 `-Fmt <枚举值>` 换输出格式）。2026-10-14 缓存清理事故连带丢失，方法论存档见 `.workbuddy-ai/memory/TOOLING.md`，一次性冒烟脚本现存 `tmp/cursor-check/` |
 
 ## 界面文案（只有中文）
 
