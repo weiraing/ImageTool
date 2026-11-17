@@ -126,10 +126,9 @@ constexpr int kDefInkJitter = 10;
 constexpr const char *kDefFontFile = "华阳手写体.ttf";
 constexpr const char *kDefBgFile = "A4本子.jpg";
 
-// 参数改动后自动重绘的防抖间隔
+// 自动重绘防抖间隔
 constexpr int kAutoPreviewMs = 500;
 
-// 「填入示例」的示例文字（空行分段）
 const QString kSampleText = QStringLiteral(
     "今天翻开笔记本，随手写下一些想法。\n\n"
     "有些字写得轻快，有些字却匆匆带过。看着这些不太工整的笔画，反而让人觉得亲切。\n\n"
@@ -230,7 +229,6 @@ void HwSimPage::buildParamPages()
 
         fontCombo_ = new QComboBox;
         fontCombo_->setAccessibleName(HwSimPage::tr("内置字体"));
-        fontCombo_->setToolTip(HwSimPage::tr("换自己的字体，选「选择字体…」"));
         ui::hugCombo(fontCombo_, 60);
         card->addRow(HwSimPage::tr("选择字体"), fontCombo_);
 
@@ -251,12 +249,12 @@ void HwSimPage::buildParamPages()
             sw->setFocusPolicy(Qt::NoFocus);
             sw->setCursor(Qt::PointingHandCursor);
             if (i < kInkPresetCount) {
-                const InkPreset &ip = kInkPresets[i];
-                const QColor c(ip.r, ip.g, ip.b);
+                const InkPreset &preset = kInkPresets[i];
+                const QColor c(preset.r, preset.g, preset.b);
                 sw->setStyleSheet(cardSwatchStyle(c.rgba(), true, false));
                 sw->setToolTip(HwSimPage::tr("墨色：%1（%2）").arg(
-                                   HwSimPage::tr(ip.name), c.name().toUpper()));
-                sw->setAccessibleName(HwSimPage::tr("字体颜色 %1").arg(HwSimPage::tr(ip.name)));
+                                   HwSimPage::tr(preset.name), c.name().toUpper()));
+                sw->setAccessibleName(HwSimPage::tr("字体颜色 %1").arg(HwSimPage::tr(preset.name)));
             } else {
                 sw->setStyleSheet(cardSwatchStyle(0, false, false));
                 sw->setToolTip(HwSimPage::tr("自定义颜色…；点击打开取色器"));
@@ -274,7 +272,6 @@ void HwSimPage::buildParamPages()
         bgCombo_ = new QComboBox;
         // ⚠️ 无障碍名保持「内置底图」不变 —— 自动化脚本的定位契约（标签可缩，契约名不动）。
         bgCombo_->setAccessibleName(HwSimPage::tr("内置底图"));
-        bgCombo_->setToolTip(HwSimPage::tr("用自己的图，选「选择底图…」"));
         ui::hugCombo(bgCombo_, 60);
         card->addRow(HwSimPage::tr("纸张"), bgCombo_);
 

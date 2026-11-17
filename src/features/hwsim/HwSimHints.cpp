@@ -5,15 +5,13 @@ namespace hwsim {
 
 QString hwsimFontComboTip(const QString &currentText)
 {
-    return QString::fromUtf8("软件自带的手写字体；要换成自己的字体，"
-                             "选列表最后的「选择字体…」\n"
+    return QString::fromUtf8("软件自带手写字体；换自己的选「选择字体…」\n"
                              "当前：%1").arg(currentText);
 }
 
 QString hwsimBgComboTip(const QString &currentText)
 {
-    return QString::fromUtf8("软件自带的纸张底图；要用自己的图，"
-                             "选列表最后的「选择底图…」\n"
+    return QString::fromUtf8("软件自带纸张底图；换自己的选「选择底图…」\n"
                              "当前：%1").arg(currentText);
 }
 
