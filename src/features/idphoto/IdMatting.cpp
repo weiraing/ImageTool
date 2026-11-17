@@ -449,7 +449,7 @@ QStringList aiMatteMissing()
     static const char *kMissingRuntime =
         "缺少 AI 抠图运行时（onnxruntime.dll / DirectML.dll，应在程序目录内）";
     static const char *kMissingModel =
-        "缺少 AI 抠图模型（models/matting/u2net_human_seg.onnx）";
+        "缺少 AI 抠图模型（models/rembg/isnet-general-use.onnx）";
     QStringList missing;
     const QString exeDir = QCoreApplication::applicationDirPath();
     if (!QFileInfo::exists(exeDir + QStringLiteral("/onnxruntime.dll"))
@@ -457,7 +457,7 @@ QStringList aiMatteMissing()
         missing << kMissingRuntime;
     bool haveModel = false;
     for (const QString &root : superres::defaultModelRoots()) {
-        if (QFileInfo::exists(root + QStringLiteral("/matting/u2net_human_seg.onnx"))) {
+        if (QFileInfo::exists(root + QStringLiteral("/rembg/isnet-general-use.onnx"))) {
             haveModel = true;
             break;
         }
@@ -482,7 +482,7 @@ QImage aiMatteFor(const QImage &src, QString *err)
     }
     QString model;
     for (const QString &root : superres::defaultModelRoots()) {
-        const QString cand = root + QStringLiteral("/matting/u2net_human_seg.onnx");
+        const QString cand = root + QStringLiteral("/rembg/isnet-general-use.onnx");
         if (QFileInfo::exists(cand)) {
             model = cand;
             break;
@@ -491,7 +491,8 @@ QImage aiMatteFor(const QImage &src, QString *err)
     QImage out;
     QString e;
     // threshold=0 保留软 alpha（原版输出 RGBA png 同语义）；设备 "dml"，会话内建失败自动回退 CPU
-    if (!superres::removeBackground(model, src, out, 0, QStringLiteral("dml"), e)) {
+    if (!superres::removeBackground(model, superres::MattingKind::IsnetGeneral, src, out, 0,
+                                    QStringLiteral("dml"), e)) {
         if (err)
             *err = e;
         return {};

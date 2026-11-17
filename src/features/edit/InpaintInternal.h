@@ -3,6 +3,7 @@
 // 抹除算法的模块内部共享件（对外接口 Inpaint.h）：kDir 邻域表（顺序决定 BFS，不能改）、
 // M2Rand（MSVC rand 复刻）、五个填充入口。⚠️ 在 algo::detail 而非匿名 ns：要被跨 TU 调用。
 
+#include "features/edit/Inpaint.h"
 #include "features/edit/MsvcSort.h"
 
 #include <QImage>
@@ -33,7 +34,11 @@ void fillSmooth(QImage &img, const std::vector<quint8> &bits, int w, const QRect
 void fillEdge(QImage &img, const std::vector<quint8> &bits, int w, const QRect &bounds);
 void fillTexture(QImage &img, const std::vector<quint8> &bits, int w, int h);
 void fillTexture2(QImage &img, const std::vector<quint8> &bits, int w, int h);
-void fillAi(QImage &img, const std::vector<quint8> &bits, int w, int h);
+void fillSample(QImage &img, const std::vector<quint8> &bits, int w, int h);
+// AI 模型修补（LaMa / MI-GAN，见 FillModel.cpp）。失败返回 false 并写 lastInpaintModelError。
+bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, RemoveMode mode);
+// 清空模型修补错误串（removeRegion 进入时调用，防上一轮的失败残留误报）。
+void resetInpaintModelError();
 
 } // namespace detail
 } // namespace algo

@@ -27,11 +27,13 @@ void EditPage::bindParams()
                 b->setChecked(true);
         });
     binder_.bind("autoRemove", autoRemove_);
+    // 选区工具**不恢复上次选择**：每次启动固定从「矩形选区」开始（用户定稿）。
+    // 写入仍保留 —— editgate C-2 的盘面回读契约覆盖这个键；只是载入时不采用 ini 值。
     binder_.bindValue(
         "selectTool", [this] { return selectGroup_->checkedId(); },
         [this](const QVariant &v) {
-            const int id = qBound(kSelectBrush, v.toInt(), kSelectSmartPen);
-            if (auto *b = selectGroup_->button(id))
+            Q_UNUSED(v);
+            if (auto *b = selectGroup_->button(kSelectRect))
                 b->setChecked(true);
         });
     binder_.bind("brushSize", brushSize_);

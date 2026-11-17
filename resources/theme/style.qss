@@ -5,7 +5,7 @@
  * 文件里的 {{token}} 是占位符，运行时替换成 Theme.h 调色板里的颜色：
  *   {{accent}} {{accentHover}} {{accentPressed}} {{accentSoft}} {{window}}
  *   {{surface}} {{sidebar}} {{hover}} {{border}} {{borderStrong}}
- *   {{text}} {{secondary}} {{muted}} {{warning}} {{success}}
+ *   {{text}} {{secondary}} {{muted}} {{warning}} {{success}} {{danger}} {{dangerSoft}}
  * 另有两个特殊 token：{{arrowDown}} / {{arrowUp}} 会被替换成现场画好的
  * 下拉框 / 数字框箭头 PNG（data URL，见 Theme.cpp 的 arrowUrl）。
  * 改这里的规则不用动任何 C++；新增颜色语义时在 Theme.h 加常量 + token 表加一行。
@@ -350,6 +350,55 @@ background: transparent;
 border-color: {{border}};
 color: {{muted}};
 }
+/* 标签栏右端的**次级**操作（编辑页「清除」）：几何与 accent 版同套（同一行才能齐平），
+   只是不抢强调色 —— 常态常规字色，悬停才补 accentSoft 底 + 强调描边；按下同 accent 的手感。
+   注意它也会匹配 accent 按钮，靠上面双属性规则的更高特异性压住。 */
+QPushButton[barAction="true"] {
+background: transparent;
+border: 1px solid {{borderStrong}};
+border-radius: 7px;
+padding: 4px 12px;
+min-height: 44px;
+color: {{text}};
+}
+QPushButton[barAction="true"]:hover {
+background: {{accentSoft}};
+border-color: {{accent}};
+color: {{accentHover}};
+}
+QPushButton[barAction="true"]:pressed {
+background: {{accentSoft}};
+border-color: {{accentPressed}};
+color: {{accentHover}};
+}
+QPushButton[barAction="true"]:disabled {
+background: transparent;
+border-color: {{border}};
+color: {{muted}};
+}
+
+/* 标签栏右端的**危险**操作（编辑页「清除图片」）：几何与 barAction 同套，字/图标危险红；
+   外圈常态与「保存图片」同色 {{borderStrong}}，只在悬停/按下才换危险红 —— 一排里不抢眼，
+   指上去才提示这是 destructive 操作。id 选择器压过双属性规则，四态都写全。 */
+QPushButton#ClearImageBtn[barAction="true"] {
+border-color: {{borderStrong}};
+color: {{danger}};
+}
+QPushButton#ClearImageBtn[barAction="true"]:hover {
+background: {{dangerSoft}};
+border-color: {{danger}};
+color: {{danger}};
+}
+QPushButton#ClearImageBtn[barAction="true"]:pressed {
+background: {{dangerSoft}};
+border-color: {{danger}};
+color: {{danger}};
+}
+QPushButton#ClearImageBtn[barAction="true"]:disabled {
+background: transparent;
+border-color: {{border}};
+color: {{muted}};
+}
 
 /* 可切换的次级按钮（画布标题行右端的「网格」开关）：
    勾选态用强调色底 + 白字，一眼能看出开没开 —— QPushButton 默认没有
@@ -378,6 +427,8 @@ min-height: 22px;
 selection-background-color: {{accent}};
 }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: {{accent}}; }
+/* 带单位数字框按 objectName 压内衬：外框不变，省下的宽度给数字；无单位框仍 5px。 */
+QSpinBox#UnitSpin, QDoubleSpinBox#UnitSpin { padding: 0px 1px; }
 
 /* ⚠️ 禁用态必须**显式**写出来：上面基础规则里的 background: {{surface}} 是固定值，
    QStyleSheetStyle 对 :disabled 照用不误，Qt 调色板里的 Disabled 组根本轮不到 ——
@@ -422,25 +473,18 @@ QComboBox QAbstractItemView { border: 1px solid {{border}}; border-radius: 5px; 
    改为在 attachUnitSuffix 里给标签挂**控件级样式表**（优先级最高、不受全局规则影响）。
    别「顺手」把这条规则挪回全局样式表，会静默失效。 */
 
-QSpinBox::up-button, QDoubleSpinBox::up-button {
-subcontrol-origin: border;
-subcontrol-position: top right;
-width: 15px;
-border: none;
-border-left: 1px solid {{border}};
-background: {{window}};
-}
+/* 数字框(QSpinBox/QDoubleSpinBox)只留输入框,不显示右侧上下箭头按钮 —— 全项目统一,
+   QSS 全局隐藏对所有实例(含之后才创建的对话框)生效;改值仍可用键盘 ↑/↓、滚轮、拖选输入。
+   ⚠️ 写法照抄 ColorPickerDialog 本地样式里已验证的 0 尺寸规则,别改回画箭头。 */
+QSpinBox::up-button, QDoubleSpinBox::up-button,
 QSpinBox::down-button, QDoubleSpinBox::down-button {
-subcontrol-origin: border;
-subcontrol-position: bottom right;
-width: 15px;
+width: 0px;
+height: 0px;
 border: none;
-border-left: 1px solid {{border}};
-background: {{window}};
+background: transparent;
 }
-QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: {{accentSoft}}; }
-QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: {{arrowUp}}; width: 8px; height: 8px; }
-QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: {{arrowDown}}; width: 8px; height: 8px; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow,
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { width: 0px; height: 0px; }
 
 /* min-height 撑起整行高度（见上面 QPushButton 处说明）。 */
 QCheckBox, QRadioButton { spacing: 4px; background: transparent; min-height: 24px; }

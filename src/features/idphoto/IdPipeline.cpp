@@ -61,6 +61,48 @@ QImage runIdPipeline(const QImage &cropped, const IdPhotoParams &p, bool *mattin
             for (int x = 0; x < base.width(); ++x)
                 line[x] = qRgba(qRed(line[x]), qGreen(line[x]), qBlue(line[x]), a[x]);
         }
+
+        // 边缘去污染（unmix）：发丝等半透明像素的 RGB 还混着**原背景色**，直接贴新底会出
+        // 一圈亮色光晕/分层（换蓝底时尤其明显）。用 α≈0 的纯背景像素估原背景色 B（取中位数，
+        // 与调色后的 base 同源），按 F = (I − (1−α)·B) / α 还原真前景色再贴新底；
+        // α 接近 0/255 处不做（除法噪声大 / 本就是纯前景）。原背景非均匀（渐变影棚底）时
+        // 单一 B 是近似，证件照底基本均匀，足够消掉光晕。
+        {
+            int cnt = 0;
+            int rs = 0, gs = 0, bs = 0;
+            for (int y = 0; y < base.height(); ++y) {
+                const QRgb *row = reinterpret_cast<const QRgb *>(base.constScanLine(y));
+                const uchar *a = reinterpret_cast<const uchar *>(alpha.constScanLine(y));
+                for (int x = 0; x < base.width(); ++x) {
+                    if (a[x] < 8) {
+                        rs += qRed(row[x]);
+                        gs += qGreen(row[x]);
+                        bs += qBlue(row[x]);
+                        ++cnt;
+                    }
+                }
+            }
+            if (cnt > base.width() * base.height() / 64) {   // 背景采样太少（人像撑满画幅）就不动
+                const QRgb bgOld = qRgb(rs / cnt, gs / cnt, bs / cnt);
+                for (int y = 0; y < person.height(); ++y) {
+                    QRgb *line = reinterpret_cast<QRgb *>(person.scanLine(y));
+                    const uchar *a = reinterpret_cast<const uchar *>(alpha.constScanLine(y));
+                    for (int x = 0; x < person.width(); ++x) {
+                        const int av = a[x];
+                        if (av <= 8 || av >= 250)
+                            continue;
+                        const QRgb c = line[x];
+                        const float af = av / 255.0f;
+                        const float nf = 1.0f - af;
+                        const int fr = int((qRed(c) - nf * qRed(bgOld)) / af + 0.5f);
+                        const int fg = int((qGreen(c) - nf * qGreen(bgOld)) / af + 0.5f);
+                        const int fb = int((qBlue(c) - nf * qBlue(bgOld)) / af + 0.5f);
+                        line[x] = qRgba(std::clamp(fr, 0, 255), std::clamp(fg, 0, 255),
+                                        std::clamp(fb, 0, 255), av);
+                    }
+                }
+            }
+        }
     } else if (p.mattingOn) {
         person = cutoutColorKey(base, p.matting);
     }

@@ -14,6 +14,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QEvent;
 class QLabel;
 class QPushButton;
 class QSpinBox;
@@ -45,6 +46,7 @@ private slots:
     void onResetParams() override;
     void onImagesChanged();
     void onRun();
+    void onSaveResult();
 
 private:
     void buildParamPages();
@@ -56,6 +58,15 @@ private:
     void refreshRunTip();
     void updateModeUi();
     static QString modelLabel(const QString &key);
+    static QString mattingModelLabel(const QString &key);
+    static QString mattingModelTip(const QString &key);
+    static QString colorizeModelLabel(const QString &key);
+    static QString colorizeModelTip(const QString &key);
+    // 抠图下拉重建（静态常驻档 + rembg/ 本地模型白名单扫描 + 动作项），弹出前经 eventFilter 重跑。
+    void repopulateMattingCombo();
+    // 上色下拉重建（静态 4 档 + colorize/ 本地模型白名单扫描 + 动作项），同上。
+    void repopulateColorizeCombo();
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void refreshEnv();
     // 「输出方式」三件套全在 ui::OutputCard 里（本页只读 outMode()）。
     // ⚠️ 本页目录按钮是五页里唯一不走 ui::syncDirButton 的（全路径写在按钮上）—— 经 OutputSpec::syncDirButton 保留。
@@ -89,11 +100,15 @@ private:
 
     QComboBox *mode_ = nullptr;
     QComboBox *model_ = nullptr;
+    QComboBox *mattingModel_ = nullptr;
+    QString mattingActiveKey_;   // 抠图下拉里最近一次选中的真实模型 key（动作项弹回用）
+    QString colorizeActiveKey_;  // 上色下拉里最近一次选中的真实模型 key（动作项弹回用，同上）
     QCheckBox *bgUpscale_ = nullptr;
     QCheckBox *x16_ = nullptr;
     QComboBox *edgeMode_ = nullptr;
     QComboBox *colorModel_ = nullptr;
     QWidget *modelRow_ = nullptr;
+    QWidget *mattingModelRow_ = nullptr;
     QWidget *bgRow_ = nullptr;
     QWidget *colorRow_ = nullptr;
     QWidget *x16Row_ = nullptr;
@@ -132,14 +147,17 @@ private:
     // 开关只在有产物可比时可用（无对比时置灰，同旧勾选框口径）。
     QWidget *viewRow_ = nullptr;
     ModeSwitch *viewSwitch_ = nullptr;
-    // 「自动保存」开关（默认不勾）：不勾时产物只在预览里看，不写任何文件。
-    ModeSwitch *autoSave_ = nullptr;
+    // 「自动保存」勾选框（默认不勾，住在输出卡「输出方式」行）：不勾时产物只在预览里看，不写任何文件。
+    QCheckBox *autoSave_ = nullptr;
     QString runInputPath_;            // fileStarted 时记下输入路径，完成后与产物配对进对比视图
     bool hasResultSummary_ = false;   // 跑过一批后页脚是结果汇总，onImagesChanged 别覆盖
     QLabel *totalLabel_ = nullptr;
     QPushButton *runBtn_ = nullptr;
+    // 「保存结果」：「自动保存」不勾时产物只停在预览里，这颗钮把当前预览的产物落盘。
+    QPushButton *saveBtn_ = nullptr;
     QString lastOutput_;
     QString lastInput_;
+    QImage lastResultImage_;   // 最近一次成功产物的图（隐式共享）；画布切回原图时清空
 
     superres::Engine *engine_ = nullptr;
 };

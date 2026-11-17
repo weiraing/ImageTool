@@ -2277,6 +2277,51 @@ int main(int argc, char *argv[])
                 << "（误差 " << labErr << "）\n";
         }
 
+        {
+            // 本地抠图模型（用户自下载，key = "u:<文件名>"）：文件名白名单分类 +
+            // rembg/ 目录扫描 + key→(文件,口径) 解析。纯逻辑，不依赖真模型文件。
+            MattingKind k;
+            const bool whitelist =
+                mattingKindForFile(QStringLiteral("u2net_test.onnx"), k) && k == MattingKind::U2Net
+                && mattingKindForFile(QStringLiteral("silueta-x.onnx"), k) && k == MattingKind::U2Net
+                && mattingKindForFile(QStringLiteral("my_isnet-anime.onnx"), k) && k == MattingKind::IsnetAnime
+                && mattingKindForFile(QStringLiteral("isnet-general-x.onnx"), k) && k == MattingKind::IsnetGeneral
+                && mattingKindForFile(QStringLiteral("BiRefNet-DIS.onnx"), k) && k == MattingKind::BiRefNet
+                && mattingKindForFile(QStringLiteral("bria-rmbg-2.0.onnx"), k) && k == MattingKind::BiRefNet;
+            const bool rejectsUnknown =
+                !mattingKindForFile(QStringLiteral("foo.onnx"), k)
+                && !mattingKindForFile(QStringLiteral("rmbg.onnx"), k);
+            out << "  抠图文件名白名单分类：" << (whitelist ? "✓" : "✗")
+                << "；未知名拒绝（严格白名单）：" << (rejectsUnknown ? "✓" : "✗") << "\n";
+
+            const QString tmpRoot = QDir::tempPath() + QStringLiteral("/imtool_coretest_rembg");
+            QDir(tmpRoot).removeRecursively();
+            QDir().mkpath(tmpRoot + QStringLiteral("/rembg"));
+            for (const QString &f : {QStringLiteral("u2net_test.onnx"), QStringLiteral("foo.onnx"),
+                                     QStringLiteral("isnet-anime.onnx"),
+                                     QStringLiteral("isnet-general-use.onnx")}) {
+                QFile f2(tmpRoot + QStringLiteral("/rembg/") + f);
+                if (f2.open(QIODevice::WriteOnly))
+                    f2.write("dummy", 5);
+            }
+            const auto extras = scanExtraMattingModels(tmpRoot);
+            const bool scanOk = extras.size() == 1 && extras.first().key == QStringLiteral("u:u2net_test.onnx")
+                             && extras.first().file == QStringLiteral("u2net_test.onnx")
+                             && extras.first().kind == MattingKind::U2Net;
+            out << "  rembg/ 本地模型扫描（静态表排除 + 白名单丢弃 foo）：" << (scanOk ? "✓" : "✗") << "\n";
+
+            const MattingModelSpec byKey = mattingModelByKey(QStringLiteral("u:u2net_test.onnx"));
+            const bool keyOk = byKey.file == QStringLiteral("u2net_test.onnx")
+                            && byKey.kind == MattingKind::U2Net
+                            && mattingModelByKey(QStringLiteral("u:foo.onnx")).key == QStringLiteral("anime");
+            EngineEnv tmpEnv;
+            tmpEnv.modelsRoot = tmpRoot;
+            const bool pathOk = mattingFileFor(tmpEnv, QStringLiteral("u:u2net_test.onnx"))
+                                == tmpRoot + QStringLiteral("/rembg/u2net_test.onnx");
+            out << "  \"u:\" key 解析（含未知回落 anime / 文件路径拼接）：" << (keyOk && pathOk ? "✓" : "✗") << "\n";
+            QDir(tmpRoot).removeRecursively();
+        }
+
         const QString modelsRoot = QStringLiteral(
             "C:/Users/rain/Documents/ImageTool/models");
         const EngineEnv env = detectEngine(modelsRoot);
@@ -2353,8 +2398,9 @@ int main(int argc, char *argv[])
                 QString err;
                 QImage out2;
                 Progress noCancel;
-                const bool ok = removeBackground(env.modelsRoot + QStringLiteral("/matting/u2netp.onnx"),
-                                                 src, out2, 127, "cpu", err, noCancel);
+                const bool ok = removeBackground(env.modelsRoot + QStringLiteral("/rembg/u2netp.onnx"),
+                                                 MattingKind::U2Net, src, out2, 127, "cpu", err,
+                                                 noCancel);
                 int alphaValues = 0;
                 if (ok && out2.format() == QImage::Format_ARGB32) {
                     QSet<int> levels;
@@ -2478,11 +2524,13 @@ int main(int argc, char *argv[])
 
         struct ModeDef { algo::RemoveMode m; const char *name; };
         // ⚠️ 加模式要在这里同步加一行（否则新档位拿不到回归覆盖）。
+        // ⚠️ 例外：AiLama/AiMigan（AI 模型修补）**故意不进**本表——它们依赖
+        //    models/inpaint/ 的模型文件，无模型环境会让 coretest 误红；覆盖在 samplebench + 人工目检。
         const ModeDef modeDefs[] = {
             {algo::RemoveMode::Smooth, "平滑填充"},
             {algo::RemoveMode::Edge, "边缘填充"},
             {algo::RemoveMode::Texture, "纹理修补"},
-            {algo::RemoveMode::Ai, "AI 修补"},
+            {algo::RemoveMode::Sample, "取样修补"},
             {algo::RemoveMode::Texture2, "纹理修补(2)"},
         };
 

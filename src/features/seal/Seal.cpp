@@ -7,6 +7,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <functional>
 #include <QRandomGenerator>
 #include <QStringList>
 #include <QtMath>
@@ -16,6 +17,15 @@ namespace seal {
 namespace {
 
 constexpr qreal kDegPerRad = 180.0 / M_PI;
+
+// 老化/斑点做旧在三个渲染里都要用（定义在下方），先声明。
+void applyAging(QImage &img, const QColor &color, int level);
+void applySpotAging(QImage &img, int level);
+// 做旧边界采样器：t ∈ [0,1) → 边界点；出参 tangent = 该点切向角（弧度）。
+// 圆/椭 = 外环椭圆参数式；方 = 边框矩形周长（上→右→下→左）。
+using SealBoundaryFn = std::function<QPointF(qreal, qreal *)>;
+void applyRoughEdge(QImage &img, const EdgeFx &fx, const SealBoundaryFn &boundary);
+void applySecurityPattern(QImage &img, const EdgeFx &fx, const SealBoundaryFn &boundary);
 
 // 字符间距（像素）折算成该半径处的角距（度）。
 qreal extraGapDeg(qreal radiusPx, qreal spacingPx)
@@ -106,10 +116,11 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
         p.setPen(pen);
     }
 
-    // 内环半径：落在主文字弧的内侧，随主字号一起缩放才不会压字；⚠️ 文字弧要给外环让够：字形外缘 ≈ textR + 0.55×行高，太贴边会顶穿双外环。
-    const qreal textR = R - rp.ringWidth / 2.0 - rp.fontSize * 0.75 - 4.0;
-    // ri 内缩线宽的一半：线宽向外扩的部分被补回，内环外径不随厚度变大
-    const qreal ri = textR - rp.fontSize * 1.55 - rp.innerRingWidth / 2.0;
+    // 内环圈半径 = 显式参数（原由主文字弧派生，跨卡耦合已拆除）；⚠️ 文字弧要给外环让够：字形外缘 ≈ textR + 0.55×行高，太贴边会顶穿双外环。
+    // 边距 = 主文字到外环圈的距离（原版固定 4，2026-11-15 起为用户参数 rTextMargin）
+    const qreal textR = R - rp.ringWidth / 2.0 - rp.fontSize * 0.75 - rp.textMargin;
+    // ri 内缩线宽的一半：线宽向外扩的部分被补回，「半径」即内环外径、变厚只向内长（与外环同口径）
+    const qreal ri = rp.innerRadius - rp.innerRingWidth / 2.0;
     if (rp.innerRing && rp.innerRingWidth > 0) {
         QPen ring(pen);
         ring.setWidthF(rp.innerRingWidth);
@@ -122,45 +133,23 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
     if (!rp.mainText.trimmed().isEmpty()) {
         const qreal extraGap = extraGapDeg(textR, rp.charSpacing);
         const QVector<double> angles =
-            arcTopAngles(rp.mainText.size(), rp.arcAngle, rp.arcOffset, extraGap);
-        const QPointF tc(c.x() + rp.shiftX, c.y() + rp.shiftY);
-        drawArcText(p, tc, textR, angles, rp.mainText, mainFont, true, rp.charWidth);
+            arcTopAngles(rp.mainText.size(), rp.arcAngle, 0.0, extraGap);
+        drawArcText(p, c, textR, angles, rp.mainText, mainFont, true, rp.charWidth);
     }
 
     // 下弧附文/底部横排/内环文字的落位互相让路：附文占掉的位置，底部横排往下顺延。
-    const QString riderTexts[3] = {rp.rider1, rp.rider2, rp.rider3};
-    const int riderSizes[3] = {rp.rider1Size, rp.rider2Size, rp.rider3Size};
-    const int riderShifts[3] = {rp.rider1Shift, rp.rider2Shift, rp.rider3Shift};
-    const QFont smallFont = font;
-    // 下弧跨度：每字最多摊 ~40°（字数少时 132° 会把两个字的弧拉到环的两侧去）。
-    const auto bottomSpan = [](int count, double base) {
-        return qBound(20.0, qMin(base, 40.0 * qMax(1, count)), 180.0);
+    // 未启用的附文（附N ☐ 未勾）视同空串：弧形/平行两种排版都按跳过空附文的既有口径走
+    const QString riderTexts[3] = {
+        rp.rider1On ? rp.rider1 : QString(),
+        rp.rider2On ? rp.rider2 : QString(),
+        rp.rider3On ? rp.rider3 : QString(),
     };
-
-    if (rp.riderLayout == RiderLayout::Arc) {
-        const QString joined = [&] {
-            QStringList lines;
-            for (const QString &t : riderTexts)
-                if (!t.trimmed().isEmpty())
-                    lines << t.trimmed();
-            return lines.join(QChar(0x3000));   // 全角空格连接，弧上留出词距
-        }();
-        if (!joined.isEmpty()) {
-            // 弧形附文共用一条弧：字号取三条附文里最大的（各自独立字号是平行排列的语义）
-            int maxSize = 8;
-            for (int i = 0; i < 3; ++i)
-                if (!riderTexts[i].trimmed().isEmpty())
-                    maxSize = qMax(maxSize, riderSizes[i]);
-            QFont f = smallFont;
-            f.setPixelSize(qMax(8, maxSize));
-            const qreal riderR = textR - rp.fontSize * 1.55 - rp.innerRingWidth;
-            const qreal extraGap = extraGapDeg(riderR, rp.charSpacing);
-            drawArcText(p, c, riderR,
-                        arcBottomAngles(joined.size(), bottomSpan(joined.size(), rp.arcAngle * 0.6),
-                                        0.0, extraGap),
-                        joined, f, false, rp.riderCharWidth);
-        }
-    }
+    const int riderSizes[3] = {rp.rider1Size, rp.rider2Size, rp.rider3Size};
+    const int riderSpacings[3] = {rp.rider1Spacing, rp.rider2Spacing, rp.rider3Spacing};
+    const int riderCharWidths[3] = {rp.rider1CharWidth, rp.rider2CharWidth, rp.rider3CharWidth};
+    const RiderLayout riderLayouts[3] = {rp.rider1Layout, rp.rider2Layout, rp.rider3Layout};
+    const int riderDists[3] = {rp.rider1Dist, rp.rider2Dist, rp.rider3Dist};
+    const QFont smallFont = font;
 
     // 中心图案：预设贴图按印章色染色缩放（复刻原工具 ImageList 四色版本=同图染色的行为）；贴图缺失时 0 号实心五角星退回矢量绘制；图片模式读不到图就留空（validate 已挡大部分）。
     const qreal centerR = R * rp.centerSize / 230.0;
@@ -199,52 +188,89 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
         }
     }
 
-    // 图案居中后附文必须从图案下缘起排；行距按各条自己的字号，否则三行会顶穿外环
-    qreal riderEndY = -1.0;
-    const qreal riderStretch = qBound(20, rp.riderCharWidth, 400) / 100.0;
-    if (rp.riderLayout == RiderLayout::Parallel) {
-        qreal y = patternBottom + qMax<qreal>(6.0, R * 0.02);
-        bool drew = false;
-        for (int i = 0; i < 3; ++i) {
-            if (riderTexts[i].trimmed().isEmpty())
-                continue;
-            // 每条附文独立字号 + 上下移（复刻原版三条附文各自可调）
-            QFont f = smallFont;
-            f.setPixelSize(qMax(8, riderSizes[i]));
-            p.setFont(f);
-            const QFontMetricsF fm(f);
-            // 附文字宽：逐字横向拉伸（QFont::setStretch 对多数中文字体无效）
-            const qreal total = fm.horizontalAdvance(riderTexts[i].trimmed()) * riderStretch;
-            p.save();
-            p.translate((width - total) / 2.0, y + riderShifts[i]);
-            p.scale(riderStretch, 1.0);
-            p.drawText(QPointF(0, fm.ascent()), riderTexts[i].trimmed());
-            p.restore();
-            y += fm.height() * 1.25;
-            drew = true;
+    // 附文逐条独立渲染（用户版式）：排列 = 弧形（各自独立弧，半径 = 弧基准 + 中心位移）
+    // 或水平（图案下缘起竖排堆叠 + 中心位移）；字距 = 弧走角距增量、水平走 QFont 字距；
+    // 字宽 = 逐字横向拉伸；中心位移正 = 向外朝主文字方向、负 = 向中心方向
+    // 弧形附文与主体/内环/图案卡解耦（卡片参数互不影响）：跨度按附文自身字宽推导、
+    // 半径锚定外环 R 减固定内缩 —— 主体 正文尺寸/字距/夹角/边距、图案卡 印章厚度、
+    // 内环卡 厚度都不再牵动附文弧（出厂 = 水平排列，不受本段影响）
+    constexpr qreal kRiderArcInset = 3.0 + 44 * 2.3 + 4.0 + 2.0;   // 厚度6/2+正文44×2.3+边距4+内环2
+    qreal parallelY = patternBottom + qMax<qreal>(6.0, R * 0.02);
+    const qreal riderArcBase = R - kRiderArcInset;
+    for (int i = 0; i < 3; ++i) {
+        const QString text = riderTexts[i].trimmed();
+        if (text.isEmpty())
+            continue;
+        // 字距统一口径 = 字间像素空隙（0 = 紧排，负 = 重叠收紧），弧形/水平两种排版一致；
+        // 不用 Qt letterSpacing（按字计入且含末字后空距，与像素语义对不上）
+        QFont f = smallFont;
+        f.setPixelSize(qMax(8, riderSizes[i]));
+        const QFontMetricsF fm(f);
+        const qreal stretch = qBound(20, riderCharWidths[i], 400) / 100.0;
+        if (riderLayouts[i] == RiderLayout::Arc) {
+            const qreal riderR = riderArcBase + riderDists[i];
+            // 弧形跨度按字形实际宽推导：首末字中心距 = (n-1)×字宽 + (n-1)×字距（像素转角距），
+            // 字距才真正等于字间像素空隙（固定 144° 基础跨度会把字距淹没在 48°/字的稀排里）
+            const qreal advDeg = fm.horizontalAdvance(text.at(0)) * stretch
+                                 / qMax<qreal>(1.0, riderR) * kDegPerRad;
+            const qreal gapDeg = extraGapDeg(riderR, qreal(riderSpacings[i]));
+            drawArcText(p, c, riderR,
+                        arcBottomAngles(text.size(),
+                                        (text.size() - 1) * advDeg, 0.0, gapDeg),
+                        text, f, false, riderCharWidths[i]);
+        } else {
+            qreal ink = 0.0;
+            for (const QChar ch : text)
+                ink += fm.horizontalAdvance(ch) * stretch;
+            ink += qreal(text.size() - 1) * riderSpacings[i];
+            qreal penX = (width - ink) / 2.0;
+            const qreal y = parallelY + riderDists[i];
+            for (const QChar ch : text) {
+                p.save();
+                p.translate(penX, y);
+                p.scale(stretch, 1.0);
+                p.drawText(QPointF(0, fm.ascent()), QString(ch));
+                p.restore();
+                penX += fm.horizontalAdvance(ch) * stretch + riderSpacings[i];
+            }
+            parallelY += fm.height() * 1.25;
         }
-        if (drew)
-            riderEndY = y;
     }
 
+    // 下弧文字独立小类：字号用自己的 bottomSize（原为 附文一字号×1.1 隐式派生）、
+    // 中心位移 = 文字行中心到章心的距离（半径之内，只依赖自身参数与画布）——
+    // 附文字号/中心位移、正文字号/边距都不再牵动它
     QFont bottomFont = smallFont;
-    bottomFont.setPixelSize(qMax(8, qRound(rp.rider1Size * 1.1)));
+    bottomFont.setPixelSize(qMax(8, rp.bottomSize));
     const QFontMetricsF bottomFm(bottomFont);
-    // 有平行附文时下弧文字与对比线都顺延到附文下面，否则会直接压在附文上
-    const qreal bottomY = riderEndY > 0
-                              ? qMin(riderEndY + 6.0, c.y() + textR - bottomFm.height())
-                              : c.y() + textR * 0.68;
-    if (!rp.bottomText.trimmed().isEmpty()) {
+    const qreal bottomY = c.y() + rp.bottomDist - bottomFm.height() / 2.0;
+    // 下弧文字与附文同口径：逐字步进（字距 = 字间像素空隙、字宽 = % 拉伸），
+    // 中心位移 = 相对环底锚点的上下偏移（正 = 远离章心向环底下移）
+    const QString bottomTrim = rp.bottomText.trimmed();
+    const qreal bStretch = qBound(20, rp.bottomCharWidth, 400) / 100.0;
+    qreal bottomInk = 0.0;
+    if (!bottomTrim.isEmpty()) {
+        for (const QChar ch : bottomTrim)
+            bottomInk += bottomFm.horizontalAdvance(ch) * bStretch;
+        bottomInk += qreal(bottomTrim.size() - 1) * rp.bottomSpacing;
+        qreal penX = (width - bottomInk) / 2.0;
+        const qreal y = bottomY;
         p.setFont(bottomFont);
-        p.drawText(QRectF(0, bottomY, width, bottomFm.height()), Qt::AlignHCenter,
-                   rp.bottomText);
+        for (const QChar ch : bottomTrim) {
+            p.save();
+            p.translate(penX, y);
+            p.scale(bStretch, 1.0);
+            p.drawText(QPointF(0, bottomFm.ascent()), QString(ch));
+            p.restore();
+            penX += bottomFm.horizontalAdvance(ch) * bStretch + rp.bottomSpacing;
+        }
     }
-    // 对比线是独立开关：下弧文字为空时也要画，否则勾了却什么都没有
+    // 对比线是独立开关：下弧文字为空时也要画，否则勾了却什么都没有；贴下弧文字行两侧随位移
     if (rp.guideLines && rp.guideLineLength > 0) {
         const qreal lineY = bottomY + bottomFm.height() / 2.0 + rp.guideShift;
-        const qreal gap = rp.bottomText.trimmed().isEmpty()
+        const qreal gap = bottomTrim.isEmpty()
                               ? qMax<qreal>(8.0, R * 0.06)
-                              : bottomFm.horizontalAdvance(rp.bottomText) / 2.0 + 8.0;
+                              : bottomInk / 2.0 + 8.0;
         QPen guide(pen);
         guide.setWidthF(qMax<qreal>(1.0, rp.guideLineWidth));
         guide.setCapStyle(Qt::FlatCap);
@@ -256,88 +282,138 @@ QImage renderRound(const RoundParams &rp, const QFont &font, const QColor &color
         p.setPen(pen);
     }
 
-    // 内环文字排上弧：下弧被中心图案与附文占满，排下方必然互相压字
+    // 内环文字独立小类：距离 = 文字中心到章心的距离（半径之内）、位置 = 内环内上弧/下弧
+    // （出厂下弧，字头朝章心）、字距独立、跨度按字宽自动推导、字宽恒 100%；
+    // 内环圈半径为显式参数（innerRadius），与文字位置互不影响
     if (rp.innerRing && !rp.innerText.trimmed().isEmpty()) {
         QFont f = smallFont;
         f.setPixelSize(qMax(8, rp.innerFontSize));
         f.setBold(rp.innerBold);
-        // 环带只有内环线与中心图案之间那点宽度：给图案留够，粗环时宁可贴线也别压图案
-        const qreal innerTextR = qMax(centerR + rp.innerFontSize * 0.6,
-                                      ri - rp.innerRingWidth / 2.0 - rp.innerFontSize * 0.5);
-        const qreal extraGap = extraGapDeg(innerTextR, rp.charSpacing);
-        // ⚠️ 内环夹角是用户显式参数，直接生效——不能套 bottomSpan 的「每字 40°」上限（那是给无参数、自动推算跨度用的，套上后字数少时夹角怎么调都不动）。
-        const double innerSpan = qBound(20.0, rp.innerArcAngle, 350.0);
-        drawArcText(p, c, innerTextR,
-                    arcTopAngles(rp.innerText.size(), innerSpan,
-                                 -rp.innerArcOffset, extraGap),
-                    rp.innerText, f, true, rp.charWidth);
+        const QFontMetricsF ifm(f);
+        const qreal innerTextR = rp.innerDist;
+        const qreal advDeg = ifm.horizontalAdvance(rp.innerText.at(0))
+                             / qMax<qreal>(1.0, innerTextR) * kDegPerRad;
+        const qreal extraGap = extraGapDeg(innerTextR, qreal(rp.innerSpacing));
+        if (rp.innerPos == InnerPos::Top) {
+            drawArcText(p, c, innerTextR,
+                        arcTopAngles(rp.innerText.size(),
+                                     (rp.innerText.size() - 1) * advDeg, 0.0, extraGap),
+                        rp.innerText, f, true, 100);
+        } else {
+            drawArcText(p, c, innerTextR,
+                        arcBottomAngles(rp.innerText.size(),
+                                        (rp.innerText.size() - 1) * advDeg, 0.0, extraGap),
+                        rp.innerText, f, false, 100);
+        }
     }
 
     p.end();
+    const auto roundBoundary = [c, R](qreal t, qreal *tangent) {
+        const qreal a = t * 2 * M_PI;
+        *tangent = qAtan2(qCos(a), -qSin(a));   // 圆切向 = 半径角 + 90°
+        return QPointF(c.x() + R * qCos(a), c.y() + R * qSin(a));
+    };
+    applyRoughEdge(img, rp.edge, roundBoundary);
+    applySecurityPattern(img, rp.edge, roundBoundary);
+    if (rp.aging)
+        applyAging(img, color, rp.agingLevel);
+    if (rp.spotAging)
+        applySpotAging(img, rp.spotLevel);
     return img;
 }
 
-QImage renderSquare(const SquareParams &sp, const QFont &font, const QColor &color,
-                    int width, int height)
+
+// 站方方形章（raybyte /api/tools/stamp/square/render 口径，直调其接口同字重复标定）：
+// 画布 = 印面边长 + 20（四周 10px 透明 padding，站方 SQUARE_LOGICAL_PADDING = 10）。
+// 外边线 = 矩形 (10,10,size,size) 内侧描边；双线边框开时内边线再内缩「外线+间距」。
+// 文字网格：槽位总跨 = size − 2·inset − 4（inset = 边线组相对印面边缘的内缩，含 2px/边余量，
+// ⚠️ 不扣 10px padding —— 槽位可侵入 padding 区），以印面中心对称展开；
+// 列距 = 跨 ÷ 列数、行距 = 跨 ÷ 行数；列数 = ceil(√n)、行数 = ceil(n/列数)；
+// 自动字号 = 槽距 × 0.92（同字重复实测：180/槽距80→≈74、240/槽距110→≈101）；手动字号不钳制。
+QImage renderSquare(const SquareParams &sp, const QFont &font, const QColor &color, int size)
 {
-    QImage img(width, height, QImage::Format_ARGB32_Premultiplied);
+    constexpr int kPad = 10;
+    const int canvas = size + kPad * 2;
+    QImage img(canvas, canvas, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
 
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::TextAntialiasing, true);
-    QPen pen(color);
-    p.setPen(pen);
 
-    const qreal m = sp.frameWidth / 2.0 + 4.0;
-    if (sp.frameWidth > 0) {
-        pen.setWidthF(sp.frameWidth);
-        p.setPen(pen);
-        p.drawRect(QRectF(m, m, width - m * 2.0, height - m * 2.0));
+    int inset = 0;   // 边线组相对印面边缘的总内缩
+    if (sp.outerBorder > 0) {
+        const qreal ow = qBound(1, sp.outerBorder, 10);
+        const qreal half = ow / 2.0;
+        p.setPen(QPen(color, ow));
+        p.drawRect(QRectF(kPad + half, kPad + half, size - ow, size - ow));
+        inset += qRound(ow);
+    }
+    if (sp.doubleBorder && sp.innerBorder > 0) {
+        const qreal iw = qBound(1, sp.innerBorder, 5);
+        const qreal gap = qMax(0, sp.borderGap);
+        const qreal half = iw / 2.0;
+        p.setPen(QPen(color, iw));
+        p.drawRect(QRectF(kPad + inset + gap + half, kPad + inset + gap + half,
+                          size - 2 * (inset + gap) - iw, size - 2 * (inset + gap) - iw));
+        inset += qRound(gap + iw);
     }
 
     const QString text = sp.text;
-    QVector<QPoint> cells = squareGridCells(text.size(), qMax(1, sp.charsPerCol));
-    const int cols = cells.isEmpty() ? 1 : (cells.last().x() + 1);
+    if (!text.trimmed().isEmpty()) {
+        const int n = text.size();
+        const int cols = n == 1 ? 1 : qCeil(qSqrt(n));
+        const int rows = qCeil(n / qreal(cols));
+        const qreal span = size - 2.0 * inset - 4.0;
+        const qreal pitchH = span / cols;
+        const qreal pitchV = span / rows;
+        const qreal fs = sp.fontSize > 0 ? sp.fontSize : pitchH * 0.92;
+        QFont f = font;
+        f.setPixelSize(qMax(4, qRound(fs)));
+        p.setFont(f);
+        const QFontMetricsF fm(f);
 
-    QFont f = font;
-    f.setPixelSize(qMax(8, sp.fontSize));
-    f.setBold(sp.bold);
-    p.setFont(f);
-    const QFontMetricsF fm(f);
-    // 字符宽度：逐字横向拉伸（⚠️ QFont::setStretch 对多数中文字体不生效，别用它）
-    const qreal stretch = qBound(50, sp.charWidth, 200) / 100.0;
-
-    // 四边微调：正 = 文字向内缩。基础内边距 = 框厚 + 一个字的呼吸空隙。
-    const qreal padT = m + sp.frameWidth / 2.0 + sp.fontSize * 0.15 + sp.padTop;
-    const qreal padB = m + sp.frameWidth / 2.0 + sp.fontSize * 0.15 + sp.padBottom;
-    const qreal padL = m + sp.frameWidth / 2.0 + sp.fontSize * 0.15 + sp.padLeft;
-    const qreal padR = m + sp.frameWidth / 2.0 + sp.fontSize * 0.15 + sp.padRight;
-
-    // 网格步距由字号决定、居中成块；可用空间放不下时收缩步距防溢出（字本身不缩，允许轻微挤压）。
-    const qreal availW = width - padL - padR;
-    const qreal availH = height - padT - padB;
-    const qreal pitch = qMin<qreal>(sp.fontSize + sp.charSpacing,
-                                   qMin(availW / qMax(1, cols), availH / qMax(1, sp.charsPerCol)));
-    const qreal gridW = pitch * cols - sp.charSpacing;
-    const qreal gridH = pitch * qMax(1, sp.charsPerCol) - sp.charSpacing;
-
-    for (int i = 0; i < cells.size() && i < text.size(); ++i) {
-        const QPoint cell = cells.at(i);
-        // col 0 = 最右列（右起竖排）：屏幕 x 从左往右增 ⇒ 用 (cols-1-col) 镜像
-        const qreal cx = padL + (availW - gridW) / 2.0 + (cols - 1 - cell.x()) * pitch
-                         + (pitch - sp.charSpacing) / 2.0;
-        const qreal cy = padT + (availH - gridH) / 2.0 + cell.y() * pitch + (pitch - sp.charSpacing) / 2.0;
-        const QString ch = QString(text.at(i));
-        const qreal w = fm.horizontalAdvance(ch);
-        p.save();
-        p.translate(cx, cy);
-        p.scale(stretch, 1.0);
-        p.drawText(QPointF(-w / 2.0, -fm.ascent() / 2.0 + fm.height() * 0.06), ch);
-        p.restore();
+        const qreal cx0 = kPad + size / 2.0;   // 印面中心 = 画布中心
+        const qreal cy0 = kPad + size / 2.0;
+        const QVector<QPoint> cells = squareGridCells(n);
+        for (int i = 0; i < n; ++i) {
+            const QPoint cell = cells.at(i);
+            // col = 行内自右数列号：屏幕 x 从左往右增 ⇒ 用 (cols-1-col) 镜像；网格按中心对称展开
+            const qreal cx = cx0 + ((cols - 1 - cell.x()) - (cols - 1) / 2.0) * pitchH;
+            const qreal cy = cy0 + (cell.y() - (rows - 1) / 2.0) * pitchV;
+            const QString ch = QString(text.at(i));
+            const qreal w = fm.horizontalAdvance(ch);
+            // 垂直按 em 盒居中（对齐站方 Skia textBaseline=middle）；按 -ascent/2 摆会把
+            // 整格字抬高约 0.7 个字号，首行直接裁出画布顶
+            p.drawText(QPointF(cx - w / 2.0, cy + (fm.ascent() - fm.descent()) / 2.0), ch);
+        }
     }
 
     p.end();
+    // 方章沿边框矩形外缘周长撒斑（站方原样传椭圆 ⇒ 咬环只擦到四边中点，方形章等于无效）
+    const auto squareBoundary = [kPad, size](qreal t, qreal *tangent) {
+        const qreal d = t * size * 4.0;   // 周长 = 4×size，顺时针 上→右→下→左
+        if (d < size) {
+            *tangent = 0.0;
+            return QPointF(kPad + d, kPad);
+        }
+        if (d < size * 2) {
+            *tangent = M_PI / 2.0;
+            return QPointF(kPad + size, kPad + (d - size));
+        }
+        if (d < size * 3) {
+            *tangent = M_PI;
+            return QPointF(kPad + size - (d - size * 2), kPad + size);
+        }
+        *tangent = -M_PI / 2.0;
+        return QPointF(kPad, kPad + size - (d - size * 3));
+    };
+    applyRoughEdge(img, sp.edge, squareBoundary);
+    applySecurityPattern(img, sp.edge, squareBoundary);
+    if (sp.aging)
+        applyAging(img, color, sp.agingLevel);
+    if (sp.spotAging)
+        applySpotAging(img, sp.spotLevel);
     return img;
 }
 
@@ -350,7 +426,8 @@ QVector<double> arcTopAngles(int count, double spanDeg, double offsetDeg, double
         return angles;
     if (count == 1)   // 单字无弧可铺，停在弧心（否则 240° 夹角会把孤字甩到 -30°）
         return {90.0 + offsetDeg};
-    const double eff = qMax(0.0, spanDeg) + qMax(0, count - 1) * qMax(0.0, extraGapDeg);
+    // extraGap 允许为负（内环字距「负 = 收紧」），总跨度钳 ≥0 防字符序反转；主文字只传 ≥0
+    const double eff = qMax(0.0, qMax(0.0, spanDeg) + qMax(0, count - 1) * extraGapDeg);
     const double step = eff / (count - 1);
     angles.reserve(count);
     for (int i = 0; i < count; ++i)
@@ -365,7 +442,9 @@ QVector<double> arcBottomAngles(int count, double spanDeg, double offsetDeg, dou
         return angles;
     if (count == 1)
         return {270.0 - offsetDeg};
-    const double eff = qMax(0.0, spanDeg) + qMax(0, count - 1) * qMax(0.0, extraGapDeg);
+    // extraGap 允许为负（附文字距「负 = 收紧」）：负值把字符间角距压小，总跨度钳 ≥0
+    // 防字符序反转；主文字/内环只传 ≥0（charSpacing 无负档），行为不变
+    const double eff = qMax(0.0, qMax(0.0, spanDeg) + qMax(0, count - 1) * extraGapDeg);
     const double step = eff / (count - 1);
     angles.reserve(count);
     for (int i = 0; i < count; ++i)
@@ -379,20 +458,17 @@ QPointF polarPoint(const QPointF &center, qreal radius, double angleDeg)
     return QPointF(center.x() + radius * qCos(rad), center.y() - radius * qSin(rad));
 }
 
-QVector<QPoint> squareGridCells(int charCount, int charsPerCol)
+// 站方网格：列数 = ceil(√n)；第 i 字 = (行内自右数列号, 行号)。行优先、每行右→左、行自上而下
+// （站方注释「右上→左上→右下→左下」），末行不满时右侧照常占位、左侧留空（5 字 = 下行右 2 格）。
+QVector<QPoint> squareGridCells(int charCount)
 {
     QVector<QPoint> cells;
-    if (charCount <= 0 || charsPerCol <= 0)
+    if (charCount <= 0)
         return cells;
-    const int cols = (charCount + charsPerCol - 1) / charsPerCol;
-    const int lastColCount = charCount - (cols - 1) * charsPerCol;
-    const int lastOffset = (charsPerCol - lastColCount) / 2;   // 末列不满时垂直居中
+    const int cols = qCeil(qSqrt(charCount));
     cells.reserve(charCount);
-    for (int i = 0; i < charCount; ++i) {
-        const int col = i / charsPerCol;
-        const int row = i % charsPerCol + (col == cols - 1 ? lastOffset : 0);
-        cells << QPoint(col, row);
-    }
+    for (int i = 0; i < charCount; ++i)
+        cells << QPoint(i % cols, i / cols);
     return cells;
 }
 
@@ -589,6 +665,135 @@ void applyAging(QImage &img, const QColor &color, int level)
     img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
+// 毛边（drawstamp addRoughEdge 移植 + 形状边界适配）：沿印章外边界等分 points 个采样位，
+// 每位掷（1−概率）命中一枚 destination-out 全透擦除圆斑，斑心贴边界（半咬出缺口）——
+// 斑径 = width×mmPx ×（1 + rand×(height−1)×rand）（height 放大随机深度；站方原式
+// maxDepth = 线宽×height×0.01 使高度形同虚设，改挂到基础斑径上才真可控）。
+// ⚠️ 边界回调按形状给：圆/椭 = 外环椭圆，方 = 边框矩形周长——椭圆咬环在矩形章上只会
+// 擦到四边中点（站方原样），方章必须沿矩形周长撒斑才有效。固定种子免刷新。
+void applyRoughEdge(QImage &img, const EdgeFx &fx, const SealBoundaryFn &boundary)
+{
+    if (!fx.roughEdge)
+        return;
+    const qreal mmPx = qMax(img.width(), img.height()) / 40.0;   // 40mm 印章口径：1mm ≈ 10px
+    const qreal base = fx.roughEdgeWidth * mmPx;
+    const qreal extra = base * qMax<qreal>(0.0, fx.roughEdgeHeight - 1.0);
+    QRandomGenerator rng(0x8E0F7E1C);   // 固定种子（毛边）
+    QPainter p(&img);
+    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(Qt::NoPen);
+    p.setBrush(Qt::white);
+    for (int u = 0; u < fx.roughEdgePoints; ++u) {
+        qreal tangent = 0;
+        QPointF pt = boundary(qreal(u) / fx.roughEdgePoints, &tangent);
+        if (rng.generateDouble() <= fx.roughEdgeProbability)
+            continue;                       // 站方：rand > 概率 才生斑（值越大缺口越少）
+        // 偏移沿外法线（顺时针行走 ⇒ 外法向 = 切向 −90°）：正 = 向外、负 = 向内
+        pt += QPointF(qSin(tangent), -qCos(tangent)) * fx.roughEdgeShift;
+        const qreal r = base + rng.generateDouble() * extra * rng.generateDouble();
+        p.drawEllipse(pt, r, r);
+    }
+    p.end();
+}
+
+// 防伪纹路（drawstamp drawSecurityPattern 移植 + 形状边界适配）：沿印章外边界随机取
+// count 个点，各画一条「切向 ± 角度范围抖动」的 destination-out 擦除细线 —— 边线上的
+// 刻痕断口（防伪特征）。切向由边界回调给出（圆/椭 = 椭圆切向导数，方 = 边向）。
+void applySecurityPattern(QImage &img, const EdgeFx &fx, const SealBoundaryFn &boundary)
+{
+    if (!fx.securityPattern)
+        return;
+    const qreal mmPx = qMax(img.width(), img.height()) / 40.0;   // 40mm 印章口径
+    QRandomGenerator rng(0x5EC9C17);    // 固定种子（防伪纹路）
+    QPainter p(&img);
+    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QPen pen(Qt::white);
+    pen.setWidthF(qMax<qreal>(1.0, fx.securityPatternWidth * mmPx));
+    pen.setCapStyle(Qt::RoundCap);
+    p.setPen(pen);
+    const qreal angleRange = fx.securityPatternAngleRange * M_PI / 180.0;
+    for (int i = 0; i < fx.securityPatternCount; ++i) {
+        qreal tangent = 0;
+        const QPointF pt = boundary(rng.generateDouble(), &tangent);
+        const qreal lineAngle = tangent + (rng.generateDouble() - 0.5) * angleRange;
+        const qreal half = fx.securityPatternLength * mmPx / 2.0;
+        p.drawLine(QPointF(pt.x() - half * qCos(lineAngle), pt.y() - half * qSin(lineAngle)),
+                   QPointF(pt.x() + half * qCos(lineAngle), pt.y() + half * qSin(lineAngle)));
+    }
+    p.end();
+}
+
+// 斑点腐蚀（drawstamp.com/maker addAgingEffect + addCircularNoise 移植）：着墨区（画布中心
+// 半径内 alpha>0 的像素）撒圆形擦除斑 —— 每个候选点按种子分档：40% 擦小斑（直径 1~4px，
+// α 减 0~200×强度）、5% 擦强斑（直径 2~7px，α 减 5~250×强度）、20% 单点褪色（α 减
+// 0~50×强度）；只擦不加深，与老化（applyAging）可叠加；⚠️ 固定种子 —— 同参数渲染必须稳定。
+void applySpotAging(QImage &img, int level)
+{
+    const qreal t = qBound(0, level, 100) / 100.0;
+    const int w = img.width(), h = img.height();
+    const qreal cx = w / 2.0, cy = h / 2.0;
+    const qreal maxR2 = (qMax(w, h) / 2.0) * (qMax(w, h) / 2.0);
+    img = img.convertToFormat(QImage::Format_ARGB32);   // 退预乘：直接改 alpha 不破坏颜色
+    struct Spot {
+        int x, y;
+        qreal size, noise;              // 小斑：直径与 α 减量
+        qreal strongSize, strongNoise;  // 强斑：直径与 α 减量
+        qreal fade;                     // 褪色 α 减量
+        bool small, strong, fadeOn;
+    };
+    QList<Spot> spots;
+    QRandomGenerator rng(0xD57A4E01);   // 固定种子（斑点腐蚀）
+    for (int y = 0; y < h; ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < w; ++x) {
+            if (qAlpha(line[x]) <= 0)
+                continue;
+            const qreal dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+            if (dx * dx + dy * dy > maxR2)
+                continue;
+            // 站方每候选点固定顺序六次 roll：斑径/斑量/强斑径/强斑量/褪色量/档位种子
+            const qreal size = rng.generateDouble() * 3 + 1;
+            const qreal noise = rng.generateDouble() * 200 * t;
+            const qreal strongSize = rng.generateDouble() * 5 + 2;
+            const qreal strongNoise = rng.generateDouble() * 250 * t + 5;
+            const qreal fade = rng.generateDouble() * 50 * t;
+            const qreal seed = rng.generateDouble();
+            spots.append({x, y, size, noise, strongSize, strongNoise, fade,
+                          seed < 0.4, seed < 0.05, seed < 0.2});
+        }
+    }
+    auto eraseDisc = [&img, w, h](qreal px, qreal py, qreal size, qreal amount) {
+        const int half = qCeil(size / 2.0);
+        const qreal r2 = size * size / 4.0;
+        for (int dy = -half; dy <= half; ++dy) {
+            for (int dx = -half; dx <= half; ++dx) {
+                if (dx * dx + dy * dy > r2)
+                    continue;
+                const int ix = qRound(px) + dx, iy = qRound(py) + dy;
+                if (ix < 0 || ix >= w || iy < 0 || iy >= h)
+                    continue;
+                QRgb &pxl = *reinterpret_cast<QRgb *>(img.scanLine(iy) + ix * 4);
+                pxl = qRgba(qRed(pxl), qGreen(pxl), qBlue(pxl),
+                            qMax(0, qAlpha(pxl) - qRound(amount)));
+            }
+        }
+    };
+    for (const Spot &s : spots) {
+        if (s.small)
+            eraseDisc(s.x, s.y, s.size, s.noise);
+        if (s.strong)
+            eraseDisc(s.x, s.y, s.strongSize, s.strongNoise);
+        if (s.fadeOn) {
+            QRgb &pxl = *reinterpret_cast<QRgb *>(img.scanLine(s.y) + s.x * 4);
+            pxl = qRgba(qRed(pxl), qGreen(pxl), qBlue(pxl),
+                        qMax(0, qAlpha(pxl) - qRound(s.fade)));
+        }
+    }
+    img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
 QImage renderEllipse(const EllipseParams &ep, const QFont &baseFont, const QColor &color,
                      int width, int height)
 {
@@ -670,8 +875,17 @@ QImage renderEllipse(const EllipseParams &ep, const QFont &baseFont, const QColo
     }
     p.end();
 
+    const auto ellipseBoundary = [center, rx, ry](qreal t, qreal *tangent) {
+        const qreal a = t * 2 * M_PI;
+        *tangent = qAtan2(ry * qCos(a), -rx * qSin(a));   // 椭圆切向 = 参数角导数
+        return QPointF(center.x() + rx * qCos(a), center.y() + ry * qSin(a));
+    };
+    applyRoughEdge(img, ep.edge, ellipseBoundary);
+    applySecurityPattern(img, ep.edge, ellipseBoundary);
     if (ep.aging)
         applyAging(img, color, ep.agingLevel);
+    if (ep.spotAging)
+        applySpotAging(img, ep.spotLevel);
     return img;
 }
 
@@ -788,7 +1002,11 @@ Result render(const Params &p)
         return {QImage(), problem};
 
     QFont font(p.fontFamily);
-    font.setPixelSize(p.shape == Shape::Round ? p.round.fontSize : p.square.fontSize);
+    // ⚠️ dispatch 必须先给 font 一个像素尺寸再传下去：QFont 无任何尺寸规格时，
+    // 下游 copy + setPixelSize 在 Windows 字体引擎上会被忽略（实测 metrics 恒为默认字号，
+    // 方形章字号因此曾经恒定 ~44px）。方形章的真实字号仍在 renderSquare 内按自动/手动覆盖。
+    font.setPixelSize(p.shape == Shape::Round ? p.round.fontSize
+                                              : qMax(4, p.square.fontSize));
 
     Result r;
     switch (p.shape) {
@@ -810,7 +1028,8 @@ Result render(const Params &p)
         break;
     }
     case Shape::Square:
-        r.image = renderSquare(p.square, font, p.color, p.width, p.height);
+        // 画布 = 尺寸 + 20（四周 10px 透明 padding）；宽高不相等时取短边（历史 ini 兜底）
+        r.image = renderSquare(p.square, font, p.color, qMin(p.width, p.height) - 20);
         break;
     case Shape::Ellipse:
         r.image = renderEllipse(p.ellipse, font, p.color, p.width, p.height);

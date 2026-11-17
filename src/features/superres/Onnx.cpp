@@ -221,6 +221,17 @@ bool OnnxSession::create(const QString &modelPath, const QString &device)
         ONNXTensorElementDataType dtype = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
         g_api->GetTensorElementType(tensorInfo, &dtype);
         inputDtype_ = int(dtype);
+        {
+            size_t dimCount = 0;
+            g_api->GetDimensionsCount(tensorInfo, &dimCount);
+            std::vector<int64_t> inShape(dimCount);
+            g_api->GetDimensions(tensorInfo, inShape.data(), dimCount);
+            // 只认 NCHW 四维的固定 H/W（上色族的口径）；动态维或维数不符记 0，调用方走自家默认
+            if (inShape.size() == 4 && inShape[2] > 0 && inShape[3] > 0) {
+                inputH_ = int(inShape[2]);
+                inputW_ = int(inShape[3]);
+            }
+        }
         g_api->ReleaseTypeInfo(typeInfo);
     }
 
@@ -437,6 +448,15 @@ size_t elemCountOf(const std::vector<int64_t> &shape)
 }
 
 } // namespace
+
+// fp16 常驻图的多输入喂入编码（runMulti 的自动转码逻辑抽出供 runGeneric 调用方复用）
+std::vector<uint16_t> OnnxSession::halfEncode(const std::vector<float> &data)
+{
+    std::vector<uint16_t> out(data.size());
+    for (size_t i = 0; i < data.size(); ++i)
+        out[i] = floatToHalf(data[i]);
+    return out;
+}
 
 bool OnnxSession::runGeneric(const std::vector<TensorDesc> &inputs,
                              const std::vector<std::string> &wantOutputs,

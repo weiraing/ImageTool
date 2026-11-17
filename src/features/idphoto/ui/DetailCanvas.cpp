@@ -55,7 +55,8 @@ void BrushCanvas::paintEvent(QPaintEvent *)
     const double dw = img_.width() * s;
     const double dh = img_.height() * s;
     dst_ = QRectF((width() - dw) / 2.0, (height() - dh) / 2.0, dw, dh);
-    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    // 像素风（BackEdit）：放大（s>1）用最近邻块状感；缩小时平滑，避免大图贴合窗口出锯齿。
+    p.setRenderHint(QPainter::SmoothPixmapTransform, !pixelated_ || s < 1.0);
     p.drawImage(dst_, img_);
     if (imageFrame_) {
         p.setBrush(Qt::NoBrush);
@@ -150,6 +151,15 @@ void BrushCanvas::wheelEvent(QWheelEvent *e)
 {
     if (img_.isNull())
         return;
+    // 滚轮+空格 = 缩放档 ±1（Down=放大，同原版 FormMouseWheel 方向）；
+    // 事件就地吞掉 —— 半径不再受影响，外层滚动区也不跟着滚。光标画布坐标随回调上交，
+    // 供对话框做「以指针为锚」的缩放。
+    if (spaceDown && spaceDown()) {
+        if (onZoomRequest)
+            onZoomRequest(e->angleDelta().y() < 0 ? 1 : -1, e->position());
+        e->accept();
+        return;
+    }
     const int delta = e->angleDelta().y() > 0 ? 1 : -1;
     const int r = radius_ + delta;
     if (r < 2 || r > radiusMax_)

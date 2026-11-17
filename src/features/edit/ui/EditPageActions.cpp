@@ -81,16 +81,24 @@ void EditPage::onRemoveRun()
     // 纯 CPU 重活必须扔线程池，否则大图上点「移除」界面就冻住。
     (void)QtConcurrent::run([guard, base, mask, opt, t0, gen] {
         const QImage out = algo::removeRegion(base, mask, opt);
+        // 模型修补失败原因要在工作线程读（removeRegion 的错误串不跨线程同步）。
+        const QString modelErr = algo::lastInpaintModelError();
         if (!guard)
             return;
         // 投递给 qApp 而不是 guard：QPointer 在判空之后、传参之前仍可能刚好析构，
         // post 给必死的接收者是 UB；qApp 与本页同线程，落地段开头那道守卫照样兜得住。
-        QMetaObject::invokeMethod(qApp, [guard, out, mask, opt, t0, gen] {
+        QMetaObject::invokeMethod(qApp, [guard, out, mask, opt, t0, gen, modelErr] {
             if (!guard)
                 return;
             guard->setBusy(false);
             if (guard->session_.generation() != gen)
                 return;
+            // AI 模型修补失败（缺模型/加载失败/推理出错）：原样返回，不压历史步骤。
+            if (!modelErr.isEmpty()) {
+                QMessageBox::warning(guard, tr("AI 抹除"),
+                                     tr("模型修补没跑成：%1").arg(modelErr));
+                return;
+            }
             edit::EditOp op;
             op.type = edit::EditOp::Type::Remove;
             op.mask = mask;
@@ -113,11 +121,15 @@ void EditPage::onRemoveRun()
 QString EditPage::samModelDir() const
 {
     // 模型和超分那批住同一个 models/ 树（models/sam/），复用它的候选根目录。
+    // SAM2 优先（sam2_encoder/sam2_decoder），MobileSAM（mobile_sam 两件）回落保底。
     const QStringList roots = superres::defaultModelRoots();
     for (const QString &r : roots) {
         const QString dir = r + QStringLiteral("/sam");
         if (QFileInfo::exists(dir + QStringLiteral("/mobile_sam.onnx"))
             && QFileInfo::exists(dir + QStringLiteral("/mobile_sam_preprocess.onnx")))
+            return dir;
+        if (QFileInfo::exists(dir + QStringLiteral("/sam2_encoder.onnx"))
+            && QFileInfo::exists(dir + QStringLiteral("/sam2_decoder.onnx")))
             return dir;
     }
     return QString();
@@ -149,7 +161,8 @@ void EditPage::onSmartPromptChanged()
     if (modelDir.isEmpty()) {
         QMessageBox::warning(this, tr("智能笔"),
                              tr("找不到智能笔模型。\n\n"
-                                "把 mobile_sam.onnx 与 mobile_sam_preprocess.onnx "
+                                "把 sam2_encoder.onnx 与 sam2_decoder.onnx（或 "
+                                "mobile_sam.onnx 与 mobile_sam_preprocess.onnx）"
                                 "放进 models/sam/ 再试。"));
         // 模型没装就别在画布上留十字了
         canvas_->clearSmartPoints();
@@ -410,4 +423,21 @@ void EditPage::onSaveAsClicked()
     }
     // 不写 curPath_、也不 refreshCanvas()：屏幕上的图没变，只是磁盘多了个副本。
     canvasBar_->setInfo(tr("已保存  ·  %1").arg(QFileInfo(path).fileName()));
+}
+void EditPage::onClearClicked()
+{
+    if (session_.isEmpty() || busy_)
+        return;
+    curPath_.clear();
+    // 清空 = 空基础图：ops_ / 选区一并丢，generation +1 → 后台异步结果落点自动作废。
+    // 原图文件与已另存的副本都不动；换图入口 = 空态点画布 / 直接拖图进窗口。
+    session_.setBaseImage(QImage());
+    filterPreviewOn_ = false;
+    filterPreview_ = QImage();
+    canvas_->clearTextBox();
+    canvas_->setCropRect(QRectF());
+    refreshCanvas();          // setImage(空图)：掩码随尺寸清空、空态块亮起、信息条回空态提示
+    refreshHistoryState();
+    refreshCropFields();
+    refreshRemoveEnabled();
 }

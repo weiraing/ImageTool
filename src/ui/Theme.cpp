@@ -92,6 +92,11 @@ QString iconResource(const QString &name)
         {"fitFrame", "regular/fitFrame"},   {"actualSize", "regular/actualSize"},
         {"moveAll", "regular/moveAll"},
         {"stamp", "regular/stamp"},
+        // 印章页四类：印章轮廓（圆/椭/方 + 五角星；私章 = 长方印面 + 「印」字轮廓），别用几何图形顶替。
+        {"stampRound", "regular/stampRound"},
+        {"stampEllipse", "regular/stampEllipse"},
+        {"stampSquare", "regular/stampSquare"},
+        {"stampPersonal", "regular/stampPersonal"},
     };
     return kMap.value(name);
 }
@@ -144,6 +149,10 @@ QColor autoIconColor(const QString &name)
         {"invert", kSteel}, {"ruler", kSteel}, {"corners", kSteel},
         {"square", kSteel}, {"circle", kSteel}, {"line", kSteel}, {"squiggle", kSteel},
         {"ellipse", kSteel}, {"sealScript", kSteel},
+        {"stampRound", QColor(0xC0, 0x39, 0x2B)},
+        {"stampEllipse", QColor(0xC0, 0x39, 0x2B)},
+        {"stampSquare", QColor(0xC0, 0x39, 0x2B)},
+        {"stampPersonal", QColor(0xC0, 0x39, 0x2B)},
         {"arrowRight", kSteel}, {"polygon", kSteel}, {"lasso", kSteel}, {"lassoFree", kSteel},
         {"polySel", kSteel}, {"selPen", kSteel}, {"selEraser", kSteel}, {"selRect", kSteel},
         {"selPolygon", kSteel}, {"selLasso", kSteel}, {"selSmartPen", kSteel},
@@ -283,6 +292,8 @@ QString buildStyleSheet()
         {"{{muted}}", Theme::kTextMuted},
         {"{{warning}}", Theme::kWarning},
         {"{{success}}", Theme::kSuccess},
+        {"{{danger}}", Theme::kDanger},
+        {"{{dangerSoft}}", Theme::kDangerSoft},
     };
     for (const auto &t : tokens)
         s.replace(QLatin1String(t.first), QLatin1String(t.second));

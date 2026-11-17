@@ -17,6 +17,8 @@
 #include <QTextStream>
 
 #include <cmath>
+#include <initializer_list>
+#include <tuple>
 #include <vector>
 
 using namespace superres;
@@ -324,7 +326,7 @@ int main(int argc, char *argv[])
 
     if (modelsRoot.isEmpty()) {
         for (const QString &r : defaultModelRoots())
-            if (QFileInfo::exists(r + QStringLiteral("/matting/u2netp.onnx"))) { modelsRoot = r; break; }
+            if (QFileInfo::exists(r + QStringLiteral("/rembg/u2netp.onnx"))) { modelsRoot = r; break; }
     }
     const EngineEnv env = detectEngine(modelsRoot);
     out << "引擎根: " << env.modelsRoot << "\n设备: " << device << "\n";
@@ -343,9 +345,18 @@ int main(int argc, char *argv[])
     Progress noCancel;
     int pass = 0, fail = 0;
 
+    // 可选：argv[5] = 抠图输入图覆盖（横评用户自选图片用）
+    QImage matOverride;
+    if (argc > 5) {
+        matOverride = QImage(QString::fromLocal8Bit(argv[5]));
+        if (!matOverride.isNull())
+            matOverride = matOverride.convertToFormat(QImage::Format_RGB32);
+    }
     out << "\n=== 样本（取素材左半，裁到合适尺寸）\n";
     const QImage upIn = fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1.jpg"))), 160);
-    const QImage matIn = fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1.jpg"))), 320);
+    const QImage matIn = !matOverride.isNull()
+                             ? matOverride
+                             : fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1.jpg"))), 320);
     const QImage faceIn = fitTo(QImage(dataDir + QStringLiteral("/face_test.jpg")), 512);
     QImage colIn = fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1_gray.png"))), 256);
     if (!colIn.isNull())
@@ -473,15 +484,15 @@ int main(int argc, char *argv[])
 
     out << "\n=== 模式 matting（背景移除抠图）\n";
     {
-        const QString u2 = env.modelsRoot + QStringLiteral("/matting/u2netp.onnx");
+        const QString u2 = env.modelsRoot + QStringLiteral("/rembg/u2netp.onnx");
         std::vector<QImage> row{matIn};
         std::vector<QString> rowLabels{QStringLiteral("原图")};
-        for (const bool soft : {false, true}) {
-            QImage res;
+        for (const bool soft : {false, true}) {            QImage res;
             QString err;
             QElapsedTimer t;
             t.start();
-            const bool ok = removeBackground(u2, matIn, res, soft ? 0 : 127, device, err, noCancel);
+            const bool ok = removeBackground(u2, MattingKind::U2Net, matIn, res, soft ? 0 : 127,
+                                             device, err, noCancel);
             const double secs = t.elapsed() / 1000.0;
             const QString tag = soft ? QStringLiteral("软边缘") : QStringLiteral("二值边缘");
             if (!ok) {
@@ -517,6 +528,70 @@ int main(int argc, char *argv[])
         }
         labeledRow(rowLabels, row, 320).save(outDir + QStringLiteral("/compare_matting.png"));
         out << "  → compare_matting.png（原图 | 二值贴棋盘底 | 二值掩膜 | 软边缘贴棋盘底）\n";
+
+        // 可选：argv[4] = rembg/ 下额外模型文件名，或 "all"（横评目录内全部白名单模型；
+        // 有同名 _fp16 兄弟时跳过 FP32 原件）。口径按文件名白名单自动分类。
+        // argv[5] = 抠图输入图覆盖路径（横评用户自选图片）。
+        const auto runExtra = [&](const QString &extraFile) {
+            const QString extraPath = env.modelsRoot + QStringLiteral("/rembg/") + extraFile;
+            MattingKind extraKind;
+            if (!mattingKindForFile(extraFile, extraKind) || !QFileInfo::exists(extraPath)) {
+                out << "  附加模型不可用: " << extraFile << "（白名单未收录或文件不存在）\n";
+                ++fail;
+                return;
+            }
+            for (const bool soft : {false, true}) {
+                QImage res;
+                QString err;
+                QElapsedTimer t;
+                t.start();
+                const bool ok = removeBackground(extraPath, extraKind, matIn, res,
+                                                 soft ? 0 : 127, device, err, noCancel);
+                const double secs = t.elapsed() / 1000.0;
+                const QString tag = soft ? QStringLiteral("软边缘") : QStringLiteral("二值边缘");
+                if (!ok) {
+                    ++fail;
+                    out << "  " << QFileInfo(extraFile).completeBaseName() << " " << tag
+                        << " 失败: " << err.section('\n', 0, 0).left(80) << "\n";
+                    continue;
+                }
+                int mn = 0, mx = 0;
+                const int lv = alphaLevels(res, mn, mx);
+                const int ca = cornerAlpha(res);
+                const double fg = foregroundRatio(res);
+                const bool sizeOk = res.size() == matIn.size();
+                const bool alphaOk = soft ? (lv > 2) : (lv <= 2);
+                const bool bgOk = ca == 0;
+                const bool cutOk = fg < 0.98;
+                (sizeOk && alphaOk && bgOk && cutOk) ? ++pass : ++fail;
+                const QString base = QFileInfo(extraFile).completeBaseName();
+                res.save(outDir + QStringLiteral("/matting_extra_%1_%2.png").arg(base, soft ? "soft" : "bin"));
+                out << "  " << base << "（口径 kind=" << int(extraKind) << "）" << tag
+                    << "  " << sz(matIn) << " → " << sz(res)
+                    << "  alpha档数=" << lv << "（" << mn << "~" << mx << "）"
+                    << "  四角alpha=" << ca
+                    << "  前景占比=" << num(fg * 100, 1) << "%"
+                    << "  " << num(secs) << "s"
+                    << "  尺寸" << mark(sizeOk) << " 边缘" << mark(alphaOk)
+                    << " 背景" << mark(bgOk) << " 有抠除" << mark(cutOk) << "\n";
+            }
+        };
+        if (argc > 4 && QString::fromLocal8Bit(argv[4]) == QStringLiteral("all")) {
+            const QFileInfoList onnx = QDir(env.modelsRoot + QStringLiteral("/rembg"))
+                                           .entryInfoList({QStringLiteral("*.onnx")}, QDir::Files,
+                                                          QDir::Name);
+            for (const QFileInfo &fi : onnx) {
+                MattingKind k;
+                if (!mattingKindForFile(fi.fileName(), k))
+                    continue;   // 白名单外的文件不进横评
+                const QString fp16 = fi.completeBaseName() + QStringLiteral("_fp16.onnx");
+                if (QFileInfo::exists(fi.absolutePath() + QLatin1Char('/') + fp16))
+                    continue;   // 有 FP16 兄弟时跳过 FP32 原件（DML 必 OOM）
+                runExtra(fi.fileName());
+            }
+        } else if (argc > 4) {
+            runExtra(QString::fromLocal8Bit(argv[4]));
+        }
     }
 
     out << "\n=== 模式 face（人像增强）\n";
@@ -573,36 +648,48 @@ int main(int argc, char *argv[])
     }
 
     out << "\n=== 模式 color（黑白照上色）\n";
-    {
+    // 三档上色口径各跑一段：ddcolor 为基线对比图（compare_color.png），新增两档各出独立产物；
+    // 模型缺失的档跳过（不失败），与 superresgate 的口径一致。
+    for (const auto &[kind, file, tag, title] : std::initializer_list<std::tuple<ColorizeKind, const char *, const char *, const char *>>{
+             { ColorizeKind::Ddcolor, "ddcolor_modelscope.onnx", "color", "ddcolor" },
+             { ColorizeKind::Ddcolor, "ddcolor_qcom_fp32.onnx", "color_qcom", "qcom" },
+             { ColorizeKind::Deoldify, "deoldify_artistic_fp16.onnx", "color_deoldify", "deoldify" },
+             { ColorizeKind::Zhang, "zhang_siggraph17_fp16.onnx", "color_zhang", "zhang" },
+         }) {
+        const QString path = env.modelsRoot + QStringLiteral("/colorize/") + QLatin1String(file);
+        if (!QFileInfo::exists(path)) {
+            out << "  跳过 " << QLatin1String(title)
+                << "（models/colorize/" << QLatin1String(file) << " 不存在）\n";
+            continue;
+        }
         QImage res;
         QString err;
         QElapsedTimer t;
         t.start();
-        const bool ok = colorize(env.modelsRoot + QStringLiteral("/ddcolor/ddcolor_modelscope.onnx"),
-                                 colIn, res, device, err);
+        const bool ok = colorize(path, kind, colIn, res, device, err);
         const double secs = t.elapsed() / 1000.0;
         if (!ok) {
             ++fail;
-            out << "  失败: " << err << "\n";
-        } else {
-            const double satIn = meanSaturation(colIn);
-            const double satOut = meanSaturation(res);
-            const double ratioOut = coloredRatio(res);
-            const bool sizeOk = res.size() == colIn.size();
-            const bool colorOk = satOut > satIn + 0.05 && ratioOut > 0.5;
-            (sizeOk && colorOk) ? ++pass : ++fail;
-            res.save(outDir + QStringLiteral("/color_out.png"));
-            out << "  " << sz(colIn) << " → " << sz(res)
-                << "  输入饱和度=" << num(satIn, 3)
-                << " → 输出饱和度=" << num(satOut, 3)
-                << "  有色像素占比=" << num(ratioOut)
-                << "  " << num(secs) << "s"
-                << "  尺寸" << mark(sizeOk) << " 上色" << mark(colorOk) << "\n";
-            labeledRow({QStringLiteral("灰度输入"), QStringLiteral("上色输出")},
-                       {colIn, res}, 256).save(outDir + QStringLiteral("/compare_color.png"));
-            out << "  → compare_color.png（灰度输入 | 上色输出）\n";
+            out << "  " << QLatin1String(title) << " 失败: " << err << "\n";
+            continue;
         }
+        const double satIn = meanSaturation(colIn);
+        const double satOut = meanSaturation(res);
+        const double ratioOut = coloredRatio(res);
+        const bool sizeOk = res.size() == colIn.size();
+        const bool colorOk = satOut > satIn + 0.05 && ratioOut > 0.5;
+        (sizeOk && colorOk) ? ++pass : ++fail;
+        res.save(outDir + QStringLiteral("/%1_out.png").arg(QLatin1String(tag)));
+        out << "  [" << QLatin1String(title) << "] " << sz(colIn) << " → " << sz(res)
+            << "  输入饱和度=" << num(satIn, 3)
+            << " → 输出饱和度=" << num(satOut, 3)
+            << "  有色像素占比=" << num(ratioOut)
+            << "  " << num(secs) << "s"
+            << "  尺寸" << mark(sizeOk) << " 上色" << mark(colorOk) << "\n";
+        labeledRow({QStringLiteral("灰度输入"), QStringLiteral("上色输出")},
+                   {colIn, res}, 256).save(outDir + QStringLiteral("/compare_%1.png").arg(QLatin1String(tag)));
     }
+    out << "  → compare_color.png（ddcolor 基线）/ compare_color_qcom.png / compare_color_deoldify.png / compare_color_zhang.png\n";
 
     out << "\n=== 汇总：通过 " << pass << " 项，失败 " << fail << " 项\n";
     out << "结果图在 " << outDir << "\n";

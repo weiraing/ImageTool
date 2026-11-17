@@ -119,6 +119,7 @@ private:
     void onRedo();
     void onSmartPromptChanged();
     void onOpenClicked();
+    void onClearClicked();
     void onSaveClicked();
     void onSaveAsClicked();
 
@@ -147,7 +148,7 @@ private:
     QString samModelDir() const;
     void refreshControlTitle();
     void refreshRemoveEnabled();
-    // 「画笔大小」整行的显隐：只在抹除页 + 选中「画笔」时出现。
+    // 「画笔大小」整行的显隐：抹除页 + 选中「画笔或橡皮」时出现（两种工具共用一个滑杆）。
     void refreshBrushSizeRow();
     void refreshCropFields();
     void syncZoomUi();
@@ -185,12 +186,14 @@ private:
     QPushButton *cropReset_ = nullptr;
     QPushButton *cropInvert_ = nullptr;
 
+    QPushButton *clearImage_ = nullptr;
     QPushButton *saveImage_ = nullptr;
 
     QButtonGroup *removeGroup_ = nullptr;
     QButtonGroup *selectGroup_ = nullptr;
     // 画笔**直径**的滑杆（2..100，出厂 50）。⚠️ 画布要的是半径 → 消费处 /2。
     QSlider *brushSize_ = nullptr;
+    QLabel *brushSizeLabel_ = nullptr;   // 「画笔大小/橡皮大小」随选中工具切换的文字
     // 「画笔大小」那**一整行**的容器（名称 + 滑杆 + 数值）。整体 setVisible 才能连行间距一起收掉。
     QWidget *brushSizeRow_ = nullptr;
     QSpinBox *removeDilate_ = nullptr;

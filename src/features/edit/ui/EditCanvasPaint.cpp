@@ -28,12 +28,13 @@ void EditCanvas::paintEvent(QPaintEvent *)
 
     // 叠放次序（下 → 上）就是下面这一串调用的次序，别调换。
     paintImage(p, ir);
-    paintMaskOverlay(p, ir);
+    paintMaskOverlay(p, ir);   // 选区指示 = 红色叠加（无边界线）
     paintSmartPoints(p, ir);
     paintLiveSelection(p);
     paintLiveShape(p);
     paintCropFrame(p, ir);
     paintTextBox(p);
+    paintBrushCursor(p);   // 画笔/橡皮的圆环光标最顶层
 
     p.setBrush(Qt::NoBrush);
     p.setPen(QColor(Theme::kBorderStrong));
@@ -108,60 +109,6 @@ void EditCanvas::patchMaskOverlay(const QRect &imgRect)
         for (int x = cl.left(); x <= cl.right(); ++x)
             dst[x] = qPremultiply(qRgba(255, 60, 60, int(src[x] * kMaskOverlayAlpha)));
     }
-}
-// 智能笔的提示点：正点 = 绿圈 + 十字（「要这个」），负点 = 蓝圈 + 横杠（「不要这个」）。
-void EditCanvas::paintSmartPoints(QPainter &p, const QRectF &ir)
-{
-    // ⚠️ 画在选区叠加**之上**（点必须一直看得见）。圈半径固定 7 逻辑像素不随缩放变。
-    if (smartPts_.isEmpty())
-        return;
-
-    p.save();
-    p.setClipRect(ir.adjusted(-12, -12, 12, 12));
-    for (int i = 0; i < smartPts_.size(); ++i) {
-        const QPointF c = imageToView(smartPts_[i]);
-        const bool pos = i >= smartLabels_.size() || smartLabels_[i] != 0;
-        const QColor fill = pos ? QColor(18, 161, 80) : QColor(47, 111, 235);
-        p.setPen(QPen(QColor(255, 255, 255, 230), 2.0));
-        p.setBrush(fill);
-        p.drawEllipse(c, 7.0, 7.0);
-        p.setPen(QPen(Qt::white, 1.6, Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(QPointF(c.x() - 3.2, c.y()), QPointF(c.x() + 3.2, c.y()));
-        if (pos)
-            p.drawLine(QPointF(c.x(), c.y() - 3.2), QPointF(c.x(), c.y() + 3.2));
-    }
-    p.restore();
-}
-void EditCanvas::paintLiveSelection(QPainter &p)
-{
-    p.save();
-    QPen accent(QColor(Theme::kAccent), 1.5);
-    p.setPen(accent);
-    p.setBrush(QColor(47, 111, 235, 40));
-    if (selectingRect_) {
-        const QRectF r(imageToView(selectStart_), imageToView(selectCur_));
-        p.drawRect(r.normalized());
-    }
-    if (lassoActive_ && lassoPts_.size() > 1) {
-        QPolygonF poly;
-        for (const QPoint &pt : lassoPts_)
-            poly << imageToView(pt);
-        p.drawPolyline(poly);
-    }
-    if (polygonActive_ && !polyPts_.isEmpty()) {
-        QPolygonF poly;
-        for (const QPoint &pt : polyPts_)
-            poly << imageToView(pt);
-        p.drawPolyline(poly);
-        p.setBrush(Qt::white);
-        for (const QPoint &pt : polyPts_)
-            p.drawEllipse(imageToView(pt), 3.0, 3.0);
-        if (!polyPts_.isEmpty())
-            p.drawLine(imageToView(polyPts_.last()),
-                       imageToView(QPointF(selectCur_)));
-        p.setBrush(QColor(47, 111, 235, 40));
-    }
-    p.restore();
 }
 void EditCanvas::paintLiveShape(QPainter &p)
 {

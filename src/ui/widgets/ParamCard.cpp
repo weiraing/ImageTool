@@ -15,8 +15,8 @@
 #include <QVBoxLayout>
 
 
-// 参数行的名称列按自身文字宽度自适应、控件紧随其后（不用固定宽度 —— 短名称后会空一大段）；
-// 要滑块左缘对齐的调用方用 labelWidth/leadingWidth 显式指定；定宽控件贴名称、能长大的吃 stretch（见 canGrowHorizontally()）。
+// 参数行的名称列贴自身文字宽度、控件紧随其后（不用固定宽度 —— 短名称后会空一大段，见 hugLabel()）；
+// 要滑块左缘对齐的调用方用 leadingWidth 显式指定；定宽控件贴名称、能长大的吃 stretch（见 canGrowHorizontally()）。
 
 
 ParamCard::ParamCard(const QString &title, QWidget *parent)
@@ -86,9 +86,7 @@ int longestSpinWidth(const QAbstractSpinBox *spin)
     return bestW;
 }
 
-// 数字框固定开销（不含文字）：边框 + QSS padding + 上下箭头 + 余量；取值保证上限值不裁字。
-constexpr int kSpinChrome = 42;
-// 无上下箭头版（NoButtons）：箭头占 26px，只剩边框 + QSS padding + 余量。
+// 数字框固定开销（不含文字）：边框 + QSS padding + 余量。箭头按钮已全局隐藏（style.qss），只留输入框。
 constexpr int kSpinChromeBare = 16;
 
 // 半栏里摆「名称 + 控件」：能长大的吃 stretch 填满；长不大的绝不能给 stretch
@@ -96,10 +94,7 @@ constexpr int kSpinChromeBare = 16;
 
 void ParamCard::hugSpin(QAbstractSpinBox *spin)
 {
-    if (!spin)
-        return;
-    // 注意用 spin->font()：主题字体是 QApplication::setFont() 设的，构造期就已经生效，所以这里量到的 metrics 和运行时一致。
-    spin->setFixedWidth(longestSpinWidth(spin) + kSpinChrome);
+    hugSpinBare(spin);   // 箭头按钮已去掉，无箭头版就是唯一版
 }
 
 void ParamCard::hugSpinBare(QAbstractSpinBox *spin)
@@ -257,17 +252,23 @@ QPair<QHBoxLayout *, QHBoxLayout *> ParamCard::addSplitHalfRow(bool withSep, int
 }
 
 void ParamCard::addEvenLabeledRow(const QStringList &names, const QList<QWidget *> &widgets,
-                                  int gap, int spacing)
+                                  int gap, int spacing, bool alignLabels)
 {
     const int n = qMin(names.size(), widgets.size());
     Q_ASSERT(n > 0 && n == names.size() && n == widgets.size());
 
     auto *row = addRowLayout(gap);
+    QList<QLabel *> labels;
     for (int i = 0; i < n; ++i) {
         QHBoxLayout *col = appendColumn(row);
         col->setSpacing(spacing);
-        if (!names.at(i).isEmpty())
-            col->addWidget(new QLabel(names.at(i)));
+        if (!names.at(i).isEmpty()) {
+            auto *label = new QLabel(names.at(i));
+            if (alignLabels)
+                hugLabel(label);   // 先按内容定宽（polish 后真字体），下面统一拉平
+            labels.append(label);
+            col->addWidget(label);
+        }
 
         QWidget *w = widgets.at(i);
         if (canGrowHorizontally(w)) {
@@ -278,9 +279,25 @@ void ParamCard::addEvenLabeledRow(const QStringList &names, const QList<QWidget 
             col->addStretch(1);
         }
     }
+    if (alignLabels) {
+        int w = 0;
+        for (QLabel *l : labels)
+            w = qMax(w, l->sizeHint().width());
+        for (QLabel *l : labels)
+            l->setFixedWidth(w);
+    }
 }
 
-QComboBox *ParamCard::addComboRow(const QString &name, const QStringList &items, int labelWidth)
+void ParamCard::hugLabel(QLabel *label)
+{
+    if (!label || label->text().isEmpty())
+        return;
+    label->ensurePolished();
+    // +2：抗 hinting/取整误差的防裁字余量。
+    label->setFixedWidth(QFontMetrics(label->font()).horizontalAdvance(label->text()) + 2);
+}
+
+QComboBox *ParamCard::addComboRow(const QString &name, const QStringList &items)
 {
     auto *combo = new QComboBox;
     combo->addItems(items);
@@ -289,8 +306,7 @@ QComboBox *ParamCard::addComboRow(const QString &name, const QStringList &items,
 
     auto *row = addRowLayout(4);
     auto *label = new QLabel(name);
-    if (labelWidth > 0)
-        label->setFixedWidth(labelWidth);
+    hugLabel(label);
     row->addWidget(label);
     row->addWidget(combo);
     row->addStretch(1);
@@ -345,13 +361,12 @@ void ParamCard::addInlineRow(const QList<QWidget *> &widgets, int spacing)
 }
 
 void ParamCard::addPairRow(const QString &nameA, QWidget *a, const QString &nameB, QWidget *b,
-                           int labelWidth, int spacing)
+                           int spacing)
 {
     // 每半栏 = 「名称 + 控件」。**控件紧贴名称**（见 canGrowHorizontally）：能长大的吃 stretch，定宽控件后面补弹性项把余量甩到半栏末尾。
-    const auto put = [](QHBoxLayout *half, const QString &name, QWidget *w, int labelWidth) {
+    const auto put = [](QHBoxLayout *half, const QString &name, QWidget *w) {
         auto *label = new QLabel(name);
-        if (labelWidth > 0)
-            label->setFixedWidth(labelWidth);
+        hugLabel(label);
         half->addWidget(label);
         if (canGrowHorizontally(w)) {
             half->addWidget(w, 1);
@@ -361,8 +376,8 @@ void ParamCard::addPairRow(const QString &nameA, QWidget *a, const QString &name
         }
     };
     const auto halves = addHalfRow(spacing);
-    put(halves.first, nameA, a, labelWidth);
-    put(halves.second, nameB, b, labelWidth);
+    put(halves.first, nameA, a);
+    put(halves.second, nameB, b);
 }
 
 void ParamCard::addPairRowContent(const QString &nameA, QWidget *a,

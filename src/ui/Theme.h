@@ -27,6 +27,8 @@ constexpr const char *kTextSecondary = "#5F646C";
 constexpr const char *kTextMuted = "#9AA0A8";
 constexpr const char *kSuccess = "#12A150";
 constexpr const char *kWarning = "#D97706";
+constexpr const char *kDanger = "#E60012";
+constexpr const char *kDangerSoft = "#FDECEE";
 
 //    手写墨色）是产品数据，不归主题管，别往这里搬。
 inline const QColor kCheckerLight("#F2F2F2");

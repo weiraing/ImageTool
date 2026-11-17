@@ -44,8 +44,6 @@ struct HwSimPresetEntry {
     QString path;
 };
 QVector<HwSimPresetEntry> hwsimPresetEntries(const QString &userDir,
-                                             const QStringList &userFiles,
-                                             const QString &factoryDir,
-                                             const QStringList &factoryFiles);
+                                             const QStringList &userFiles);
 
 } // namespace hwsim

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QCursor>
 #include <QImage>
 #include <QPoint>
 #include <QRect>
@@ -41,7 +42,8 @@ public:
     void setSpacePan(bool on);
     // 记录并应用「当前工具该显示的光标」。空格临时平移期间只记不换（抓手优先）。
     // ⚠️ 页面切工具必须走这个入口，别直接 setCursor —— 否则松空格时恢复的是旧形状。
-    void setIdleCursor(Qt::CursorShape s);
+    // 选区工具传自绘位图光标（selectCursor），形状枚举仍可直接传（隐式转换）。
+    void setIdleCursor(const QCursor &c);
     void setCropping(bool on);
     void setTextBoxMode(bool on);
 
@@ -117,32 +119,69 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void leaveEvent(QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
-    // 各方法都直接画在传进来的 painter 上，不要在内部乱改 save/restore。
+    // ═══ 绘制层：paintEvent 按叠放次序调用；各方法直接画在传入的 painter 上 ═══
+    // （选区相关三层的实现在 EditCanvasSelect.cpp，其余在本分片 Paint.cpp。）
     void paintImage(QPainter &p, const QRectF &ir);
     void paintMaskOverlay(QPainter &p, const QRectF &ir);
     // 画笔拖动的高频路径：掩码只变了 bbox 一小块，叠加缓存只重铺这一块（图像坐标）。
     // 缓存还没建好/尺寸不符时什么都不做 —— 下一帧 paintMaskOverlay 走全量重建。
     void patchMaskOverlay(const QRect &imgRect);
+    // 智能笔提示点（正/负）。实现在 EditCanvasSelect.cpp。
     void paintSmartPoints(QPainter &p, const QRectF &ir);
+    // 进行中选区预览（矩形/套索/多边形 + 起点盘）。实现在 EditCanvasSelect.cpp。
     void paintLiveSelection(QPainter &p);
+    // 画笔/橡皮的圆环光标（细线圆=笔刷半径预览，颜色与选区叠加一致 + 中心记号）。
+    // 实现在 EditCanvasSelect.cpp。
+    void paintBrushCursor(QPainter &p);
     void paintLiveShape(QPainter &p);
     void paintCropFrame(QPainter &p, const QRectF &ir);
     void paintTextBox(QPainter &p);
 
+    // ═══ 选区工具层：交互与光标（实现在 EditCanvasSelect.cpp）═══
+    // 按下分发（含智能笔正/负点；返回 false = 未接管，交给裁剪/文字/绘制）。
+    bool pressSelectTool(QMouseEvent *event);
+    // 移动分发：涂抹 / 矩形拖拽 / 套索轨迹 / 多边形橡皮筋 / 圆环悬停。
+    bool moveSelectTool(QMouseEvent *event, const QPointF &ip, const QPoint &pt);
+    // 松开分发：涂抹提交 / 矩形落定 / 套索待定。
+    bool releaseSelectTool(QMouseEvent *event);
+    // 键盘：多边形 Backspace 退点 / Enter 确认 / Esc 取消。
+    bool keySelectTool(QKeyEvent *event);
+    // 套索/多边形共用的落掩码收口：≥3 点填掩码 + 局部重铺 + 双信号。
+    bool commitMaskPolygon(const QVector<QPoint> &pts);
+    // 多边形闭合（点回起点 / 双击 / Enter 共用）。
+    void finishPolygon();
+    // 套索闭合（回起点入圈自动 / 再次单击）。
+    void finishLasso();
+    // 光标进入起点圆盘（浅灰）半径时自动确认选区（≥3 点才生效）。
+    void maybeSnapClose();
+    // 各工具的工作区光标工厂（每个光标只造一次）。
+    static QCursor selectCursorFor(SelectTool tool);
+    // 光标贴身绘制（圆环/轨迹/起点盘）的局部重铺：只刷「上次区域 ∪ 本次区域」，
+    // 移入移出工作区时圆环才跟手（整幅重刷会滞后一截，边界上看起来就是切换不流畅）。
+    void updateCursorRect(const QRect &r);
+    QRect brushRingRect(const QPointF &imgPt) const;   // 圆环光标的绘制区域（控件坐标）
+    QRect livePreviewRect() const;                     // 进行中预览（路径/盘/橡皮筋）的区域
+
+    // ═══ 视图数学：唯一的坐标换算口径，别各自写一遍 ═══
     QPointF viewToImage(const QPointF &p) const;
     QPointF imageToView(const QPointF &p) const;
     QRectF imageRectView() const;
     QPoint clampImagePt(const QPointF &p) const;
+
+    // ═══ 裁剪取景 ═══
     int hitCropTarget(const QPointF &viewPos) const;
     void applyCropDrag(const QPointF &imgPos);
     void finishDrawing();
-    // 空态块的显隐与摆位（口径同 `ImageCanvas`：空图才显示，随画布居中收缩）
+
+    // ═══ 空态块 ═══
+    // 显隐与摆位（口径同 `ImageCanvas`：空图才显示，随画布居中收缩）
     void layoutDropZone();
     void syncDropZone();
 
@@ -166,7 +205,7 @@ private:
     bool userZoomed_ = false;
     bool panning_ = false;
     bool spacePan_ = false;
-    Qt::CursorShape idleCursor_ = Qt::CrossCursor;
+    QCursor idleCursor_ = Qt::CrossCursor;
     QPointF dragStart_;
 
     bool painting_ = false;
@@ -178,6 +217,13 @@ private:
     QVector<QPoint> lassoPts_;
     bool polygonActive_ = false;
     QVector<QPoint> polyPts_;
+
+    // 画笔/橡皮的「圆环光标」悬停位（隐藏系统光标，画布内画与选区同色的细线圆）。
+    // ⚠️ 存**未夹取**的图像坐标：出图片区仍在工作区时圆环要继续跟随，而不是钉在图边。
+    bool brushHoverSeen_ = false;
+    QPointF brushHoverPt_;
+    // 上次贴身绘制的区域（控件坐标；无效 = 没画过/刚整幅刷过）。
+    QRect cursorLastRect_;
 
     QVector<QPoint> smartPts_;
     QVector<int> smartLabels_;

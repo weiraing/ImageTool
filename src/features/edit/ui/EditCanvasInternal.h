@@ -31,5 +31,7 @@ inline constexpr double kHandleTol = 10.0;
 // 用 8 让 cropHandle_ 一个变量表达三种状态（-1 / 0..7 / 8），applyCropDrag 用同一个 switch 分发。
 inline constexpr int kCropHandleMove = 8;
 inline constexpr double kMaskOverlayAlpha = 0.42;
+// 多边形/套索起点圆盘的半径（视口逻辑像素，浅灰盘）：光标入圈即自动确认选区。
+inline constexpr double kSnapClosePx = 12.0;
 
 } // namespace editcanvas

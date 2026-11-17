@@ -20,6 +20,7 @@
 #include "features/idphoto/ui/ShoulderDialog.h"
 #include "features/idphoto/ui/SkinRegionDialog.h"
 #include "features/idphoto/ui/StainDialog.h"
+#include "features/idphoto/ui/SwatchStyle.h"
 #include "ui/ImageCanvas.h"
 #include "ui/Theme.h"
 #include "ui/UiUtils.h"
@@ -305,7 +306,7 @@ void IdPhotoPage::buildSpecPage()
     auto *swRow = cardBg->addRowLayout(6);
     for (const BgPreset &p : kBgPresets) {
         auto *sw = new QPushButton;
-        sw->setFixedSize(26, 22);
+        sw->setFixedSize(cardSwatchSize());
         sw->setToolTip(IdPhotoPage::tr("底色：%1").arg(bgPresetDisplayName(p)));
         sw->setAccessibleName(IdPhotoPage::tr("底色%1").arg(bgPresetDisplayName(p)));
         connect(sw, &QPushButton::clicked, this, [this, rgb = p.rgb] {
@@ -1420,6 +1421,13 @@ void IdPhotoPage::onBackEditDialog()
     const QImage src = croppedSource();
     idui::BackEditDialog dlg(src, specsDir(), this);
     dlg.setInitialBackground(algo::IdBgKind(bgKind_), bgColor_, bgImagePath_);
+    // 复刻原版：背景在进对话框前已抠好 —— 取当前抠图 matte（无效则现场跑 AI 抠图）；
+    // 对话框以它为底，涂抹/清除只修边（补抠不完全/恢复抠多了），其边缘同时生成预置绿圈。
+    if (!curPath_.isEmpty()) {
+        const QImage matte = ensureAiMatte(src);
+        if (!matte.isNull() && matte.size() == src.size())
+            dlg.setBaseMatte(matte);
+    }
     if (dlg.exec() != QDialog::Accepted || !dlg.resultReady())
         return;
     const algo::BackgroundPreset chosen = dlg.selected();
@@ -1677,14 +1685,8 @@ void IdPhotoPage::syncRowColLimits()
 
 void IdPhotoPage::syncBgButtons()
 {
-    for (const auto &sw : bgSwatches_) {
-        const bool on = sw.first == bgColor_;
-        sw.second->setStyleSheet(QStringLiteral(
-            "QPushButton{background:%1;border:%2px solid %3;border-radius:4px;}")
-            .arg(QColor(sw.first).name())
-            .arg(on ? 2 : 1)
-            .arg(on ? QColor(Theme::kAccent).name() : QColor(Theme::kBorderStrong).name()));
-    }
+    for (const auto &sw : bgSwatches_)
+        sw.second->setStyleSheet(cardSwatchStyle(sw.first, true, sw.first == bgColor_));
 }
 
 

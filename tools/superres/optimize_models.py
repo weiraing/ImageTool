@@ -86,6 +86,62 @@ def export_ddcolor_onnx(input_path: str, output_path: str, input_size: int = 512
     Path(tmp).unlink()
 
 
+def dequant_onnx(input_path: str, output_path: str) -> None:
+    """混合精度 ONNX 图整体去 fp16 化为纯 FP32（Qualcomm DDColor 官方导出专用）。
+
+    该导出是「fp32 I/O + fp16 体 + 边界 Cast」的混合图：fp16 体在 DML 上系统性绿移、
+    在 CPU 上踩 ORT(1.24) SimplifiedLayerNorm 融合 bug（rank-0 fp16 标量权重触发
+    InsertedPrecisionFreeCast 断言）。全部权重/类型声明改 fp32、边界 Cast 改 fp32 直通后
+    双 EP 数值一致（均为 CPU fp32 基准）。实测 wavespeed/image-colorizer 的 ddcolor-fp16.onnx。
+    """
+    import numpy as np
+    import onnx
+    from onnx import TensorProto, numpy_helper
+
+    model = onnx.load(input_path, load_external_data=True)
+    graph = model.graph
+
+    def cast_node_outputs(node):
+        """Cast 节点的 to 目标统一改 FLOAT：fp32 输入的 to=FLOAT16 是边界上行，to=FLOAT
+        是边界下行，权重全 fp32 后两者都成了直通。"""
+        if node.op_type != "Cast":
+            return False
+        changed = False
+        for attr in node.attribute:
+            if attr.name == "to" and attr.i in (TensorProto.FLOAT16, TensorProto.FLOAT):
+                attr.i = TensorProto.FLOAT
+                changed = True
+        return changed
+
+    n_init = n_attr = n_cast = n_vi = 0
+    for init in graph.initializer:
+        if init.data_type == TensorProto.FLOAT16:
+            arr = numpy_helper.to_array(init).astype(np.float32)
+            init.CopyFrom(numpy_helper.from_array(arr, init.name))
+            n_init += 1
+    for node in graph.node:
+        for attr in node.attribute:
+            if attr.HasField("t") and attr.t.data_type == TensorProto.FLOAT16:
+                arr = numpy_helper.to_array(attr.t).astype(np.float32)
+                attr.t.CopyFrom(numpy_helper.from_array(arr, attr.t.name))
+                n_attr += 1
+        n_cast += int(cast_node_outputs(node))
+
+    def fix_vi(vi):
+        t = vi.type.tensor_type
+        if t.elem_type == TensorProto.FLOAT16:
+            t.elem_type = TensorProto.FLOAT
+            return 1
+        return 0
+    n_vi = sum(fix_vi(vi) for vi in
+               list(graph.value_info) + list(graph.input) + list(graph.output))
+
+    onnx.save(model, output_path)
+    print(f"dequant fp16->fp32: {Path(input_path).stat().st_size/1e6:.0f}MB -> "
+          f"{Path(output_path).stat().st_size/1e6:.0f}MB "
+          f"(init={n_init} attrT={n_attr} cast={n_cast} vi={n_vi})")
+
+
 def convert_fp16_pth(input_path: str, output_path: str) -> None:
     import torch
 
@@ -111,11 +167,16 @@ def main() -> int:
     p2.add_argument("--input-size", type=int, default=512)
     p3 = sub.add_parser("fp16-pth", help="PTH 权重转 FP16 存储")
     p3.add_argument("input"); p3.add_argument("output")
+    p4 = sub.add_parser("dequant-onnx", help="混合/纯 FP16 ONNX 图整体去 fp16 化为纯 FP32"
+                                            "（Qualcomm DDColor 导出专用，见函数注释）")
+    p4.add_argument("input"); p4.add_argument("output")
     args = ap.parse_args()
     if args.cmd == "fp16-onnx":
         convert_fp16_onnx(args.input, args.output)
     elif args.cmd == "ddcolor-onnx":
         export_ddcolor_onnx(args.input, args.output, args.input_size)
+    elif args.cmd == "dequant-onnx":
+        dequant_onnx(args.input, args.output)
     else:
         convert_fp16_pth(args.input, args.output)
     return 0

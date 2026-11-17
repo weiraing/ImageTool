@@ -3,8 +3,12 @@
 
 #include "features/edit/ui/EditCanvasInternal.h"
 
+#include <QGuiApplication>
+
 
 using namespace editcanvas;
+
+
 
 EditCanvas::EditCanvas(QWidget *parent)
     : QWidget(parent)
@@ -17,11 +21,11 @@ EditCanvas::EditCanvas(QWidget *parent)
     // 选区叠加缓存的失效约定：画笔/套索/多边形等「局部改动」在变异点调 patchMaskOverlay(bbox)
     // ⚠️ 新增掩码变异点必须走这两条路之一，否则叠加层会画旧内容。
 }
-void EditCanvas::setIdleCursor(Qt::CursorShape s)
+void EditCanvas::setIdleCursor(const QCursor &c)
 {
-    idleCursor_ = s;
+    idleCursor_ = c;
     if (!spacePan_)
-        setCursor(s);
+        setCursor(c);
 }
 // 「按住空格临时平移」。按下 → 抓手；松开 → 退出拖动并回到当前工具的光标。
 // ⚠️ 松手要顺手结束进行中的拖动：只退光标的话，鼠标松了画布还在跟着动。
@@ -46,6 +50,7 @@ void EditCanvas::setImage(const QImage &img)
     const bool sizeChanged = img.isNull() != image_.isNull()
         || (!img.isNull() && img.size() != image_.size());
     image_ = img;
+    cursorLastRect_ = QRect();
     if (mask_.size() != image_.size()) {
         mask_ = algo::makeMask(image_.size());
         maskOverlayDirty_ = true;
@@ -62,6 +67,7 @@ void EditCanvas::setMask(const QImage &mask)
 {
     mask_ = mask;
     maskOverlayDirty_ = true;   // 整张掩码被替换（不走 maskChanged 的路径）
+    cursorLastRect_ = QRect();
     update();
 }
 void EditCanvas::clearMask()
@@ -70,6 +76,7 @@ void EditCanvas::clearMask()
         return;
     mask_ = algo::makeMask(image_.size());
     maskOverlayDirty_ = true;
+    cursorLastRect_ = QRect();
     // 选区没了，提示点也就失去意义。收口在 clearMask 一处（各条清选区的路都经过这里），
     // 比散在各调用点更不容易漏。
     clearSmartPoints();
@@ -111,9 +118,11 @@ void EditCanvas::setSelectTool(SelectTool t)
     polyPts_.clear();
     lassoActive_ = false;
     lassoPts_.clear();
+    brushHoverSeen_ = false;
+    cursorLastRect_ = QRect();
     if (t != SelectTool::SmartPen)
         clearSmartPoints();
-    setIdleCursor(Qt::CrossCursor);
+    setIdleCursor(selectCursorFor(t));
     update();
 }
 void EditCanvas::setDrawTool(DrawTool t)

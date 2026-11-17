@@ -1,4 +1,5 @@
-// EditCanvas 的实现分片 ③ —— 输入交互（按下/移动/松开都是「先判模式、再分发」的长 switch）。
+// EditCanvas 的实现分片 ③ —— 输入事件骨架：每个事件只做「模式判定 + 分发」，
+// 具体工具逻辑按工具族分流——选区六工具在 Select.cpp，绘制/裁剪/文字/平移留在本片。
 // ⚠️ 平移只在本画布矩形内生效（位置夹进控件矩形）；「整框平移」必须拿 cropStartRect_ 当基准。
 
 #include "features/edit/ui/EditCanvasInternal.h"
@@ -32,20 +33,10 @@ void EditCanvas::mousePressEvent(QMouseEvent *event)
         setCursor(Qt::ClosedHandCursor);
         return;
     }
-    // 智能笔：左键 = 正点、右键/Ctrl+左键 = 负点。⚠️ 必须放在「非左键就 return」之前（负点走右键）。
-    if (selectTool_ == SelectTool::SmartPen && !cropping_ && !textBoxMode_
-        && drawTool_ == DrawTool::None) {
-        const bool right = event->button() == Qt::RightButton;
-        const bool left = event->button() == Qt::LeftButton;
-        if (left || right) {
-            const bool negative = right || (event->modifiers() & Qt::ControlModifier);
-            smartPts_ << clampImagePt(viewToImage(event->position()));
-            smartLabels_ << (negative ? 0 : 1);
-            update();
-            emit smartPromptChanged();
-            return;
-        }
-    }
+
+    // 选区六工具（含智能笔的正/负点：右键也要走这里，必须在「非左键就 return」之前）。
+    if (pressSelectTool(event))
+        return;
 
     if (event->button() != Qt::LeftButton)
         return;
@@ -79,47 +70,6 @@ void EditCanvas::mousePressEvent(QMouseEvent *event)
         freePts_ << pt;
         update();
         return;
-    }
-
-    switch (selectTool_) {
-    case SelectTool::Brush:
-    case SelectTool::Eraser:
-        painting_ = true;
-        lastImgPt_ = pt;
-        if (selectTool_ == SelectTool::Brush)
-            algo::maskDrawCircle(mask_, pt, brushRadius_);
-        else
-            algo::maskEraseCircle(mask_, pt, brushRadius_);
-        patchMaskOverlay(QRect(pt.x() - brushRadius_, pt.y() - brushRadius_,
-                               brushRadius_ * 2 + 1, brushRadius_ * 2 + 1));
-        emit maskChanged();
-        update();
-        break;
-    case SelectTool::Rect:
-        selectingRect_ = true;
-        selectStart_ = pt;
-        selectCur_ = pt;
-        update();
-        break;
-    case SelectTool::Lasso:
-        lassoActive_ = true;
-        lassoPts_.clear();
-        lassoPts_ << pt;
-        update();
-        break;
-    case SelectTool::Polygon:
-        if (!polygonActive_) {
-            polygonActive_ = true;
-            polyPts_.clear();
-        }
-        polyPts_ << pt;
-        selectCur_ = pt;
-        update();
-        break;
-    case SelectTool::SmartPen:
-        // 智能笔在上方分支已 return。⚠️ 仍必须显式列出：本 switch 没有 default，
-        // 漏一个枚举值就是 -Wswitch 警告（0 警告是验收线）。
-        break;
     }
 }
 void EditCanvas::mouseMoveEvent(QMouseEvent *event)
@@ -168,38 +118,10 @@ void EditCanvas::mouseMoveEvent(QMouseEvent *event)
         return;
     }
 
-    if (painting_) {
-        if (selectTool_ == SelectTool::Brush)
-            algo::maskDrawLine(mask_, lastImgPt_, pt, brushRadius_);
-        else
-            algo::maskEraseLine(mask_, lastImgPt_, pt, brushRadius_);
-        // 笔画线段的包围盒（含半径）—— 增量重铺这一块的叠加缓存
-        patchMaskOverlay(QRect(lastImgPt_, pt).normalized().adjusted(
-            -brushRadius_, -brushRadius_, brushRadius_, brushRadius_));
-        lastImgPt_ = pt;
-        emit maskChanged();
-        update();
+    // 选区六工具（涂抹/矩形/套索/多边形/圆环悬停）。返回 false 才落到绘制工具。
+    if (moveSelectTool(event, ip, pt))
         return;
-    }
-    if (selectingRect_) {
-        selectCur_ = pt;
-        update();
-        return;
-    }
-    if (lassoActive_) {
-        // 采样抽稀：每 2 像素记一个点，既够平滑又不会让多边形点数爆炸
-        if (lassoPts_.isEmpty()
-            || (QPoint(pt - lassoPts_.last()).manhattanLength() > 2))
-            lassoPts_ << pt;
-        selectCur_ = pt;
-        update();
-        return;
-    }
-    if (polygonActive_) {
-        selectCur_ = pt;
-        update();
-        return;
-    }
+
     if (drawing_) {
         drawCur_ = pt;
         if (drawTool_ == DrawTool::FreeLine
@@ -233,70 +155,20 @@ void EditCanvas::mouseReleaseEvent(QMouseEvent *event)
         emit textBoxChanged(textBox_);
         return;
     }
+    // 选区六工具（涂抹提交 / 矩形落定 / 套索待定）。绘制工具在后面。
+    if (releaseSelectTool(event))
+        return;
     if (drawing_) {
         finishDrawing();
         return;
     }
-    if (painting_) {
-        painting_ = false;
-        emit maskChanged();
-        emit maskCommitted();
-        return;
-    }
-    if (selectingRect_) {
-        selectingRect_ = false;
-        const QRect r = QRect(selectStart_, selectCur_).normalized();
-        if (r.width() > 0 && r.height() > 0) {
-            const QRect clipped = r.intersected(QRect(0, 0, image_.width(), image_.height()));
-            algo::maskFillRect(mask_, clipped);
-            patchMaskOverlay(clipped);
-            emit maskChanged();
-            emit maskCommitted();
-        }
-        update();
-        return;
-    }
-    if (lassoActive_) {
-        lassoActive_ = false;
-        if (lassoPts_.size() >= 3) {
-            algo::maskFillPolygon(mask_, lassoPts_);
-            patchMaskOverlay(QPolygon(lassoPts_).boundingRect());
-            emit maskChanged();
-            emit maskCommitted();
-        }
-        lassoPts_.clear();
-        update();
-    }
-}
-void EditCanvas::mouseDoubleClickEvent(QMouseEvent *event)
-{
-    if (polygonActive_ && polyPts_.size() >= 3) {
-        algo::maskFillPolygon(mask_, polyPts_);
-        patchMaskOverlay(QPolygon(polyPts_).boundingRect());
-        polygonActive_ = false;
-        polyPts_.clear();
-        emit maskChanged();
-        emit maskCommitted();
-        update();
-        return;
-    }
-    QWidget::mouseDoubleClickEvent(event);
 }
 void EditCanvas::keyPressEvent(QKeyEvent *event)
 {
+    // 选区六工具（退点 / 确认 / Esc 取消）。
+    if (keySelectTool(event))
+        return;
     if (event->key() == Qt::Key_Escape) {
-        if (polygonActive_) {
-            polygonActive_ = false;
-            polyPts_.clear();
-            update();
-            return;
-        }
-        if (lassoActive_) {
-            lassoActive_ = false;
-            lassoPts_.clear();
-            update();
-            return;
-        }
         if (drawing_) {
             drawing_ = false;
             update();

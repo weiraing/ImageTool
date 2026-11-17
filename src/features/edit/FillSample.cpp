@@ -1,4 +1,4 @@
-// 抹除算法之三：AI 修补（AntiWatermark rdAI / mode 3）。
+// 抹除算法之三：取样修补（AntiWatermark rdAI / mode 3；图内块匹配纹理合成，非神经网络）。
 // 逐函数复刻原版引擎（与原版输出全 0 差）；无多尺度金字塔，随机性 = 固定初值 1 的
 // MSVC CRT rand（原版此路径从不 srand），完全确定。
 
@@ -13,21 +13,26 @@
 #include <limits>
 #include <vector>
 
+#if defined(__SSE2__) || (defined(_MSC_VER) && defined(_M_X64))
+#include <emmintrin.h>
+#define AI_HAS_SSE2 1
+#endif
+
 namespace algo {
 namespace detail {
 
 // → flood（7 层环形外扩）→ 逐 seed 区域生长/插值填充 → synth（半径 7→3→1 块匹配）。
 // ⚠️ mode 3 从不 srand（CRT state = 1），结果可复现 —— 别加种子开关。
-constexpr quint32 kAiRandSeed = 1;
+constexpr quint32 kSampleRandSeed = 1;
 
-struct AiPt {
+struct SamplePt {
     int x = 0;
     int y = 0;
 };
 
 // 原版 rects 的元素：20 字节 = { x, y, priority, dx, dy }。
 // ⚠️ 键成员必须叫 `key` —— 上面的 MSVC 排序模板按 `.key` 取比较键。
-struct AiRect {
+struct SampleRect {
     int x = 0;
     int y = 0;
     int key = 0;   // 原版 rect[2]：prep 里 = 8 邻域颜色方差 + 1；填好后置 0
@@ -36,7 +41,7 @@ struct AiRect {
 };
 
 // 矩形（原版到处用 4 个 int 的裸数组；`x1 < x0` 表示「空」）。
-struct AiBox {
+struct SampleBox {
     int x0 = 0;
     int y0 = 0;
     int x1 = -1;
@@ -45,8 +50,8 @@ struct AiBox {
 
 // FUN_10006d90 里 `new(0x30)` 的区域记录（12 个 int）。
 // 原版布局：[+0x00] 点序列 [+0x0c] 累加和 [+0x1c] 当前均值
-struct AiRegion {
-    std::vector<AiPt> pts;
+struct SampleRegion {
+    std::vector<SamplePt> pts;
     int sum[4] = { 0, 0, 0, 0 };
     int color[4] = { 0, 0, 0, 0 };
     int minx = 0, miny = 0, maxx = 0, maxy = 0;
@@ -57,7 +62,7 @@ struct AiRegion {
 
 // FUN_10006980 建的「区域表」记录（原版 32 B = 8 个 int）：
 // ⚠️ 原版区域表是一次性 malloc 的固定缓冲（8192 条），`count` 归零后旧记录
-struct AiRec {
+struct SampleRec {
     int x = 0;
     int y = 0;
     int hits = 0;
@@ -69,22 +74,34 @@ struct AiRec {
 };
 
 // 原版 +0x50 的 jobs 向量元素 = { 标记, rect }。掩码路径下只有一个全图 job。
-struct AiJob {
+struct SampleJob {
     int flag = 0;
-    AiBox box;
+    SampleBox box;
 };
 
 // FUN_10009450 的「模板」：(2r+1)² 的像素快照 + 「已知」掩码 + 计数。
-struct AiTmpl {
+struct SampleTmpl {
     int r = 0;
     int n = 0;
+    // n 上取整到 4（2r+1 恒为奇数 ⇒ nPad > n）。SSE2 路径的 u8/known4 按行 stride
+    // nPad*4 存 —— 补零伪像素的 known4=0，无论候选读到什么值贡献恒 0，标量尾巴消失。
+    int nPad = 0;
     int cnt = 0;
     int pix[225 * 4] = { 0 };
+    // pix 的 8 位镜像（值恒 0..255）：SSE2 路径按字节读，省掉 int 展开。
+    // known4 = known 按通道展开 4 倍（每字节对应候选/模板的一个通道），SSE2 路径专用。
+    // ⚠️ 四者必须由 sampleTmplBuild 一起填（sampleMseSumAt 两个路径共用同一份语义）。
+    quint8 u8[16 * 16 * 4] = { 0 };
+    quint8 known4[16 * 16 * 4] = { 0 };
     quint8 known[225] = { 0 };
+    // 每行的已知像素数（= n 整行已知、= 0 整行未知）。整行未知时候选行根本不用读
+    // （贡献恒 0）；整行已知时中间整组不用再套 known 掩码 —— 合成阶段洞内模板
+    // 大部分行属于这两种。
+    int rowKnown[225] = { 0 };
 };
 
 // 引擎对象（原版 = `*(int*)(ctx+0)` 那块）。
-struct AiEng {
+struct SampleEng {
     int w = 0;
     int h = 0;
     int imgStride = 0;
@@ -94,55 +111,55 @@ struct AiEng {
     int stOff = 0;
     std::vector<quint8> st;
 
-    std::vector<AiRect> rects;
-    std::vector<AiPt> seeds;
-    std::vector<AiBox> spans;
-    std::vector<AiBox> v84;
-    std::vector<AiBox> v90;
-    AiBox r2;
-    AiBox safe;
-    std::vector<AiRec> regions;     // 原版的固定缓冲（模拟：只增不减，保留陈旧记录）
+    std::vector<SampleRect> rects;
+    std::vector<SamplePt> seeds;
+    std::vector<SampleBox> spans;
+    std::vector<SampleBox> v84;
+    std::vector<SampleBox> v90;
+    SampleBox r2;
+    SampleBox safe;
+    std::vector<SampleRec> regions;     // 原版的固定缓冲（模拟：只增不减，保留陈旧记录）
     int nreg = 0;
     int flag71 = 1;
     int r = 0;
-    M2Rand rng { kAiRandSeed };
+    M2Rand rng { kSampleRandSeed };
 };
 
-inline int aiSt(const AiEng &e, int x, int y)
+inline int sampleSt(const SampleEng &e, int x, int y)
 {
     return e.st[size_t(e.stOff + y * e.stStride + x)];
 }
 
-inline void aiSset(AiEng &e, int x, int y, int v)
+inline void sampleSset(SampleEng &e, int x, int y, int v)
 {
     e.st[size_t(e.stOff + y * e.stStride + x)] = quint8(v & 0xFF);
 }
 
-// ⚠️ 缓冲四周必须留 kAiPad 像素白：原版无边界检查，掩码贴边时邻居访问会到
-constexpr int kAiPad = 20;
+// ⚠️ 缓冲四周必须留 kSamplePad 像素白：原版无边界检查，掩码贴边时邻居访问会到
+constexpr int kSamplePad = 20;
 
-inline quint8 *aiPx(AiEng &e, int x, int y)
+inline quint8 *samplePx(SampleEng &e, int x, int y)
 {
-    return e.img.data() + ptrdiff_t(y + kAiPad) * e.imgStride
-           + ptrdiff_t(x + kAiPad) * 4;
+    return e.img.data() + ptrdiff_t(y + kSamplePad) * e.imgStride
+           + ptrdiff_t(x + kSamplePad) * 4;
 }
 
-inline const quint8 *aiPx(const AiEng &e, int x, int y)
+inline const quint8 *samplePx(const SampleEng &e, int x, int y)
 {
-    return e.img.data() + ptrdiff_t(y + kAiPad) * e.imgStride
-           + ptrdiff_t(x + kAiPad) * 4;
+    return e.img.data() + ptrdiff_t(y + kSamplePad) * e.imgStride
+           + ptrdiff_t(x + kSamplePad) * 4;
 }
 
-inline int aiIget(const AiEng &e, int x, int y)
+inline int sampleIget(const SampleEng &e, int x, int y)
 {
-    const quint8 *p = aiPx(e, x, y);
+    const quint8 *p = samplePx(e, x, y);
     return int(quint32(p[0]) | (quint32(p[1]) << 8) | (quint32(p[2]) << 16)
                | (quint32(p[3]) << 24));
 }
 
-inline void aiIset(AiEng &e, int x, int y, int v)
+inline void sampleIset(SampleEng &e, int x, int y, int v)
 {
-    quint8 *p = aiPx(e, x, y);
+    quint8 *p = samplePx(e, x, y);
     const quint32 u = quint32(v);
     p[0] = quint8(u);
     p[1] = quint8(u >> 8);
@@ -151,69 +168,141 @@ inline void aiIset(AiEng &e, int x, int y, int v)
 }
 
 // 原版无边界检查；越界下标是 UB，这里夹 0 兜底（参考用例不触发）。
-//    aiClampReg = nreg（原版自带的判空写法）。
-inline int aiRegIdx(const AiEng &e, int idx)
+//    sampleClampReg = nreg（原版自带的判空写法）。
+inline int sampleRegIdx(const SampleEng &e, int idx)
 {
     return (idx >= 0 && idx < int(e.regions.size())) ? idx : 0;
 }
 
-inline int aiClampReg(const AiEng &e, int idx)
+inline int sampleClampReg(const SampleEng &e, int idx)
 {
     return (idx >= 0 && idx < e.nreg) ? idx : 0;
 }
 
 // FUN_10009450 —— 模板/候选 4 通道 MSE。
-void aiTmplBuild(const AiEng &e, AiTmpl &t, int rx, int ry, int r)
+void sampleTmplBuild(const SampleEng &e, SampleTmpl &t, int rx, int ry, int r)
 {
     t.r = r;
     t.n = 2 * r + 1;
+    t.nPad = (t.n + 3) & ~3;
     t.cnt = 0;
     for (int j = 0; j < t.n; ++j) {
-        const quint8 *src = aiPx(e, rx - r, ry - r + j);
+        const quint8 *src = samplePx(e, rx - r, ry - r + j);
         const quint8 *sst = e.st.data()
                             + size_t(e.stOff + (ry - r + j) * e.stStride + (rx - r));
+        int rowKnown = 0;
         for (int i = 0; i < t.n; ++i) {
             const int k = j * t.n + i;
             int *dst = t.pix + k * 4;
-            for (int c = 0; c < 4; ++c)
-                dst[c] = src[i * 4 + c];
+            const int su = (j * t.nPad + i) * 4;   // u8/known4 按 nPad 步长存
+            for (int c = 0; c < 4; ++c) {
+                const int v = src[i * 4 + c];
+                dst[c] = v;
+                t.u8[su + c] = quint8(v);
+            }
             const int s = sst[i];
             if ((s & 0xC0) == 0 || (s & 0x10) != 0 || r <= (s & 0xF)) {
                 t.known[k] = 1;
+                t.known4[su] = t.known4[su + 1] = t.known4[su + 2] = t.known4[su + 3] = 1;
                 ++t.cnt;
+                ++rowKnown;
             } else {
                 t.known[k] = 0;
+                t.known4[su] = t.known4[su + 1] = t.known4[su + 2] = t.known4[su + 3] = 0;
             }
         }
+        // 补零伪像素：u8/known4 全 0（known4=0 ⇒ 无论候选读到什么都贡献 0）
+        for (int i = t.n; i < t.nPad; ++i) {
+            const int su = (j * t.nPad + i) * 4;
+            t.u8[su] = t.u8[su + 1] = t.u8[su + 2] = t.u8[su + 3] = 0;
+            t.known4[su] = t.known4[su + 1] = t.known4[su + 2] = t.known4[su + 3] = 0;
+        }
+        t.rowKnown[j] = rowKnown;
     }
 }
 
-// 候选中心 (cx, cy) 的 MSE（有符号整数除法 = 原版 `idiv`）。
+// 候选中心 (cx, cy) 的平方差累加和（**未除 cnt** 的原始 sum）。部分和一旦达到
+// thresh 就提前放弃返回 -1 —— 平方差恒非负、逐行累加单调不减，所以「部分和 ≥ thresh」
+// 蕴含完整 sum ≥ thresh。配合 thresh = max(best+1, 0x11) * cnt 使用可精确复刻原版
+// 搜索的两条短路语义（见 sampleSearch 内注释），输出逐字节不变（erasehash 回归兜底）。
 // ⚠️ 调用方必须先确认 `t.cnt != 0`（原版在这里会除零崩）。
-inline int aiMseAt(const AiEng &e, const AiTmpl &t, int cx, int cy)
+// SSE2 路径与标量逐位一致：32 位累加无溢出（≤900 项 × 65025 ≈ 5.85e7 < 2^31），
+// 整数加法可结合交换，求和顺序无关。
+inline int sampleMseSumAt(const SampleEng &e, const SampleTmpl &t, int cx, int cy, qint64 thresh)
 {
     int sum = 0;
+#ifdef AI_HAS_SSE2
+    const __m128i zero = _mm_setzero_si128();
     for (int j = 0; j < t.n; ++j) {
-        const quint8 *src = aiPx(e, cx - t.r, cy - t.r + j);
+        if (t.rowKnown[j] == 0)
+            continue;   // 整行未知：贡献恒 0，候选行都不用读
+        const quint8 *src = samplePx(e, cx - t.r, cy - t.r + j);
+        const quint8 *t8 = t.u8 + j * t.nPad * 4;
+        const bool fullRow = t.rowKnown[j] == t.n;
+        // 双累加器：madd→paddd 的串行链是每组的延迟瓶颈，lo/hi 分开让两条链交错
+        __m128i accLo = zero;
+        __m128i accHi = zero;
+        int rowPartial = 0;
+        int i = 0;
+        // n 恒为奇数 ⇒ 最后一组必含补零伪像素，必须走掩码（known4=0 保证贡献 0）；
+        // 整行已知的行只有这一组付掩码代价，其余组免掉 known 展开与按位与。
+        for (; i + 4 <= t.nPad; i += 4) {
+            const __m128i cv = _mm_loadu_si128(reinterpret_cast<const __m128i *>(src + i * 4));
+            const __m128i tv = _mm_loadu_si128(reinterpret_cast<const __m128i *>(t8 + i * 4));
+            __m128i dlo = _mm_sub_epi16(_mm_unpacklo_epi8(cv, zero), _mm_unpacklo_epi8(tv, zero));
+            __m128i dhi = _mm_sub_epi16(_mm_unpackhi_epi8(cv, zero), _mm_unpackhi_epi8(tv, zero));
+            if (!fullRow || i + 4 > t.n) {
+                const __m128i k8 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(
+                    t.known4 + (j * t.nPad + i) * 4));
+                dlo = _mm_and_si128(dlo, _mm_cmpgt_epi16(_mm_unpacklo_epi8(k8, zero), zero));
+                dhi = _mm_and_si128(dhi, _mm_cmpgt_epi16(_mm_unpackhi_epi8(k8, zero), zero));
+            }
+            accLo = _mm_add_epi32(accLo, _mm_madd_epi16(dlo, dlo));
+            accHi = _mm_add_epi32(accHi, _mm_madd_epi16(dhi, dhi));
+            // 组粒度的放弃检查：rowPartial = 本行到目前为止的总和（单调不减），
+            // 行尾 sum += rowPartial 即完整行贡献。
+            const __m128i racc = _mm_add_epi32(accLo, accHi);
+            const __m128i h = _mm_add_epi32(racc, _mm_srli_si128(racc, 8));
+            rowPartial = _mm_cvtsi128_si32(_mm_add_epi32(h, _mm_srli_si128(h, 4)));
+            if (sum + rowPartial >= thresh)
+                return -1;
+        }
+        sum += rowPartial;
+    }
+#else
+    for (int j = 0; j < t.n; ++j) {
+        if (t.rowKnown[j] == 0)
+            continue;
+        const quint8 *src = samplePx(e, cx - t.r, cy - t.r + j);
+        const bool fullRow = t.rowKnown[j] == t.n;
         for (int i = 0; i < t.n; ++i) {
-            const int k = j * t.n + i;
-            if (!t.known[k])
+            if (!fullRow && !t.known[j * t.n + i])
                 continue;
             const quint8 *sp = src + i * 4;
-            const int *tp = t.pix + k * 4;
+            const int *tp = t.pix + (j * t.n + i) * 4;
             for (int c = 0; c < 4; ++c) {
                 const int d = int(sp[c]) - tp[c];
                 sum += d * d;
             }
         }
+        if (sum >= thresh)
+            return -1;
     }
-    return sum / t.cnt;
+#endif
+    return sum;
 }
 
-// FUN_10007410 —— 凸包简化（最大斜率跳跃法）+ 沿边线性插值；递归见 aiD90。
-void aiD90(AiEng &e, int x0, int y0);
+// 候选中心 (cx, cy) 的 MSE（有符号整数除法 = 原版 `idiv`）。
+inline int sampleMseAt(const SampleEng &e, const SampleTmpl &t, int cx, int cy)
+{
+    const int s = sampleMseSumAt(e, t, cx, cy, qint64(1) << 62);
+    return s / t.cnt;
+}
 
-bool aiEdgeFill(AiEng &e, AiRegion &R)
+// FUN_10007410 —— 凸包简化（最大斜率跳跃法）+ 沿边线性插值；递归见 sampleD90。
+void sampleD90(SampleEng &e, int x0, int y0);
+
+bool sampleEdgeFill(SampleEng &e, SampleRegion &R)
 {
     const int n = int(R.pts.size());
     if (n < 3)
@@ -221,12 +310,12 @@ bool aiEdgeFill(AiEng &e, AiRegion &R)
 
     // FUN_1000a020：按 (x, y) 升序。等键的点完全同值，所以用 libstdc++ 的
     // `std::sort` 与原版 MSVC 版结果一致（不可区分）。
-    std::vector<AiPt> pts = R.pts;
-    std::sort(pts.begin(), pts.end(), [](const AiPt &a, const AiPt &b) {
+    std::vector<SamplePt> pts = R.pts;
+    std::sort(pts.begin(), pts.end(), [](const SamplePt &a, const SamplePt &b) {
         return a.x != b.x ? a.x < b.x : a.y < b.y;
     });
 
-    std::vector<AiPt> hull;
+    std::vector<SamplePt> hull;
     hull.push_back(pts[0]);
     const int last = n - 1;
     int esi = 0;
@@ -305,8 +394,8 @@ bool aiEdgeFill(AiEng &e, AiRegion &R)
         const float stepx = float(dx) / float(ln);
         const float stepy = float(dy) / float(ln);
         quint8 ca[4], cb[4];
-        std::memcpy(ca, aiPx(e, hx0, hy0), 4);
-        std::memcpy(cb, aiPx(e, hx1, hy1), 4);
+        std::memcpy(ca, samplePx(e, hx0, hy0), 4);
+        std::memcpy(cb, samplePx(e, hx1, hy1), 4);
         float fx = float(hx0);
         float fy = float(hy0);
         int t = 0;
@@ -314,19 +403,19 @@ bool aiEdgeFill(AiEng &e, AiRegion &R)
         while (t <= ln) {
             const int x = int(fx);
             const int y = int(fy);
-            int st = aiSt(e, x, y);
+            int st = sampleSt(e, x, y);
             if ((st & 0xE0) == 0 && (st & 0x0F) == 7) {
-                aiD90(e, x, y);      // 递归 FUN_10006d90（完整；会改状态/图像/区域表）
-                st = aiSt(e, x, y);
+                sampleD90(e, x, y);      // 递归 FUN_10006d90（完整；会改状态/图像/区域表）
+                st = sampleSt(e, x, y);
             }
             if ((st & 0x50) == 0x40) {
                 quint8 p[4];
                 for (int c = 0; c < 4; ++c)
                     p[c] = quint8((int(cb[c]) * t + int(ca[c]) * h2) / ln);
-                std::memcpy(aiPx(e, x, y), p, 4);
-                aiSset(e, x, y, aiSt(e, x, y) | 0x30);
+                std::memcpy(samplePx(e, x, y), p, 4);
+                sampleSset(e, x, y, sampleSt(e, x, y) | 0x30);
             }
-            R.pts.push_back(AiPt { x, y });
+            R.pts.push_back(SamplePt { x, y });
             fx = fx + stepx;
             fy = fy + stepy;
             --h2;
@@ -337,18 +426,18 @@ bool aiEdgeFill(AiEng &e, AiRegion &R)
 }
 
 // FUN_10006980 —— 为洞像素新建区域记录（8 邻域已知均值；不满足返回 -1）。
-int aiRegionNew(AiEng &e, int x, int y)
+int sampleRegionNew(SampleEng &e, int x, int y)
 {
-    if ((aiSt(e, x, y) & 0x60) != 0x40)
+    if ((sampleSt(e, x, y) & 0x60) != 0x40)
         return -1;
     int sums[4] = { 0, 0, 0, 0 };
     int hits = 0;
     for (int d = 0; d < 8; ++d) {
         const int nx = x + kDir[d][0];
         const int ny = y + kDir[d][1];
-        const int s = aiSt(e, nx, ny);
+        const int s = sampleSt(e, nx, ny);
         if ((s & 0xC0) == 0 || (s & 0x10) != 0) {
-            const quint8 *p = aiPx(e, nx, ny);
+            const quint8 *p = samplePx(e, nx, ny);
             for (int c = 0; c < 4; ++c)
                 sums[c] += p[c];
             ++hits;
@@ -361,7 +450,7 @@ int aiRegionNew(AiEng &e, int x, int y)
         mean |= quint32(sums[c] / hits) << (8 * c);
 
     const int idx = e.nreg;
-    AiRec rec;
+    SampleRec rec;
     rec.x = x;
     rec.y = y;
     rec.hits = hits;
@@ -373,17 +462,17 @@ int aiRegionNew(AiEng &e, int x, int y)
     else
         e.regions.push_back(rec);
     ++e.nreg;
-    aiSset(e, x, y, aiSt(e, x, y) | 0x20);
+    sampleSset(e, x, y, sampleSt(e, x, y) | 0x20);
     return idx;
 }
 
 // FUN_100079f0 —— 行 run → 区域表
-void aiRowRun(AiEng &e, int x0, int x1, int y)
+void sampleRowRun(SampleEng &e, int x0, int x1, int y)
 {
     bool openRun = false;
     int start = 0;
     for (int x = x0; x <= x1 + 1; ++x) {
-        const int s = aiSt(e, x, y);   // ⚠️ x = x1+1 也读（落在 padding 上），与原版一致
+        const int s = sampleSt(e, x, y);   // ⚠️ x = x1+1 也读（落在 padding 上），与原版一致
         if ((s & 0x50) == 0x40 && x <= x1) {
             if (!openRun) {
                 openRun = true;
@@ -392,30 +481,30 @@ void aiRowRun(AiEng &e, int x0, int x1, int y)
         } else if (openRun) {
             const int ln = x - start;
             openRun = false;
-            const int i3 = aiRegionNew(e, start, y);
+            const int i3 = sampleRegionNew(e, start, y);
             int last = i3;
             if (ln > 1)
-                last = aiRegionNew(e, x - 1, y);
+                last = sampleRegionNew(e, x - 1, y);
             if (i3 < 0)
                 return;   // 原版这里会越界；参考用例不可达
             e.regions[size_t(i3)].lenA = ln;
             for (int k = start; k < x - 1; ++k)
-                aiIset(e, k, y, i3);
-            aiIset(e, x - 1, y, last);
-            e.regions[size_t(i3)].ref1 = e.regions[size_t(aiRegIdx(e, last))].color;
+                sampleIset(e, k, y, i3);
+            sampleIset(e, x - 1, y, last);
+            e.regions[size_t(i3)].ref1 = e.regions[size_t(sampleRegIdx(e, last))].color;
         }
     }
 }
 
 // FUN_10007b60 —— 列 run → 区域表（与行 run 并查集式联动）
-void aiColRun(AiEng &e, int y0, int y1, int x)
+void sampleColRun(SampleEng &e, int y0, int y1, int x)
 {
     bool openRun = false;
     int start = 0;
     for (int y = y0;; ++y) {
         if (y1 + 1 < y)
             return;
-        const int s = aiSt(e, x, y);
+        const int s = sampleSt(e, x, y);
         if ((s & 0x50) == 0x40 && y <= y1) {
             if (!openRun) {
                 openRun = true;
@@ -423,29 +512,29 @@ void aiColRun(AiEng &e, int y0, int y1, int x)
             }
         } else if (openRun) {
             const int ln = y - start;
-            const int i8 = aiRegIdx(e, aiIget(e, x, start));
-            const int i4 = aiRegionNew(e, x, start);
-            const int i5 = aiRegionNew(e, x, y - 1);
+            const int i8 = sampleRegIdx(e, sampleIget(e, x, start));
+            const int i4 = sampleRegionNew(e, x, start);
+            const int i5 = sampleRegionNew(e, x, y - 1);
             if (i4 < 0) {
                 e.regions[size_t(i8)].lenB = ln;
                 if (i5 >= 0) {
                     e.regions[size_t(i8)].ref2 = e.regions[size_t(i5)].color;
                 } else {
-                    const int i7 = aiRegIdx(e, aiIget(e, x, y - 1));
+                    const int i7 = sampleRegIdx(e, sampleIget(e, x, y - 1));
                     e.regions[size_t(i8)].ref2 = e.regions[size_t(i7)].color;
                 }
             } else {
                 if (start == 0 || start == e.h - 1)
-                    aiIset(e, x, start, i4);
+                    sampleIset(e, x, start, i4);
                 e.regions[size_t(i4)].lenB = ln;
                 if (i5 < 0) {
-                    const int i7 = aiRegIdx(e, aiIget(e, x, y - 1));
+                    const int i7 = sampleRegIdx(e, sampleIget(e, x, y - 1));
                     e.regions[size_t(i4)].ref2 = e.regions[size_t(i7)].color;
                 } else {
                     e.regions[size_t(i5)].lenB = -ln;
                     e.regions[size_t(i4)].ref2 = e.regions[size_t(i5)].color;
                     if (y == e.h)
-                        aiIset(e, x, y - 1, i5);
+                        sampleIset(e, x, y - 1, i5);
                 }
             }
             openRun = false;
@@ -454,25 +543,25 @@ void aiColRun(AiEng &e, int y0, int y1, int x)
 }
 
 // FUN_100046a0 —— 四点双线性填充（读像素里暂存的区域下标，加权混合写回）。
-void aiFillRegions(AiEng &e)
+void sampleFillRegions(SampleEng &e)
 {
     if (e.nreg == 0)
         return;
     for (int ri = 0; ri < e.nreg; ++ri) {
-        AiRec &rec = e.regions[size_t(ri)];
+        SampleRec &rec = e.regions[size_t(ri)];
         const int x = rec.x;
         const int y = rec.y;
-        if ((aiSt(e, x, y) & 0x10) != 0)
+        if ((sampleSt(e, x, y) & 0x10) != 0)
             continue;
         const int hh = rec.lenB;   // ⚠️ 只读一次（循环里别的记录可能改它）
         if (y + hh == e.h) {
-            const int idx = aiClampReg(e, aiIget(e, x, y + hh - 1));
+            const int idx = sampleClampReg(e, sampleIget(e, x, y + hh - 1));
             rec.ref2 = e.regions[size_t(idx)].color;
         }
         for (int i = 0; i < hh; ++i) {
-            if ((aiSt(e, x, y + i) & 0x10) != 0)
+            if ((sampleSt(e, x, y + i) & 0x10) != 0)
                 continue;
-            const AiRec &T = e.regions[size_t(aiRegIdx(e, aiIget(e, x, y + i)))];
+            const SampleRec &T = e.regions[size_t(sampleRegIdx(e, sampleIget(e, x, y + i)))];
             const double f10a = double((x - T.x) + 1);
             const double f9a = double(i + 1);
             const double f8a = double(hh - i);
@@ -494,31 +583,31 @@ void aiFillRegions(AiEng &e)
                                   + double((rec.ref2 >> (8 * c)) & 0xFFu) * f9) / f8;
                 out[c] = quint8(int(v) & 0xFF);
             }
-            std::memcpy(aiPx(e, x, y + i), out, 4);
-            aiSset(e, x, y + i, aiSt(e, x, y + i) | 0x10);
+            std::memcpy(samplePx(e, x, y + i), out, 4);
+            sampleSset(e, x, y + i, sampleSt(e, x, y + i) | 0x10);
         }
     }
 }
 
 // FUN_10006d90 前半段 —— 区域生长（吸收层级 7 未访问像素，4 通道平方差 < 0x30；
-std::vector<AiRegion> aiGrow(AiEng &e, int x0, int y0)
+std::vector<SampleRegion> sampleGrow(SampleEng &e, int x0, int y0)
 {
-    std::vector<AiRegion> out;
+    std::vector<SampleRegion> out;
     int x = x0;
     int y = y0;
-    while ((aiSt(e, x, y) & 0xE0) == 0) {
-        AiRegion R;
+    while ((sampleSt(e, x, y) & 0xE0) == 0) {
+        SampleRegion R;
         R.minx = R.miny = std::numeric_limits<int>::max();
         R.maxx = R.maxy = std::numeric_limits<int>::min();
         {
-            const quint8 *sp = aiPx(e, x, y);
+            const quint8 *sp = samplePx(e, x, y);
             for (int c = 0; c < 4; ++c) {
                 R.sum[c] = sp[c];
                 R.color[c] = sp[c];
             }
         }
-        R.pts.push_back(AiPt { x, y });
-        aiSset(e, x, y, aiSt(e, x, y) | 0x20);
+        R.pts.push_back(SamplePt { x, y });
+        sampleSset(e, x, y, sampleSt(e, x, y) | 0x20);
         int count = 1;
         int lastx = -1;
         int lasty = -1;
@@ -526,15 +615,15 @@ std::vector<AiRegion> aiGrow(AiEng &e, int x0, int y0)
             const int cx = R.pts[size_t(i)].x;
             const int cy = R.pts[size_t(i)].y;
             quint8 cp[4];
-            std::memcpy(cp, aiPx(e, cx, cy), 4);
+            std::memcpy(cp, samplePx(e, cx, cy), 4);
             for (int d = 0; d < 8; ++d) {
                 const int nx = cx + kDir[d][0];
                 const int ny = cy + kDir[d][1];
-                const int st = aiSt(e, nx, ny);
+                const int st = sampleSt(e, nx, ny);
                 if ((st & 0xE0) == 0 && (st & 0x0F) == 7) {
                     lastx = nx;
                     lasty = ny;
-                    const quint8 *nb = aiPx(e, nx, ny);
+                    const quint8 *nb = samplePx(e, nx, ny);
                     int dd = 0;
                     for (int c = 0; c < 4; ++c) {
                         const int t = int(nb[c]) - int(cp[c]);
@@ -546,8 +635,8 @@ std::vector<AiRegion> aiGrow(AiEng &e, int x0, int y0)
                         ++count;
                         for (int c = 0; c < 4; ++c)
                             R.color[c] = (R.sum[c] / count) & 0xFF;
-                        aiSset(e, nx, ny, st | 0x20);
-                        R.pts.push_back(AiPt { nx, ny });
+                        sampleSset(e, nx, ny, st | 0x20);
+                        R.pts.push_back(SamplePt { nx, ny });
                         if (ny < R.miny)
                             R.miny = ny;
                         else if (ny > R.maxy)
@@ -571,14 +660,14 @@ std::vector<AiRegion> aiGrow(AiEng &e, int x0, int y0)
 }
 
 // FUN_10006d90 后半段：点序列 →（按 y,x）行 run →（按 x,y）列 run
-void aiRuns(AiEng &e, const AiRegion &R)
+void sampleRuns(SampleEng &e, const SampleRegion &R)
 {
     const int n = int(R.pts.size());
     if (n < 2)
         return;
 
-    std::vector<AiPt> pts = R.pts;   // FUN_1000a220：按 (y, x) 升序
-    std::sort(pts.begin(), pts.end(), [](const AiPt &a, const AiPt &b) {
+    std::vector<SamplePt> pts = R.pts;   // FUN_1000a220：按 (y, x) 升序
+    std::sort(pts.begin(), pts.end(), [](const SamplePt &a, const SamplePt &b) {
         return a.y != b.y ? a.y < b.y : a.x < b.x;
     });
     for (int k = 0; k < n - 1;) {
@@ -586,12 +675,12 @@ void aiRuns(AiEng &e, const AiRegion &R)
         int j = k;
         while (j < n - 1 && pts[size_t(j + 1)].y == pts[size_t(j)].y)
             ++j;
-        aiRowRun(e, xs, pts[size_t(j)].x, pts[size_t(j)].y);
+        sampleRowRun(e, xs, pts[size_t(j)].x, pts[size_t(j)].y);
         k = j + 1;
     }
 
     pts = R.pts;                     // FUN_1000a020：按 (x, y) 升序
-    std::sort(pts.begin(), pts.end(), [](const AiPt &a, const AiPt &b) {
+    std::sort(pts.begin(), pts.end(), [](const SamplePt &a, const SamplePt &b) {
         return a.x != b.x ? a.x < b.x : a.y < b.y;
     });
     for (int k = 0; k < n - 1;) {
@@ -599,31 +688,31 @@ void aiRuns(AiEng &e, const AiRegion &R)
         int j = k;
         while (j < n - 1 && pts[size_t(j + 1)].x == pts[size_t(j)].x)
             ++j;
-        aiColRun(e, ys, pts[size_t(j)].y, pts[size_t(j)].x);
+        sampleColRun(e, ys, pts[size_t(j)].y, pts[size_t(j)].x);
         k = j + 1;
     }
 }
 
 // FUN_10006d90 —— 完整
-void aiD90(AiEng &e, int x0, int y0)
+void sampleD90(SampleEng &e, int x0, int y0)
 {
-    std::vector<AiRegion> regs = aiGrow(e, x0, y0);
+    std::vector<SampleRegion> regs = sampleGrow(e, x0, y0);
     e.nreg = 0;
     for (size_t i = 0; i < regs.size();) {
         if (regs[i].boxW() > 1 && regs[i].boxH() > 1) {
-            if (aiEdgeFill(e, regs[i]))
-                aiRuns(e, regs[i]);
+            if (sampleEdgeFill(e, regs[i]))
+                sampleRuns(e, regs[i]);
             regs.erase(regs.begin() + ptrdiff_t(i));
             continue;
         }
         ++i;
     }
     if (e.nreg)
-        aiFillRegions(e);
+        sampleFillRegions(e);
 }
 
 // FUN_10003570 / FUN_1000b020 —— 矩形相交 / 并集
-bool aiRectHit(const AiBox &a, const AiBox &b)
+bool sampleRectHit(const SampleBox &a, const SampleBox &b)
 {
     if (a.x1 == a.x0 - 1 && a.y1 == a.y0 - 1)
         return false;
@@ -636,28 +725,28 @@ bool aiRectHit(const AiBox &a, const AiBox &b)
     return x0 <= x1 && y0 <= y1;
 }
 
-AiBox aiRectUnion(const AiBox &a, const AiBox &b)
+SampleBox sampleRectUnion(const SampleBox &a, const SampleBox &b)
 {
     if (a.x1 == a.x0 - 1 && a.y1 == a.y0 - 1)
         return b;
     if (b.x1 == b.x0 - 1 && b.y1 == b.y0 - 1)
         return a;
-    return AiBox { std::min(a.x0, b.x0), std::min(a.y0, b.y0),
+    return SampleBox { std::min(a.x0, b.x0), std::min(a.y0, b.y0),
                    std::max(a.x1, b.x1), std::max(a.y1, b.y1) };
 }
 
 // FUN_1000c710 —— job 矩形合并（外扩 1px 反复吃掉相交邻居直到收敛）
-bool aiC710(AiEng &e, const std::vector<AiJob> &jobs)
+bool sampleC710(SampleEng &e, const std::vector<SampleJob> &jobs)
 {
     if (!e.flag71)
         return e.r2.x1 >= e.r2.x0 && e.r2.y1 >= e.r2.y0;
     e.flag71 = 0;
     e.v84.clear();
     e.v90.clear();
-    e.r2 = AiBox();
+    e.r2 = SampleBox();
     if (jobs.empty())
         return true;
-    for (const AiJob &job : jobs) {
+    for (const SampleJob &job : jobs) {
         if (job.flag < 0)
             continue;
         e.v84.push_back(job.box);
@@ -666,11 +755,11 @@ bool aiC710(AiEng &e, const std::vector<AiJob> &jobs)
     for (;;) {
         bool changed = false;
         for (size_t i = 0; i < e.v84.size(); ++i) {
-            AiBox box { e.v84[i].x0 - 1, e.v84[i].y0 - 1,
+            SampleBox box { e.v84[i].x0 - 1, e.v84[i].y0 - 1,
                         e.v84[i].x1 + 1, e.v84[i].y1 + 1 };
             for (size_t j = i + 1; j < e.v84.size();) {
-                if (aiRectHit(box, e.v84[j])) {
-                    box = aiRectUnion(box, e.v84[j]);
+                if (sampleRectHit(box, e.v84[j])) {
+                    box = sampleRectUnion(box, e.v84[j]);
                     e.v84[i] = box;
                     e.v84.erase(e.v84.begin() + ptrdiff_t(j));
                     changed = true;
@@ -692,9 +781,9 @@ bool aiC710(AiEng &e, const std::vector<AiJob> &jobs)
 
 // FUN_100082a0 —— 生成一个边界候选 rect。
 // ⚠️ 状态写入是 `s | 0x20`（保留低 4 位），不是 `(s & 0x60) | 0x20` —— 合成阶段两者不同。
-bool aiB82a0(AiEng &e, int x, int y, int lvl)
+bool sampleB82a0(SampleEng &e, int x, int y, int lvl)
 {
-    const int b = aiSt(e, x, y);
+    const int b = sampleSt(e, x, y);
     if ((b & 0x60) != 0x40 || (b & 0xF) == lvl)
         return false;
     int sums[4] = { 0, 0, 0, 0 };
@@ -703,9 +792,9 @@ bool aiB82a0(AiEng &e, int x, int y, int lvl)
     for (int d = 0; d < 8; ++d) {
         const int nx = x + kDir[d][0];
         const int ny = y + kDir[d][1];
-        const int s = aiSt(e, nx, ny);
+        const int s = sampleSt(e, nx, ny);
         if ((s & 0xC0) == 0 || (s & 0xF) != 0) {
-            const quint8 *p = aiPx(e, nx, ny);
+            const quint8 *p = samplePx(e, nx, ny);
             for (int c = 0; c < 4; ++c) {
                 pix[n][c] = p[c];
                 sums[c] += p[c];
@@ -725,56 +814,56 @@ bool aiB82a0(AiEng &e, int x, int y, int lvl)
             const int t = int(pix[k][c]) - mean[c];
             var += t * t;
         }
-    aiSset(e, x, y, b | 0x20);
-    e.rects.push_back(AiRect { x, y, var + 1, 0, 0 });
+    sampleSset(e, x, y, b | 0x20);
+    e.rects.push_back(SampleRect { x, y, var + 1, 0, 0 });
     return true;
 }
 
 // FUN_10007d70 —— 准备
-int aiPrep(AiEng &e, const std::vector<AiJob> &jobs)
+int samplePrep(SampleEng &e, const std::vector<SampleJob> &jobs)
 {
     e.rects.clear();
     e.seeds.clear();
     e.spans.clear();
-    if (!aiC710(e, jobs))
+    if (!sampleC710(e, jobs))
         return 0;
 
     {
-        const std::vector<AiBox> v90 = e.v90;
-        for (const AiBox &r : v90) {
+        const std::vector<SampleBox> v90 = e.v90;
+        for (const SampleBox &r : v90) {
             for (int y = r.y0; y <= r.y1; ++y)
                 for (int x = r.x0; x <= r.x1; ++x)
-                    aiSset(e, x, y, 0x40);
+                    sampleSset(e, x, y, 0x40);
             for (int y = r.y0; y <= r.y1; ++y) {
-                aiB82a0(e, r.x0, y, 0xF);
-                aiB82a0(e, r.x1, y, 0xF);
+                sampleB82a0(e, r.x0, y, 0xF);
+                sampleB82a0(e, r.x1, y, 0xF);
             }
         }
     }
 
     {
-        const std::vector<AiBox> v84 = e.v84;
-        for (const AiBox &r : v84) {
+        const std::vector<SampleBox> v84 = e.v84;
+        for (const SampleBox &r : v84) {
             bool pushedSeed = false;
             for (int y = r.y0; y <= r.y1; ++y) {
                 bool runOpen = false;
                 int runStart = 0;
                 for (int x = r.x0; x <= r.x1 + 1; ++x) {
-                    const bool end = (x > r.x1) || (aiSt(e, x, y) == 0);
+                    const bool end = (x > r.x1) || (sampleSt(e, x, y) == 0);
                     if (end) {
                         if (runOpen) {
                             const int xs = runStart;
                             runOpen = false;
                             if (x > xs)
                                 for (int k = xs; k < x; ++k)
-                                    aiSset(e, k, y, 0x40);
-                            e.spans.push_back(AiBox { xs, y, x - 1, y });
+                                    sampleSset(e, k, y, 0x40);
+                            e.spans.push_back(SampleBox { xs, y, x - 1, y });
                             if (!pushedSeed) {
                                 for (int d = 0; d < 8; ++d) {
                                     const int nx = xs + kDir[d][0];
                                     const int ny = y + kDir[d][1];
-                                    if (aiSt(e, nx, ny) == 0) {
-                                        e.seeds.push_back(AiPt { nx, ny });
+                                    if (sampleSt(e, nx, ny) == 0) {
+                                        e.seeds.push_back(SamplePt { nx, ny });
                                         pushedSeed = true;
                                         break;
                                     }
@@ -791,18 +880,18 @@ int aiPrep(AiEng &e, const std::vector<AiJob> &jobs)
     }
 
     {
-        const std::vector<AiBox> spans = e.spans;
-        for (const AiBox &sp : spans) {
+        const std::vector<SampleBox> spans = e.spans;
+        for (const SampleBox &sp : spans) {
             const int xs = sp.x0;
             const int y = sp.y0;
             const int xe = sp.x1;
-            aiB82a0(e, xs, y, 0xF);
-            aiB82a0(e, xe, y, 0xF);
+            sampleB82a0(e, xs, y, 0xF);
+            sampleB82a0(e, xe, y, 0xF);
             bool known = false;
             const int qx[4] = { xs, xe, xs, xe };
             const int qy[4] = { y - 1, y - 1, y + 1, y + 1 };
             for (int k = 0; k < 4; ++k) {
-                const int s = aiSt(e, qx[k], qy[k]);
+                const int s = sampleSt(e, qx[k], qy[k]);
                 if ((s & 0xC0) == 0 || (s & 0xF) != 0) {
                     known = true;
                     break;
@@ -810,52 +899,52 @@ int aiPrep(AiEng &e, const std::vector<AiJob> &jobs)
             }
             if (known)
                 for (int x = xs; x <= xe; ++x)
-                    aiB82a0(e, x, y, 0xF);
+                    sampleB82a0(e, x, y, 0xF);
         }
     }
     return int(e.rects.size());
 }
 
 // FUN_100087a0 —— 7 层环形外扩 + safe 矩形
-void aiFlood(AiEng &e)
+void sampleFlood(SampleEng &e)
 {
     const int nrect = int(e.rects.size());
     const int cap = nrect * 2 + 0x38;
-    std::vector<AiPt> ring(static_cast<std::size_t>(cap));
+    std::vector<SamplePt> ring(static_cast<std::size_t>(cap));
     int cnt = 0;
-    for (const AiRect &r : e.rects) {
+    for (const SampleRect &r : e.rects) {
         const int x = r.x;
         const int y = r.y;
-        aiSset(e, x, y, aiSt(e, x, y) & 0xDF);
+        sampleSset(e, x, y, sampleSt(e, x, y) & 0xDF);
         for (int d = 0; d < 8; ++d) {
             const int nx = x + kDir[d][0];
             const int ny = y + kDir[d][1];
-            if ((aiSt(e, nx, ny) & 0xCF) == 0) {
-                ring[size_t(cnt % cap)] = AiPt { nx, ny };
+            if ((sampleSt(e, nx, ny) & 0xCF) == 0) {
+                ring[size_t(cnt % cap)] = SamplePt { nx, ny };
                 ++cnt;
-                aiSset(e, nx, ny, aiSt(e, nx, ny) | 7);
+                sampleSset(e, nx, ny, sampleSt(e, nx, ny) | 7);
             }
         }
     }
     for (int i = 0; i < cnt; ++i) {
-        const AiPt p = ring[size_t(i % cap)];
-        const int lvl = (aiSt(e, p.x, p.y) & 0xF) - 1;
+        const SamplePt p = ring[size_t(i % cap)];
+        const int lvl = (sampleSt(e, p.x, p.y) & 0xF) - 1;
         for (int d = 0; d < 8; ++d) {
             const int nx = p.x + kDir[d][0];
             const int ny = p.y + kDir[d][1];
-            if ((aiSt(e, nx, ny) & 0xCF) == 0) {
+            if ((sampleSt(e, nx, ny) & 0xCF) == 0) {
                 if (lvl > 1) {
-                    ring[size_t(cnt % cap)] = AiPt { nx, ny };
+                    ring[size_t(cnt % cap)] = SamplePt { nx, ny };
                     ++cnt;
                 }
-                aiSset(e, nx, ny, aiSt(e, nx, ny) | lvl);
+                sampleSset(e, nx, ny, sampleSt(e, nx, ny) | lvl);
             }
         }
     }
 
     const int w = e.w;
     const int h = e.h;
-    const AiBox r2 = e.r2;
+    const SampleBox r2 = e.r2;
     const bool wideEnough = (w - 0xF) >= 0;
     const bool tallEnough = (h - 0xF) >= 0;
     const int lox = wideEnough ? 7 : w - 9;
@@ -866,16 +955,16 @@ void aiFlood(AiEng &e)
     const int ay0 = std::max(loy, r2.y0 - 0x32);
     const int ax1 = std::min(hix, r2.x1 + 0x32);
     const int ay1 = std::min(hiy, r2.y1 + 0x32);
-    e.safe = (ax0 <= ax1 && ay0 <= ay1) ? AiBox { ax0, ay0, ax1, ay1 } : AiBox();
+    e.safe = (ax0 <= ax1 && ay0 <= ay1) ? SampleBox { ax0, ay0, ax1, ay1 } : SampleBox();
     const int nx0 = std::max(0, r2.x0 - 7);
     const int ny0 = std::max(0, r2.y0 - 7);
     const int nx1 = std::min(w - 1, r2.x1 + 7);
     const int ny1 = std::min(h - 1, r2.y1 + 7);
-    e.r2 = (nx0 <= nx1 && ny0 <= ny1) ? AiBox { nx0, ny0, nx1, ny1 } : AiBox();
+    e.r2 = (nx0 <= nx1 && ny0 <= ny1) ? SampleBox { nx0, ny0, nx1, ny1 } : SampleBox();
 }
 
 // FUN_100095d0 —— 搜索最佳匹配位置：safe1 内 ±0x32 窗口栅格扫 + 随机采样
-int aiSearch(AiEng &e, AiRect &rect)
+int sampleSearch(SampleEng &e, SampleRect &rect)
 {
     const int r = e.r;
     const int ex = rect.x + rect.dx;
@@ -885,22 +974,32 @@ int aiSearch(AiEng &e, AiRect &rect)
     const int y0 = std::max(ey - 0x32, e.safe.y0);
     const int y1 = std::min(ey + 0x32, e.safe.y1);
 
-    AiTmpl t;
-    aiTmplBuild(e, t, rect.x, rect.y, r);
+    SampleTmpl t;
+    sampleTmplBuild(e, t, rect.x, rect.y, r);
     if (t.cnt == 0)
         return 0x7FFFFFFF;
 
     int best = 0x7FFFFFFF;
+    // 提前放弃阈值：原版的两条短路语义在此完全保留 ——
+    //   短路① `c <= best` 才更新 ⇒ c ≥ best+1 的位置不影响结果；
+    //   短路② `c < 0x11` 才提前 return ⇒ c ≥ 0x11 的位置不触发。
+    // 被放弃的候选必然 c ≥ max(best+1, 0x11)，两条路都走不到。
+    // 阈值只在 best 变化时重算（cnt 对整个模板恒定），不进内层循环。
+    qint64 abortThresh = qint64(1) << 62;
     if (y0 <= y1) {
         for (int y = y0; y <= y1; ++y) {
             for (int x = x0; x <= x1; ++x) {
-                if ((aiSt(e, x, y) & 0xCF) != 0)
+                if ((sampleSt(e, x, y) & 0xCF) != 0)
                     continue;
-                const int c = aiMseAt(e, t, x, y);
+                const int s = sampleMseSumAt(e, t, x, y, abortThresh);
+                if (s < 0)
+                    continue;
+                const int c = s / t.cnt;
                 if (c <= best) {
                     best = c;
                     rect.dx = x;
                     rect.dy = y;
+                    abortThresh = qint64(std::max(best + 1, 0x11)) * t.cnt;
                 }
                 if (c < 0x11)
                     return c;
@@ -918,12 +1017,16 @@ int aiSearch(AiEng &e, AiRect &rect)
     for (int i = 0; i < cnt2; ++i) {
         const int x = int((qint64(e.rng.next()) * sw) >> 15) + e.safe.x0;
         const int y = int((qint64(e.rng.next()) * sh) >> 15) + e.safe.y0;
-        if ((aiSt(e, x, y) & 0xCF) == 0) {
-            const int d = aiMseAt(e, t, x, y);
+        if ((sampleSt(e, x, y) & 0xCF) == 0) {
+            const int s = sampleMseSumAt(e, t, x, y, abortThresh);
+            if (s < 0)
+                    continue;
+            const int d = s / t.cnt;
             if (d <= best) {
                 rect.dy = y;
                 rect.dx = x;
                 best = d;
+                abortThresh = qint64(std::max(best + 1, 0x11)) * t.cnt;
             }
             if (d < 0x11)
                 return d;
@@ -933,7 +1036,7 @@ int aiSearch(AiEng &e, AiRect &rect)
 }
 
 // FUN_100097f0 —— 整块复制候选到 rect（只写「洞且层级 != r」的像素）。
-void aiBlit(AiEng &e, const AiRect &rect, int srcx, int srcy)
+void sampleBlit(SampleEng &e, const SampleRect &rect, int srcx, int srcy)
 {
     const int r = e.r;
     if (rect.x - r < 0 || rect.x + r >= e.w || rect.y - r < 0 || rect.y + r >= e.h
@@ -948,7 +1051,7 @@ void aiBlit(AiEng &e, const AiRect &rect, int srcx, int srcy)
             const int k = e.stOff + dy * e.stStride + dx;
             const int b = e.st[size_t(k)];
             if ((b & 0x40) != 0 && (b & 0xF) != r) {
-                std::memcpy(aiPx(e, dx, dy), aiPx(e, sx, sy), 4);
+                std::memcpy(samplePx(e, dx, dy), samplePx(e, sx, sy), 4);
                 e.st[size_t(k)] = quint8((b & 0xF0) | r);
             }
         }
@@ -956,7 +1059,7 @@ void aiBlit(AiEng &e, const AiRect &rect, int srcx, int srcy)
 }
 
 // FUN_100098e0 —— 位移传播：把 i0 的位移试套到其后每个 rect（safe1 内 + MSE < 0x80 才 blit）。
-void aiRematch(AiEng &e, int i0)
+void sampleRematch(SampleEng &e, int i0)
 {
     const int r = e.r;
     const int dx = e.rects[size_t(i0)].dx;
@@ -965,18 +1068,19 @@ void aiRematch(AiEng &e, int i0)
     const int ylim = e.h - r - 2;
     size_t n = e.rects.size();
     for (size_t k = size_t(i0); k < n; ++k) {
-        AiRect &rc = e.rects[k];
+        SampleRect &rc = e.rects[k];
         const int tx = rc.x + dx;
         const int ty = rc.y + dy;
         if (r <= rc.x && rc.x <= xlim && r <= rc.y && rc.y <= ylim
             && e.safe.x0 <= tx && tx <= e.safe.x1
             && e.safe.y0 <= ty && ty <= e.safe.y1) {
-            const int b = aiSt(e, rc.x, rc.y);
-            if ((b & 0x40) != 0 && (b & 0xF) != r && (aiSt(e, tx, ty) & 0xCF) == 0) {
-                AiTmpl t;
-                aiTmplBuild(e, t, rc.x, rc.y, r);
-                if (t.cnt != 0 && aiMseAt(e, t, tx, ty) < 0x80) {
-                    aiBlit(e, rc, tx, ty);
+            const int b = sampleSt(e, rc.x, rc.y);
+            if ((b & 0x40) != 0 && (b & 0xF) != r && (sampleSt(e, tx, ty) & 0xCF) == 0) {
+                SampleTmpl t;
+                sampleTmplBuild(e, t, rc.x, rc.y, r);
+                // 阈值 = 0x80*cnt：被放弃 ⟺ MSE ≥ 0x80 ⟺ 原判据 `mse < 0x80` 为假，语义不变
+                if (t.cnt != 0 && sampleMseSumAt(e, t, tx, ty, qint64(0x80) * t.cnt) >= 0) {
+                    sampleBlit(e, rc, tx, ty);
                     rc.dx = dx;
                     rc.dy = dy;
                     rc.key = 0;
@@ -987,24 +1091,24 @@ void aiRematch(AiEng &e, int i0)
     }
 }
 
-void aiEdgeRing(AiEng &e, int x, int y, int r, int dx, int dy)
+void sampleEdgeRing(SampleEng &e, int x, int y, int r, int dx, int dy)
 {
     for (int j = -r; j < r; ++j) {
-        if (aiB82a0(e, x - r - 1, y + j, r)) {
+        if (sampleB82a0(e, x - r - 1, y + j, r)) {
             e.rects.back().dx = dx;
             e.rects.back().dy = dy;
         }
-        if (aiB82a0(e, x + r + 1, y + j, r)) {
+        if (sampleB82a0(e, x + r + 1, y + j, r)) {
             e.rects.back().dx = dx;
             e.rects.back().dy = dy;
         }
     }
     for (int j = -r; j < r; ++j) {
-        if (aiB82a0(e, x + j, y - r - 1, r)) {
+        if (sampleB82a0(e, x + j, y - r - 1, r)) {
             e.rects.back().dx = dx;
             e.rects.back().dy = dy;
         }
-        if (aiB82a0(e, x + j, y + r + 1, r)) {
+        if (sampleB82a0(e, x + j, y + r + 1, r)) {
             e.rects.back().dx = dx;
             e.rects.back().dy = dy;
         }
@@ -1012,7 +1116,7 @@ void aiEdgeRing(AiEng &e, int x, int y, int r, int dx, int dy)
 }
 
 // FUN_10009030 —— 由粗到细合成主循环：半径 7→3→1，每轮排序→搜索→blit→位移传播→边缘环。
-void aiSynth(AiEng &e)
+void sampleSynth(SampleEng &e)
 {
     int radius = 7;
     while (radius > 0) {
@@ -1028,26 +1132,26 @@ void aiSynth(AiEng &e)
                        total - int(idx), KeyDescLess());
                 const size_t n1 = e.rects.size();
                 for (size_t k = idx; k < e.rects.size(); ++k) {
-                    AiRect &rc = e.rects[k];
-                    const int st = aiSt(e, rc.x, rc.y);
+                    SampleRect &rc = e.rects[k];
+                    const int st = sampleSt(e, rc.x, rc.y);
                     if (radius <= rc.x && rc.x <= xmax && radius <= rc.y
                         && rc.y <= ymax && (st & 0x40) != 0
                         && (st & 0xF) != radius) {
-                        if (aiSearch(e, rc) < 0x7FFFFFFF) {
+                        if (sampleSearch(e, rc) < 0x7FFFFFFF) {
                             rc.key = 0;
-                            aiBlit(e, rc, rc.dx, rc.dy);
+                            sampleBlit(e, rc, rc.dx, rc.dy);
                             rc.dx -= rc.x;
                             rc.dy -= rc.y;
-                            aiRematch(e, int(k));
+                            sampleRematch(e, int(k));
                         }
                     }
                 }
                 if (idx < n1) {
                     for (size_t c = idx; c < n1; ++c) {
-                        // ⚠️ 必须**值拷贝**：aiEdgeRing 会 push_back，引用会失效。
-                        const AiRect rc = e.rects[c];
+                        // ⚠️ 必须**值拷贝**：sampleEdgeRing 会 push_back，引用会失效。
+                        const SampleRect rc = e.rects[c];
                         if (rc.key == 0)
-                            aiEdgeRing(e, rc.x, rc.y, radius, rc.dx, rc.dy);
+                            sampleEdgeRing(e, rc.x, rc.y, radius, rc.dx, rc.dy);
                     }
                 }
                 idx = n1;
@@ -1062,24 +1166,24 @@ void aiSynth(AiEng &e)
     // 清 r2 内「非洞」的状态字节（不影响图像，但原版有这一步）
     for (int y = e.r2.y0; y <= e.r2.y1; ++y)
         for (int x = e.r2.x0; x <= e.r2.x1; ++x)
-            if ((aiSt(e, x, y) & 0xC0) == 0)
-                aiSset(e, x, y, 0);
+            if ((sampleSt(e, x, y) & 0xC0) == 0)
+                sampleSset(e, x, y, 0);
 }
 
-void fillAi(QImage &img, const std::vector<quint8> &bits, int w, int h)
+void fillSample(QImage &img, const std::vector<quint8> &bits, int w, int h)
 {
     if (w <= 0 || h <= 0 || bits.size() < size_t(w) * size_t(h))
         return;
 
-    AiEng e;
+    SampleEng e;
     e.w = w;
     e.h = h;
-    // 图像缓冲带四周留白（kAiPad）—— 见 aiPx 的说明，这是「掩码贴边就崩」的修复点。
-    e.imgStride = (w + 2 * kAiPad) * 4;
-    e.img.assign(size_t(e.imgStride) * size_t(h + 2 * kAiPad), 0);
+    // 图像缓冲带四周留白（kSamplePad）—— 见 samplePx 的说明，这是「掩码贴边就崩」的修复点。
+    e.imgStride = (w + 2 * kSamplePad) * 4;
+    e.img.assign(size_t(e.imgStride) * size_t(h + 2 * kSamplePad), 0);
     for (int y = 0; y < h; ++y)
-        std::memcpy(e.img.data() + size_t(y + kAiPad) * e.imgStride
-                        + size_t(kAiPad) * 4,
+        std::memcpy(e.img.data() + size_t(y + kSamplePad) * e.imgStride
+                        + size_t(kSamplePad) * 4,
                     img.constScanLine(y), size_t(w) * 4);
 
     constexpr int kStPad = 20;
@@ -1094,20 +1198,20 @@ void fillAi(QImage &img, const std::vector<quint8> &bits, int w, int h)
     }
 
     // ⚠️ job 必须是全图（r2 = v84[0] = job 决定 safe1）；换成洞 bbox 会让搜索窗口全错。
-    std::vector<AiJob> jobs;
-    jobs.push_back(AiJob { 0, AiBox { 0, 0, w - 1, h - 1 } });
+    std::vector<SampleJob> jobs;
+    jobs.push_back(SampleJob { 0, SampleBox { 0, 0, w - 1, h - 1 } });
 
-    if (aiPrep(e, jobs) == 0)
+    if (samplePrep(e, jobs) == 0)
         return;
-    aiFlood(e);
-    for (const AiPt &s : e.seeds)
-        aiD90(e, s.x, s.y);
-    aiSynth(e);
+    sampleFlood(e);
+    for (const SamplePt &s : e.seeds)
+        sampleD90(e, s.x, s.y);
+    sampleSynth(e);
 
     for (int y = 0; y < h; ++y)
         std::memcpy(img.scanLine(y),
-                    e.img.data() + size_t(y + kAiPad) * e.imgStride
-                        + size_t(kAiPad) * 4,
+                    e.img.data() + size_t(y + kSamplePad) * e.imgStride
+                        + size_t(kSamplePad) * 4,
                     size_t(w) * 4);
 }
 

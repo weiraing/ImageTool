@@ -130,9 +130,9 @@ ParamCard *EditPage::makeRemoveCard()
     const SelDef selDefs[] = {
         {"selPen",     "涂抹选出要抹掉的地方",       "画笔"},
         {"selEraser",  "从选区里擦掉画错的部分",     "橡皮"},
-        {"selRect",    "拉一个矩形选区",             "矩形"},
-        {"selPolygon", "逐点点击画多边形，双击闭合", "多边形"},
-        {"selLasso",   "按住拖出自由选区",           "套索"},
+        {"selRect",    "拖出矩形选区\nShift 正方形，Esc 取消", "矩形"},
+        {"selPolygon", "单击加顶点，回起点圈内或双击闭合\nShift 45°，Backspace 退点", "多边形"},
+        {"selLasso",   "单击定起点，移动画轨迹\n回起点圈内或再单击闭合，Esc 取消",   "套索"},
         // ⚠️ 无障碍名「智能笔」是自动化定位的锚点，别改。
         {"selSmartPen", "在主体上点一下自动圈出选区；右键点要去掉的地方", "智能笔"},
     };
@@ -179,7 +179,8 @@ ParamCard *EditPage::makeRemoveCard()
     auto *brushLay = new QHBoxLayout(brushRow);
     brushLay->setContentsMargins(0, 0, 0, 0);
     brushLay->setSpacing(4);
-    brushLay->addWidget(new QLabel(tr("画笔大小")));
+    brushSizeLabel_ = new QLabel(tr("画笔大小"));
+    brushLay->addWidget(brushSizeLabel_);
     // onChange 传空：真正的 connect 一律放在 wireSignals()（本页惯例）。
     const ParamSliderRow brushSlider = card->appendSlider(brushLay, kBrushMin, kBrushMax,
                                                           kBrushDefault, {});
@@ -216,7 +217,7 @@ ParamCard *EditPage::makeRemoveCard()
 
     card->addSeparator();
 
-    removeRun_ = Theme::accentButton(QStringLiteral("magic"), tr("移除"),
+    removeRun_ = Theme::accentButton(QStringLiteral("eraser"), tr("移除"),
                                      tr("把选区内的内容用选定的方式填补回来"));
     removeRun_->setAccessibleName(tr("移除"));
     connect(removeRun_, &QPushButton::clicked, this, &EditPage::onRemoveRun);

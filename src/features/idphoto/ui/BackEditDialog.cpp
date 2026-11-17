@@ -28,19 +28,109 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWheelEvent>
+
+// 滚轮+空格缩放的空格键态：只声明用到的 user32 导出函数，避免 windows.h 的宏与 Qt 头文件打架。
+#ifdef Q_OS_WIN
+extern "C" __declspec(dllimport) short __stdcall GetKeyState(int nVirtKey);
+#endif
 
 namespace idui {
 
 namespace {
 
-constexpr int kTintPaint = 0xE05A5A;
-constexpr int kTintClear = 0x5A8CE0;
+// 窗口与展示区几何（用户口径：窗口随照片自适应，图片四周不留空缺）。
+// 视口 = 夹在 [300,718]×[300,590] 的「源图 + 4」（+4 = QSS 1px 边框 ×2，保证贴合档整图
+// 不出滚动条）；窗宽 = 视口宽 + 182（右侧 140 工具列 + 间距 + 边距，c73 门禁冻这个关系）
+// ⇒ [482,900]；窗高 = 视口高 + 108（页签行 + 底部操作行 + 边距）⇒ [408,698]。
+constexpr int kMaxDialogH = 698;   // DFM 高度上限（超高照片钳此值）
+constexpr int kMaxViewH = 590;     // 视口高上限
+constexpr int kMinViewH = 300;     // 视口高下限（右栏工具列的硬约束）
+constexpr int kChromeH = 108;      // 视口之外的窗高开销（页签行 + 底部操作行 + 边距）
+constexpr int kViewW = 450;       // 图像区视口宽（用户口径：定值 300×1.5，照片 contain 缩放贴合）
+constexpr int kChromeW = 182;     // 视口之外的窗宽开销（右栏 + 间距 + 边距 + 窗框）
+// 缩放停靠点（×贴合档）：贴合窗口 = 最小档，最大 = 5×初始（用户口径）。五档几何步进；
+// 档位入口 = 滚轮+空格（画布）/ 窗体滚轮，「重置缩放」回贴合档。
+constexpr double kZoomStops[5] = {1.0, 1.5, 2.25, 3.5, 5.0};
+
+// 右栏操作钮图标（撤销/恢复/重载/重置缩放）：32×32 绘制、16×16 显示（2× 超采样），
+// 线条取按钮文字色，禁用态给浅色 —— 不引外部资源，几何即语义。
+// kind：0=撤销(↶) 1=恢复(↷) 2=重载(⟳) 3=重置缩放(取景框)
+QPixmap opIconPixmap(int kind, const QColor &c)
+{
+    QPixmap pm(32, 32);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(c, 3.0);
+    pen.setCapStyle(Qt::RoundCap);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    if (kind == 0 || kind == 1) {
+        // 上半圆弧：撤销 = 左端箭头向下，恢复 = 右端箭头向下（镜像）
+        p.drawArc(QRectF(7, 5, 18, 18), 0 * 16, 180 * 16);
+        QPolygonF head;
+        if (kind == 0) {
+            head << QPointF(7, 22) << QPointF(2.6, 14.5) << QPointF(11.4, 14.5);
+        } else {
+            head << QPointF(25, 22) << QPointF(20.6, 14.5) << QPointF(29.4, 14.5);
+        }
+        p.setBrush(c);
+        p.setPen(Qt::NoPen);
+        p.drawPolygon(head);
+    } else if (kind == 2) {
+        // 圆弧留缺口，缺口端一枚顺时针箭头（⟳）
+        p.drawArc(QRectF(7, 5, 18, 18), 30 * 16, 300 * 16);
+        QPolygonF head;
+        head << QPointF(27.5, 5.5) << QPointF(19.5, 3.5) << QPointF(25.5, 11.5);
+        p.setBrush(c);
+        p.setPen(Qt::NoPen);
+        p.drawPolygon(head);
+    } else {
+        // 取景框四角 + 中心块（重置回贴合窗口）
+        p.drawPolyline(QVector<QPointF>{QPointF(4, 12), QPointF(4, 5), QPointF(12, 5)});
+        p.drawPolyline(QVector<QPointF>{QPointF(20, 5), QPointF(28, 5), QPointF(28, 12)});
+        p.drawPolyline(QVector<QPointF>{QPointF(28, 20), QPointF(28, 27), QPointF(20, 27)});
+        p.drawPolyline(QVector<QPointF>{QPointF(12, 27), QPointF(4, 27), QPointF(4, 20)});
+        p.fillRect(QRectF(12.5, 12.5, 7, 7), c);
+    }
+    p.end();
+    return pm;
+}
+
+QIcon opIcon(int kind, const QColor &normal, const QColor &disabled)
+{
+    QIcon icon;
+    icon.addPixmap(opIconPixmap(kind, normal), QIcon::Normal);
+    icon.addPixmap(opIconPixmap(kind, disabled), QIcon::Disabled);
+    return icon;
+}
+
+// 涂抹/清除的画布染色（原版截图实测：涂抹=绿色 Transparent，一组皮肤串里另有红/蓝变体）。
+constexpr int kTintPaint = 0x00FF00;   // clLime（涂抹标记的显示染色，原版皮肤=绿色 Transparent）
 
 QRgb tintHalf(QRgb c, int tint)
 {
     return qRgb((qRed(c) + ((tint >> 16) & 0xFF)) / 2,
                 (qGreen(c) + ((tint >> 8) & 0xFF)) / 2,
                 (qBlue(c) + (tint & 0xFF)) / 2);
+}
+
+// 显示染色：仅 0xFF 涂抹标记染绿；0x80（已擦除）与 0x00 显示原图（原版清除=恢复原状）。
+QImage retint(const QImage &srcArgb, const QImage &markLayer, const QRect &region = QRect())
+{
+    QImage out = region.isEmpty() ? srcArgb.copy() : srcArgb.copy(region);
+    const QRect rc = region.isEmpty() ? srcArgb.rect() : region.intersected(srcArgb.rect());
+    const int dx = rc.left(), dy = rc.top();
+    for (int y = rc.top(); y <= rc.bottom(); ++y) {
+        const uchar *m = markLayer.constScanLine(y);
+        const QRgb *srow = reinterpret_cast<const QRgb *>(srcArgb.constScanLine(y));
+        QRgb *row = reinterpret_cast<QRgb *>(out.scanLine(y - dy));
+        for (int x = rc.left(); x <= rc.right(); ++x)
+            if (m[x] == 0xFF)
+                row[x - dx] = tintHalf(srow[x], kTintPaint);
+    }
+    return out;
 }
 
 QImage blankGray(const QSize &size)
@@ -69,11 +159,61 @@ void setPreviewLabel(QLabel *lbl, const QImage &img, const QString &emptyText)
     }
     lbl->setText(QString());
     QPixmap pm = QPixmap::fromImage(img);
-    const QSize avail = lbl->size();
-    // 图片浮在中间、上下留出两条 #F0F1F3 灰带（KeepAspectRatio 保证不变形）。
+    // 目标尺寸取滚动区**外框**而非 label 当前尺寸 —— label 会被上一张 pixmap 撑大
+    // （widgetResizable 按内容放大），按它缩放 = 大图永远缩不回去、滚动条常驻，
+    // 「抠出后」页曾只能滚动看局部。减 2px = QSS 1px 边框 ×2；label 钉成视口大小，
+    // KeepAspectRatio 居中（灰带浮底同旧观感），任何尺寸都不再出滚动条。
+    QSize avail = lbl->size();
+    if (QScrollArea *box = qobject_cast<QScrollArea *>(lbl->parentWidget()->parentWidget()))
+        avail = box->size() - QSize(2, 2);
     if (avail.width() > 48 && avail.height() > 48)
         pm = pm.scaled(avail, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    lbl->setFixedSize(avail);
     lbl->setPixmap(pm);
+}
+
+} // namespace
+
+namespace {
+
+// 最近邻整数倍放大（任意倍数）：原版显示缓冲是整数最近邻采样；100% 时 1:1 原尺寸
+// （原版截图实测：AutoSize 图贴 TScrollBox，无 ×3 —— FormShow 的 ×3 仅是画布控件初值）。
+// Color.ini（原版 TFRM_BACK 的色板持久化，口径见 CUT15 §1.6）：Color1..5 = 纯色槽
+// （R/G/B 分键），BackImage = 自定义背景图路径，CurColor = 上次选中槽位。
+// 落在 AppConfig 根目录（IMTOOL_ROOT 测试重定向天然生效）。
+QString colorIniPath()
+{
+    return AppConfig::rootDir() + QStringLiteral("/Color.ini");
+}
+
+struct ColorIniState
+{
+    QRgb colors[5];
+    bool hasColor[5];
+    QString backImage;
+    bool exists = false;
+};
+
+ColorIniState loadColorIni()
+{
+    ColorIniState st;
+    for (int i = 0; i < 5; ++i) {
+        st.colors[i] = 0xFFFFFFFF;
+        st.hasColor[i] = false;
+    }
+    QSettings s(colorIniPath(), QSettings::IniFormat);
+    st.exists = QFileInfo::exists(colorIniPath());
+    for (int i = 1; i <= 5; ++i) {
+        const QVariant r = s.value(QStringLiteral("Palette/Color%1/R").arg(i));
+        const QVariant g = s.value(QStringLiteral("Palette/Color%1/G").arg(i));
+        const QVariant b = s.value(QStringLiteral("Palette/Color%1/B").arg(i));
+        if (r.isValid() && g.isValid() && b.isValid()) {
+            st.colors[i - 1] = qRgb(r.toInt(), g.toInt(), b.toInt());
+            st.hasColor[i - 1] = true;
+        }
+    }
+    st.backImage = s.value(QStringLiteral("State/BackImage")).toString();
+    return st;
 }
 
 } // namespace
@@ -88,6 +228,18 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     setModal(true);
     selected_ = presets_.isEmpty() ? algo::BackgroundPreset{} : presets_.first();
     initialPreset_ = selected_;
+    // 视口宽固定收窄、高随源图；reload 不换源图 ⇒ 窗口尺寸一次定死。
+    viewH_ = qBound(kMinViewH, src_.height() + 4, kMaxViewH);
+
+    // Color.ini 联动（原版 FormShow 0x57F6E4 读 Color.ini 的口径）：纯色槽 1..5 的自定义色、
+    // 自定义背景图（BackImage）跨会话记忆 —— 缺省回落出厂色板。
+    const ColorIniState ini = loadColorIni();
+    for (int i = 0; i < 5 && i < presets_.size(); ++i)
+        if (ini.hasColor[i])
+            presets_[i].color = ini.colors[i];
+    if (!ini.backImage.isEmpty() && QFileInfo::exists(ini.backImage) && presets_.size() > 5)
+        presets_[5].imageName = ini.backImage;
+    selected_ = presets_.isEmpty() ? algo::BackgroundPreset{} : presets_.first();
 
     auto *root = new QVBoxLayout(this);
     root->setObjectName(QStringLiteral("BackEditRoot"));
@@ -168,6 +320,10 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     radiusLbl_->setObjectName(QStringLiteral("Lbl_Radius"));
     radiusLbl_->setStyleSheet(badgeStyle);
     headRow->addWidget(radiusLbl_);
+    zoomLbl_ = new QLabel(origBadges_);
+    zoomLbl_->setObjectName(QStringLiteral("Lbl_Zoom"));
+    zoomLbl_->setStyleSheet(badgeStyle);
+    headRow->addWidget(zoomLbl_);   // 初始文本由 updateFitZoom→applyZoom 落（贴合 = 100%）
     statusLbl_ = new QLabel(origBadges_);
     statusLbl_->setObjectName(QStringLiteral("Lbl_Status"));
     statusLbl_->setStyleSheet(badgeStyle);
@@ -178,6 +334,127 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     t1->setObjectName(QStringLiteral("BackColumns"));
     t1->setSpacing(10);
 
+    QWidget *org = buildOrigPane(scrollStyle);
+    // 两侧各空 ~70px。宽不随照片宽高比走（fitPhotoArea 钉 w = 整列宽），org 吃掉全部弹性。⚠️ 别改回「两侧 stretch + org stretch=0」：多出的两段 spacing 会挤坏布局。
+    t1->addWidget(org, 1, Qt::AlignVCenter);
+
+    t1->addLayout(buildToolColumn(cardStyle, btnStyle, softStyle, accentStyle), 0);
+    tab1Outer->addLayout(t1, 1);
+
+    // 「涂满粘合区域后点处理」⇒ 收进底部同一行，画布区多出整整一行的高度；Lbl_Hint / Lbl_Legend 的 objectName 与原文都保留（旧基线冻了它们的文字）。
+    tabs_->addTab(tab1, tr("原图"));
+
+    buildResultTab(corner, cornerLay, scrollStyle, btnStyle, badgeStyle, secStyle, sepStyle);
+    tabs_->setCornerWidget(corner, Qt::TopRightCorner);
+    connect(tabs_, &QTabWidget::currentChanged, this,
+            [this](int idx) {
+                origBadges_->setVisible(idx == 0);
+                resultBadges_->setVisible(idx == 1);
+            });
+    resultBadges_->hide();
+
+    root->addWidget(tabs_, 1);
+
+    // ⚠️ 手动 QHBoxLayout：QDialogButtonBox 在 Windows 上把 AcceptRole 排到左边。
+    auto *sep = new QFrame(this);
+    sep->setObjectName(QStringLiteral("OpsSep"));
+    sep->setFrameShape(QFrame::HLine);
+    sep->setFixedHeight(1);
+    sep->setStyleSheet(QStringLiteral(
+        "QFrame#OpsSep{background:#E4E5E8;border:0;min-height:1px;max-height:1px;}"));
+    root->addWidget(sep);
+
+    auto *opsRow = new QHBoxLayout;
+    opsRow->setObjectName(QStringLiteral("BackEditOpsRow"));
+    opsRow->setSpacing(8);
+    const QString footStyle = QStringLiteral("color:#9AA0A8;font-size:11px;");
+    auto *gesture = new QLabel(tr("按住左键拖动，松开结束"), this);
+    gesture->setObjectName(QStringLiteral("Lbl_Gesture"));
+    // 新手势是关键操作口径 ⇒ 单独用强调色，和后两条灰色补充信息分层
+    gesture->setStyleSheet(QStringLiteral(
+        "color:#2F6FEB;font-size:11px;font-weight:600;"));
+    auto *hint = new QLabel(tr("滚动滚轮可以调节魔术擦的大小。"), this);
+    hint->setObjectName(QStringLiteral("Lbl_Hint"));
+    hint->setStyleSheet(footStyle);
+    auto *legend = new QLabel(tr("绿色 = 涂抹 · 蓝色 = 清除"), this);
+    legend->setObjectName(QStringLiteral("Lbl_Legend"));
+    legend->setStyleSheet(footStyle);
+    auto *resultFoot = new QLabel(tr("确定后同步为默认背景"), this);
+    resultFoot->setObjectName(QStringLiteral("Lbl_ResultFoot"));
+    resultFoot->setStyleSheet(footStyle);
+    resultFoot->hide();
+    opsRow->addWidget(gesture);
+    opsRow->addWidget(hint);
+    opsRow->addWidget(legend);
+    opsRow->addWidget(resultFoot);
+    opsRow->addStretch(1);
+    // 窄窗收敛开关在 okBtn_ 创建后按 sizeHint 实测（见下）。
+    // 切到「抠出后」页时画笔说明换成选背景提示，避免全局操作栏说错话
+    connect(tabs_, &QTabWidget::currentChanged, this,
+            [this, gesture, hint, legend, resultFoot](int idx) {
+                const bool orig = idx == 0;
+                gesture->setVisible(orig);
+                hint->setVisible(orig && hintsFull_);
+                legend->setVisible(orig && hintsFull_);
+                resultFoot->setVisible(!orig);
+            });
+
+    auto *cancel = new QPushButton(tr("取  消"), this);
+    cancel->setObjectName(QStringLiteral("Btn_Cancel"));
+    cancel->setStyleSheet(btnStyle);
+    cancel->setAutoDefault(false);
+    okBtn_ = new QPushButton(tr("确  定"), this);
+    okBtn_->setObjectName(QStringLiteral("Btn_Ok"));
+    okBtn_->setEnabled(false);
+    okBtn_->setDefault(true);
+    okBtn_->setStyleSheet(okStyle);
+    // 原版确定时写 Color.ini（0x57FCDC）—— 连接顺序在 accept 前，先持久化再关窗。
+    connect(okBtn_, &QPushButton::clicked, this, [this] { persistColorIni(); });
+    connect(okBtn_, &QPushButton::clicked, this, &QDialog::accept);
+    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    // 窄窗（照片窄 ⇒ 视口贴宽后窗宽小）装不下三条提示 ⇒ 灰色补充两条自动收敛，
+    // 关键操作口径（蓝色 gesture）恒在；阈值按控件 sizeHint 实测，不拍脑袋。
+    const int opsNeed = gesture->sizeHint().width() + hint->sizeHint().width()
+                        + legend->sizeHint().width() + cancel->sizeHint().width()
+                        + okBtn_->sizeHint().width() + 8 * 4 + 20;
+    hintsFull_ = kViewW + kChromeW >= opsNeed;
+    hint->setVisible(hintsFull_);
+    legend->setVisible(hintsFull_);
+    opsRow->addWidget(cancel);
+    opsRow->addWidget(okBtn_);
+    root->addLayout(opsRow);
+
+    connect(runBtn_, &QPushButton::clicked, this, [this] { tryRun(); });
+    connect(undoBtn_, &QPushButton::clicked, this, &BackEditDialog::undo);
+    connect(redoBtn_, &QPushButton::clicked, this, &BackEditDialog::redo);
+    connect(reloadBtn_, &QPushButton::clicked, this, &BackEditDialog::reload);
+
+    auto *scUndo = new QShortcut(QKeySequence::Undo, this);
+    connect(scUndo, &QShortcut::activated, this, &BackEditDialog::undo);
+    auto *scRedo = new QShortcut(QKeySequence::Redo, this);
+    connect(scRedo, &QShortcut::activated, this, &BackEditDialog::redo);
+
+    setTipForRubberFun();
+    refreshCanvas();
+    refreshButtons();
+    refreshPreview();
+    syncStatus();
+
+    // ⚠️ 宽度的真实约束是底部操作行（三条提示 + 取消/确定，c68 冻了文案），600 是量过 ops 行最小宽后取的值；门禁 c72/ops_fit 与 min_hint_fits 兜住别再缩。
+    // DFM 原为 987×698 固定；现随源图自适应（视口贴照片 + 右栏/页签/操作行开销），
+    // poScreenCenter（QDialog 默认对父窗口居中）。
+    setFixedSize(kViewW + kChromeW, viewH_ + kChromeH);
+    QTimer::singleShot(0, this, [this] {
+        fitPhotoArea();
+        refreshPreview();
+    });
+}
+
+// ---- 以下三段为构造器的分块构建（每段一棵控件子树 + 自己的接线），代码原样搬移自构造函数。----
+
+// 「原图」页：Pnl_Org 滚动区 + BackRubber 画布 + 手势/滚轮缩放接线（objectName 全为门禁锚点）。
+QWidget *BackEditDialog::buildOrigPane(const QString &scrollStyle)
+{
     auto *org = new QScrollArea;
     org->setObjectName(QStringLiteral("Pnl_Org"));
     org->setWidgetResizable(false);
@@ -204,6 +481,27 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     };
     canvas_->onDrag = [this](const QPointF &p) { onStroke(p); };
     canvas_->onRelease = [this] { endStrokeGesture(); };
+    // 连续缩放（贴合=最小档 … 3×贴合=最大）：画布持源级缓冲，放大最近邻块状感（原版口径）。
+    canvas_->setPixelated(true);
+    // 滚轮+空格 = 缩放（替代 RG_Zoom 固定档位）：探针实时查空格键态，画布吞事件后回调 ±1 档。
+    canvas_->spaceDown = [] {
+#ifdef Q_OS_WIN
+        return (GetKeyState(0x20 /*VK_SPACE*/) & 0x8000) != 0;   // 字面量：免 windows.h 宏
+#else
+        return false;
+#endif
+    };
+    canvas_->onZoomRequest = [this](int delta, const QPointF &widgetPos) {
+        if (!orgArea_)
+            return;
+        // 以指针为锚的缩放：锚 = 指针下的源图点（画布坐标/当前档）+ 其视口位置；换档后由
+        // applyZoom 回解滚动值，指针下的内容保持原地（超界由滚动范围自动钳制）。
+        zoomAnchorVp_ = canvas_->mapTo(orgArea_->viewport(), widgetPos.toPoint());
+        zoomAnchorSrc_ = QPointF(widgetPos.x() / zoomFactor_, widgetPos.y() / zoomFactor_);
+        zoomAnchorValid_ = true;
+        setZoom(zoomLevel_ + delta);
+    };
+    updateFitZoom();   // 开窗即贴合窗口（最小档）
     canvas_->onRadiusChanged = [this](int) {
         statusOverride_.clear();
         syncStatus();
@@ -212,9 +510,13 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
         cfg.setValue(QStringLiteral("backEditBrushRadius"), radius());
     };
     org->setWidget(canvas_);
-    // 两侧各空 ~70px。宽不随照片宽高比走（fitPhotoArea 钉 w = 整列宽），org 吃掉全部弹性。⚠️ 别改回「两侧 stretch + org stretch=0」：多出的两段 spacing 会挤坏布局。
-    t1->addWidget(org, 1, Qt::AlignVCenter);
+    return org;
+}
 
+// 右栏：工具（涂抹/清除）+ 操作（撤销|恢复/重载|重置缩放 2×2）+ 处理（强调色）。
+QLayout *BackEditDialog::buildToolColumn(const QString &cardStyle, const QString &btnStyle,
+                                         const QString &softStyle, const QString &accentStyle)
+{
     auto *side = new QVBoxLayout;
     side->setObjectName(QStringLiteral("BackToolColumn"));
     side->setContentsMargins(0, 10, 12, 0);
@@ -223,7 +525,7 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     auto *funBox = new QGroupBox(tr("工具"));
     funBox->setObjectName(QStringLiteral("RG_RubberFun"));
     funBox->setStyleSheet(cardStyle);
-    funBox->setMinimumWidth(186);
+    funBox->setFixedWidth(140);   // DFM：RG_RubberFun 86 宽 —— 中文/「100%」文案 140 才不裁，四件等宽契约不变
     auto *funLay = new QVBoxLayout(funBox);
     funLay->setSpacing(2);
     auto *funPaint = new QRadioButton(tr("涂抹功能"));
@@ -239,33 +541,12 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     connect(funClear, &QRadioButton::clicked, this, &BackEditDialog::onRubberFunClicked);
     side->addWidget(funBox);
 
-    auto *zoomBox = new QGroupBox(tr("放大"));
-    zoomBox->setObjectName(QStringLiteral("RG_Zoom"));
-    zoomBox->setStyleSheet(cardStyle);
-    zoomBox->setMinimumWidth(186);
-    // 竖向间距仍冻 2（c68 契约），横向 8 让两列不挤。
-    auto *zoomLay = new QGridLayout(zoomBox);
-    zoomLay->setHorizontalSpacing(8);
-    zoomLay->setVerticalSpacing(2);
-    zoomLay->setContentsMargins(0, 0, 0, 0);
-    for (int i = 0; i < 4; ++i) {
-        auto *rb = new QRadioButton(QStringLiteral("%1%").arg((i + 1) * 100));
-        rb->setObjectName(QStringLiteral("RB_Zoom%1").arg(i + 1));
-        rb->setChecked(i + 1 == zoom_);
-        zoomRadios_ << rb;
-        zoomLay->addWidget(rb, i / 2, i % 2, Qt::AlignLeft | Qt::AlignVCenter);
-    }
-    zoomLay->setColumnStretch(0, 1);
-    zoomLay->setColumnStretch(1, 1);
-    for (QRadioButton *rb : zoomRadios_)
-        connect(rb, &QRadioButton::clicked, this, &BackEditDialog::onZoomClicked);
-    side->addWidget(zoomBox);
-
     auto *opBox = new QGroupBox;
     opBox->setObjectName(QStringLiteral("GB_Operate"));
     opBox->setStyleSheet(cardStyle);
-    opBox->setMinimumWidth(186);
-    auto *opLay = new QVBoxLayout(opBox);
+    opBox->setFixedWidth(140);
+    auto *opLay = new QGridLayout(opBox);
+    opLay->setContentsMargins(0, 0, 0, 0);
     opLay->setSpacing(4);
     undoBtn_ = new QPushButton(tr("撤  销"));
     undoBtn_->setObjectName(QStringLiteral("Btn_Undo"));
@@ -278,9 +559,38 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     reloadBtn_ = new QPushButton(tr("重  载"));
     reloadBtn_->setObjectName(QStringLiteral("Btn_Reload"));
     reloadBtn_->setStyleSheet(softStyle);
-    opLay->addWidget(undoBtn_);
-    opLay->addWidget(redoBtn_);
-    opLay->addWidget(reloadBtn_);
+    // 滚轮+空格缩放（替代原版 RG_Zoom 固定档位钮）的复位口：一键回 100% 并把视图摇回左上。
+    resetZoomBtn_ = new QPushButton(tr("重置缩放"));
+    resetZoomBtn_->setObjectName(QStringLiteral("Btn_ResetZoom"));
+    resetZoomBtn_->setAccessibleName(QStringLiteral("重置缩放"));
+    resetZoomBtn_->setStyleSheet(softStyle);
+    // 竖排一行一个：四钮全宽铺列（网格跨两列），内边距收窄统一视觉
+    for (QPushButton *b : {undoBtn_, redoBtn_, reloadBtn_, resetZoomBtn_})
+        b->setStyleSheet(softStyle + QStringLiteral(
+                             "QPushButton{padding:3px 4px;}"));
+    resetZoomBtn_->setEnabled(zoomLevel_ != 0);
+    // 图标：正常态取按钮文字色，禁用态取其禁用文字色（QSS 同源）， QIcon 双模式自动切换
+    const QColor iconC(0x5F, 0x64, 0x6C);
+    const QColor iconDis(0x9A, 0xA0, 0xA8);
+    undoBtn_->setIcon(opIcon(0, iconC, iconDis));
+    undoBtn_->setIconSize(QSize(16, 16));
+    redoBtn_->setIcon(opIcon(1, iconC, iconDis));
+    redoBtn_->setIconSize(QSize(16, 16));
+    reloadBtn_->setIcon(opIcon(2, iconC, iconDis));
+    reloadBtn_->setIconSize(QSize(16, 16));
+    resetZoomBtn_->setIcon(opIcon(3, iconC, iconDis));
+    resetZoomBtn_->setIconSize(QSize(16, 16));
+    connect(resetZoomBtn_, &QPushButton::clicked, this, [this] {
+        setZoom(0);
+        if (orgArea_) {
+            orgArea_->horizontalScrollBar()->setValue(0);
+            orgArea_->verticalScrollBar()->setValue(0);
+        }
+    });
+    opLay->addWidget(undoBtn_, 0, 0, 1, 2);
+    opLay->addWidget(redoBtn_, 1, 0, 1, 2);
+    opLay->addWidget(reloadBtn_, 2, 0, 1, 2);
+    opLay->addWidget(resetZoomBtn_, 3, 0, 1, 2);
     side->addWidget(opBox);
 
     runBtn_ = new QPushButton(tr("处  理"));
@@ -289,15 +599,18 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     runFont.setBold(true);
     runBtn_->setFont(runFont);
     runBtn_->setStyleSheet(accentStyle);
-    runBtn_->setMinimumWidth(186);
+    runBtn_->setFixedWidth(140);   // DFM：Btn_Run 75 宽（加粗已是）—— 与三个框等宽
     side->addWidget(runBtn_);
     side->addStretch(1);
-    t1->addLayout(side, 0);
-    tab1Outer->addLayout(t1, 1);
+    return side;
+}
 
-    // 「涂满粘合区域后点处理」⇒ 收进底部同一行，画布区多出整整一行的高度；Lbl_Hint / Lbl_Legend 的 objectName 与原文都保留（旧基线冻了它们的文字）。
-    tabs_->addTab(tab1, tr("原图"));
-
+// 「抠出后」页：Img_New 预览滚动区 + Pnl_Color 色板列（纯色/自定义/背景图三段）。
+void BackEditDialog::buildResultTab(QWidget *corner, QHBoxLayout *cornerLay,
+                                    const QString &scrollStyle, const QString &btnStyle,
+                                    const QString &badgeStyle, const QString &secStyle,
+                                    const QString &sepStyle)
+{
     auto *tab2 = new QWidget;
     tab2->setObjectName(QStringLiteral("TabSheet2"));
     tab2->setStyleSheet(QStringLiteral("QWidget#TabSheet2{background:#FFFFFF;}"));
@@ -340,11 +653,11 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     // 右栏：DFM Pnl_Color 只有 134px，两个按钮和缩略全挤在角上、右下大片空白。
     auto *panel = new QWidget;
     panel->setObjectName(QStringLiteral("Pnl_Color"));
-    panel->setFixedWidth(186);
+    panel->setFixedWidth(134);   // DFM：Pnl_Color 134 宽
     panel->setStyleSheet(QStringLiteral(
         "QWidget#Pnl_Color{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:6px;}"));
     auto *pv = new QVBoxLayout(panel);
-    pv->setContentsMargins(10, 10, 10, 10);
+    pv->setContentsMargins(4, 10, 4, 4);   // DFM：槽位 x=4 起，125 宽按钮贴 134 面板
     pv->setSpacing(7);
 
     auto addSec = [panel, pv, &secStyle](const QString &text, const char *name) {
@@ -407,6 +720,7 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     backColorBtn_->setEnabled(false);
     backColorBtn_->setToolTip(tr("用取色器自选背景色"));
     backColorBtn_->setStyleSheet(btnStyle);
+    backColorBtn_->setFixedWidth(125);   // DFM：125×21
     connect(backColorBtn_, &QPushButton::clicked, this, [this] {
         const QColor init = selected_.kind == 0 ? QColor::fromRgb(selected_.color) : QColor(Qt::white);
         const QColor c = ColorPickerDialog::getColor(init, this, tr("背景颜色"));
@@ -420,6 +734,7 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     backFileBtn_->setEnabled(false);
     backFileBtn_->setToolTip(tr("自选背景图，等比铺满裁切"));
     backFileBtn_->setStyleSheet(btnStyle);
+    backFileBtn_->setFixedWidth(125);   // DFM：125×21
     connect(backFileBtn_, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(this, tr("背景图片"), QString(),
                                                           tr("图片文件 (*.jpg *.bmp)"));
@@ -434,96 +749,6 @@ BackEditDialog::BackEditDialog(const QImage &image, const QString &specsDir, QWi
     t2->addWidget(panel, 0, Qt::AlignTop);
     tab2Outer->addLayout(t2, 1);
     tabs_->addTab(tab2, tr("抠出后"));
-    tabs_->setCornerWidget(corner, Qt::TopRightCorner);
-    connect(tabs_, &QTabWidget::currentChanged, this,
-            [this](int idx) {
-                origBadges_->setVisible(idx == 0);
-                resultBadges_->setVisible(idx == 1);
-            });
-    resultBadges_->hide();
-
-    root->addWidget(tabs_, 1);
-
-    // ⚠️ 手动 QHBoxLayout：QDialogButtonBox 在 Windows 上把 AcceptRole 排到左边。
-    auto *sep = new QFrame(this);
-    sep->setObjectName(QStringLiteral("OpsSep"));
-    sep->setFrameShape(QFrame::HLine);
-    sep->setFixedHeight(1);
-    sep->setStyleSheet(QStringLiteral(
-        "QFrame#OpsSep{background:#E4E5E8;border:0;min-height:1px;max-height:1px;}"));
-    root->addWidget(sep);
-
-    auto *opsRow = new QHBoxLayout;
-    opsRow->setObjectName(QStringLiteral("BackEditOpsRow"));
-    opsRow->setSpacing(8);
-    const QString footStyle = QStringLiteral("color:#9AA0A8;font-size:11px;");
-    auto *gesture = new QLabel(tr("按住左键拖动，松开结束"), this);
-    gesture->setObjectName(QStringLiteral("Lbl_Gesture"));
-    // 新手势是关键操作口径 ⇒ 单独用强调色，和后两条灰色补充信息分层
-    gesture->setStyleSheet(QStringLiteral(
-        "color:#2F6FEB;font-size:11px;font-weight:600;"));
-    auto *hint = new QLabel(tr("滚动滚轮可以调节魔术擦的大小。"), this);
-    hint->setObjectName(QStringLiteral("Lbl_Hint"));
-    hint->setStyleSheet(footStyle);
-    auto *legend = new QLabel(tr("红色 = 涂抹 · 蓝色 = 清除"), this);
-    legend->setObjectName(QStringLiteral("Lbl_Legend"));
-    legend->setStyleSheet(footStyle);
-    auto *resultFoot = new QLabel(tr("确定后同步为默认背景"), this);
-    resultFoot->setObjectName(QStringLiteral("Lbl_ResultFoot"));
-    resultFoot->setStyleSheet(footStyle);
-    resultFoot->hide();
-    opsRow->addWidget(gesture);
-    opsRow->addWidget(hint);
-    opsRow->addWidget(legend);
-    opsRow->addWidget(resultFoot);
-    opsRow->addStretch(1);
-    // 切到「抠出后」页时画笔说明换成选背景提示，避免全局操作栏说错话
-    connect(tabs_, &QTabWidget::currentChanged, this,
-            [gesture, hint, legend, resultFoot](int idx) {
-                const bool orig = idx == 0;
-                gesture->setVisible(orig);
-                hint->setVisible(orig);
-                legend->setVisible(orig);
-                resultFoot->setVisible(!orig);
-            });
-
-    auto *cancel = new QPushButton(tr("取  消"), this);
-    cancel->setObjectName(QStringLiteral("Btn_Cancel"));
-    cancel->setStyleSheet(btnStyle);
-    cancel->setAutoDefault(false);
-    okBtn_ = new QPushButton(tr("确  定"), this);
-    okBtn_->setObjectName(QStringLiteral("Btn_Ok"));
-    okBtn_->setEnabled(false);
-    okBtn_->setDefault(true);
-    okBtn_->setStyleSheet(okStyle);
-    connect(okBtn_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-    opsRow->addWidget(cancel);
-    opsRow->addWidget(okBtn_);
-    root->addLayout(opsRow);
-
-    connect(runBtn_, &QPushButton::clicked, this, [this] { tryRun(); });
-    connect(undoBtn_, &QPushButton::clicked, this, &BackEditDialog::undo);
-    connect(redoBtn_, &QPushButton::clicked, this, &BackEditDialog::redo);
-    connect(reloadBtn_, &QPushButton::clicked, this, &BackEditDialog::reload);
-
-    auto *scUndo = new QShortcut(QKeySequence::Undo, this);
-    connect(scUndo, &QShortcut::activated, this, &BackEditDialog::undo);
-    auto *scRedo = new QShortcut(QKeySequence::Redo, this);
-    connect(scRedo, &QShortcut::activated, this, &BackEditDialog::redo);
-
-    setTipForRubberFun();
-    refreshCanvas();
-    refreshButtons();
-    refreshPreview();
-    syncStatus();
-
-    // ⚠️ 宽度的真实约束是底部操作行（三条提示 + 取消/确定，c68 冻了文案），600 是量过 ops 行最小宽后取的值；门禁 c72/ops_fit 与 min_hint_fits 兜住别再缩。
-    setFixedSize(600, 560);
-    QTimer::singleShot(0, this, [this] {
-        fitPhotoArea();
-        refreshPreview();
-    });
 }
 
 // 本窗由此与「默认背景设置」（TFRM_BACKSET）联动；渐变没有对应色板项 ⇒ 退到基色。
@@ -566,28 +791,28 @@ void BackEditDialog::resizeEvent(QResizeEvent *e)
         refreshPreview();
 }
 
-// fitPhotoArea 只钉高（宽 = 整列宽，不随照片宽高比走）；⚠️ 视口高用「对话框高 - 页签行/操作栏」估算。
+// 原版 FormMouseWheelDown 0x5802E4 / Up 0x580324：窗体级滚轮 = 缩放 z±1（画布上的滚轮归
+// TBackRubber = 半径，BrushCanvas::wheelEvent 已处理并 accept）。向下滚 = 放大（原版 Down → Min(4, idx+1)）。
+void BackEditDialog::wheelEvent(QWheelEvent *e)
+{
+    if (src_.isNull() || tabs_->currentIndex() != 0) {
+        e->ignore();
+        return;
+    }
+    const int d = e->angleDelta().y() < 0 ? 1 : -1;
+    setZoom(zoomLevel_ + d);
+    e->accept();
+}
+
+// 两块展示区统一视口 kViewW×viewH_（宽固定收窄，照片 contain 缩放贴合，左右不留空缺）；
+// 两页同宽同高，切页与处理前后布局零变化（用户口径）。画布尺寸 = 源图 × zoomFactor_（连续
+// 缩放，贴合=最小档），由 refreshCanvas 钉 —— 超界走滚动条（原版口径）。
 void BackEditDialog::fitPhotoArea()
 {
-    if (!orgArea_ || src_.isNull())
-        return;
-    const int vh = qMax(120, height() - 108);
-    // 44 = 右栏 186 + 右缘 12 + 间距 10 + 根 margin 20 - 取整，再 +4 让卡片 QSS 边框（min-width 之外 +2）也装得下 —— 否则布局最小宽 602 > 窗宽 600，右栏被裁 2px。
-    const int maxCol = qMax(200, width() - 186 - 48);
-    const int w = qBound(180, maxCol, 760);
-    int paneTop = vh;
-    if (isVisible() && orgArea_->parentWidget()
-        && orgArea_->parentWidget()->height() >= 120)
-        paneTop = qMin(vh, orgArea_->parentWidget()->height());
-    const int h = qMax(120, paneTop);
-    orgArea_->setFixedSize(w, h);
+    if (orgArea_)
+        orgArea_->setFixedSize(kViewW, viewH_);
     if (newArea_)
-        newArea_->setFixedSize(w, h);
-    // 画布铺满视口（比视口各边再让 1px 取整余量，保证 100% 恒不出滚动条）；
-    const int availW = qMax(60, w - 4);
-    const int availH = qMax(60, h - 4);
-    if (canvas_)
-        canvas_->setFixedSize(availW * zoom_, availH * zoom_);
+        newArea_->setFixedSize(kViewW, viewH_);
 }
 
 int BackEditDialog::radius() const
@@ -626,34 +851,12 @@ void BackEditDialog::onRubberFunClicked()
     setTipForRubberFun();
 }
 
-void BackEditDialog::onZoomClicked()
+void BackEditDialog::setZoom(int level)
 {
-    for (int i = 0; i < zoomRadios_.size(); ++i) {
-        if (zoomRadios_.at(i)->isChecked()) {
-            setZoom(i + 1);
-            return;
-        }
-    }
-}
-
-void BackEditDialog::setZoom(int z)
-{
-    zoom_ = z < 1 ? 1 : (z > 4 ? 4 : z);
-    for (int i = 0; i < zoomRadios_.size(); ++i)
-        zoomRadios_.at(i)->setChecked(i + 1 == zoom_);
-    refreshCanvas();
-    fitPhotoArea();
-    // >100% 时把视图摇到画布中心：放大后看到的应是照片中部，不是左上角；滚动条范围要等布局跑完才有值 ⇒ 投到下一帧；100% 时没有滚动条，不用摇。
-    if (zoom_ > 1 && orgArea_) {
-        QTimer::singleShot(0, this, [this] {
-            if (!orgArea_)
-                return;
-            orgArea_->horizontalScrollBar()->setValue(
-                orgArea_->horizontalScrollBar()->maximum() / 2);
-            orgArea_->verticalScrollBar()->setValue(
-                orgArea_->verticalScrollBar()->maximum() / 2);
-        });
-    }
+    // 缩放档 [0,4]：0 = 贴合窗口（最小档），4 = 5×贴合（最大档）；入口 = 滚轮+空格（画布）/
+    // 窗体滚轮（原版 FormMouseWheelDown/Up 方向）。「重置缩放」= 回贴合档。
+    zoomLevel_ = level < 0 ? 0 : (level > 4 ? 4 : level);
+    applyZoom();
 }
 
 QString BackEditDialog::backgroundName() const
@@ -706,80 +909,75 @@ void BackEditDialog::invalidateResult(bool backToOrig)
 
 QImage BackEditDialog::rawMask() const
 {
-    return src_.isNull() ? QImage() : algo::paintEraserMask(src_.size(), strokes_);
+    return algo::paintEraserMask(src_.size(), strokes_);
+}
+
+// 既有抠图 matte 进场：alpha = 底稿抠图；其边缘生成预置绿圈（仅显示指示）。
+void BackEditDialog::setBaseMatte(const QImage &matte)
+{
+    if (matte.isNull() || src_.isNull() || matte.size() != src_.size())
+        return;
+    baseMatte_ = matte.convertToFormat(QImage::Format_ARGB32);
+    seedMask_ = algo::matteEdgeBand(baseMatte_, 12);   // 带宽 = 出厂笔刷半径 12
+    rebuildDisplay();
+    refreshCanvas();
+    syncStatus();
 }
 
 void BackEditDialog::rebuildDisplay()
 {
     if (src_.isNull()) {
-        paintLayer_ = clearLayer_ = dispMask_ = srcArgb_ = tinted_ = zoomed_ = QImage();
-        zoomedZoom_ = 0;
+        markLayer_ = srcArgb_ = tinted_ = QImage();
         return;
     }
-    paintLayer_ = blankGray(src_.size());
-    clearLayer_ = blankGray(src_.size());
+    // 单标记层按笔画时间顺序盖章（后到优先），预置绿圈铺底 —— 撤销/重载只动笔画层，绿圈常驻。
+    markLayer_ = seedMask_.isNull() ? blankGray(src_.size())
+                                    : seedMask_.convertToFormat(QImage::Format_Grayscale8);
     for (const algo::BackEraserStroke &s : strokes_) {
         const double r = s.radius < 1 ? 1 : double(s.radius);
-        if (s.clear)
-            algo::stampDisc(clearLayer_, s.pos, r, algo::kEraserSoft);
-        else
-            algo::stampDisc(paintLayer_, s.pos, r, algo::kEraserBg);
+        algo::stampDisc(markLayer_, s.pos, r, s.clear ? algo::kEraserSoft : algo::kEraserBg);
     }
-    dispMask_ = blankGray(src_.size());
-    algo::composeEraserMaskInto(dispMask_, paintLayer_, clearLayer_);
     srcArgb_ = src_.convertToFormat(QImage::Format_ARGB32);
-    tinted_ = srcArgb_.copy();
-    for (int y = 0; y < tinted_.height(); ++y) {
-        const uchar *m = dispMask_.constScanLine(y);
-        const QRgb *srow = reinterpret_cast<const QRgb *>(srcArgb_.constScanLine(y));
-        QRgb *row = reinterpret_cast<QRgb *>(tinted_.scanLine(y));
-        for (int x = 0; x < tinted_.width(); ++x) {
-            if (m[x] == 0) {
-                row[x] = srow[x];
-                continue;
-            }
-            row[x] = tintHalf(srow[x], m[x] >= 0x80 && m[x] < 0xC0 ? kTintClear : kTintPaint);
-        }
-    }
-    refreshZoomed();
+    tinted_ = retint(srcArgb_, markLayer_);
 }
 
-void BackEditDialog::refreshZoomed()
+// 贴合窗口档 = contain（视口内框 QSS 边框 ×2 扣除后与源图的较小比）——缩放最小档；最大 3×。
+// kViewW/viewH_ 是常量布局值，直接算，不等布局跑完（构造期即可用）。
+void BackEditDialog::updateFitZoom()
 {
-    zoomed_ = tinted_.isNull() ? QImage() : algo::zoomNearest(tinted_, zoom_);
-    zoomedZoom_ = zoom_;
-}
-
-void BackEditDialog::patchDisplay(const QRect &imgRect)
-{
-    // 兜底：中间层未就绪/尺寸不符 → 下一帧前的全量重建
-    if (src_.isNull() || dispMask_.size() != src_.size()
-        || srcArgb_.size() != src_.size() || tinted_.size() != src_.size()) {
-        rebuildDisplay();
+    if (src_.isNull())
         return;
-    }
-    algo::composeEraserMaskInto(dispMask_, paintLayer_, clearLayer_, imgRect);
-    const QRect cl = imgRect.intersected(dispMask_.rect());
-    for (int y = cl.top(); y <= cl.bottom(); ++y) {
-        const uchar *m = dispMask_.constScanLine(y);
-        const QRgb *srow = reinterpret_cast<const QRgb *>(srcArgb_.constScanLine(y));
-        QRgb *row = reinterpret_cast<QRgb *>(tinted_.scanLine(y));
-        for (int x = cl.left(); x <= cl.right(); ++x) {
-            if (m[x] == 0) {
-                row[x] = srow[x];
-                continue;
+    fitZoom_ = qMin(double(kViewW - 2) / src_.width(), double(viewH_ - 2) / src_.height());
+    applyZoom();
+}
+
+void BackEditDialog::applyZoom()
+{
+    zoomFactor_ = fitZoom_ * kZoomStops[zoomLevel_];
+    if (zoomLbl_)
+        zoomLbl_->setText(tr("缩放 %1%").arg(int(kZoomStops[zoomLevel_] * 100 + 0.5)));
+    if (resetZoomBtn_)
+        resetZoomBtn_->setEnabled(zoomLevel_ != 0);
+    refreshCanvas();
+    // 滚动定位投到下一帧：滚动条范围要等布局跑完才有值。
+    // ① 指针锚（滚轮+空格）：换档后同一源图点仍留在同一视口位置 —— 放大以指针为中心；
+    // ② 无锚的程序化换档：摇到画布中心（放大后看到的应是照片中部，不是左上角）；
+    // ③ 贴合档整图装得下无滚动条（重置摇回左上在按钮 lambda 里）。
+    if (orgArea_) {
+        QTimer::singleShot(0, this, [this] {
+            if (!orgArea_)
+                return;
+            auto *hs = orgArea_->horizontalScrollBar();
+            auto *vs = orgArea_->verticalScrollBar();
+            if (zoomAnchorValid_) {
+                hs->setValue(qRound(zoomAnchorSrc_.x() * zoomFactor_) - zoomAnchorVp_.x());
+                vs->setValue(qRound(zoomAnchorSrc_.y() * zoomFactor_) - zoomAnchorVp_.y());
+                zoomAnchorValid_ = false;
+            } else if (zoomLevel_ > 0) {
+                hs->setValue(hs->maximum() / 2);
+                vs->setValue(vs->maximum() / 2);
             }
-            row[x] = tintHalf(srow[x], m[x] >= 0x80 && m[x] < 0xC0 ? kTintClear : kTintPaint);
-        }
-    }
-    // 放大层补丁：最近邻是按位置映射的，对 bbox 局部 zoomNearest 与整图放大逐像素一致；zoom 已换档时交给 refreshCanvas 的整图重建。
-    if (zoomedZoom_ == zoom_ && !zoomed_.isNull()
-        && zoomed_.size() == tinted_.size() * zoom_) {
-        const QImage patch = algo::zoomNearest(tinted_.copy(cl), zoom_);
-        QPainter p(&zoomed_);
-        p.setCompositionMode(QPainter::CompositionMode_Source);
-        p.drawImage(cl.topLeft() * zoom_, patch);
-        p.end();
+        });
     }
 }
 
@@ -789,15 +987,17 @@ void BackEditDialog::refreshCanvas()
         return;
     if (src_.isNull()) {
         canvas_->setImage(QImage());
-        canvas_->setBrushScale(zoom_);
         return;
     }
     if (tinted_.size() != src_.size())
         rebuildDisplay();
-    else if (zoomedZoom_ != zoom_ || zoomed_.size() != tinted_.size() * zoom_)
-        refreshZoomed();
-    canvas_->setImage(zoomed_);
-    canvas_->setBrushScale(zoom_);
+    // 画布持源级缓冲，widget = 源图 × zoomFactor，画布内部按 widget/img 比例等比显示
+    // （放大最近邻块状感、缩小时平滑）。toImage 直出源图坐标 ⇒ onStroke 不再做档位折算；
+    // 光标半径 = radius(源图像素) × brushScale(默认 1) × dst/img 比(=zoomFactor)。
+    // qRound 而非 qCeil：贴合档受约束维 = 视口内框的浮点表示可能偏大 1ulp，qCeil 会多出
+    // 1px 触发滚动条（qRound 回到整值）；另一维远小于边界，四舍五入无副作用。
+    canvas_->setFixedSize(qRound(src_.width() * zoomFactor_), qRound(src_.height() * zoomFactor_));
+    canvas_->setImage(tinted_);
 }
 
 void BackEditDialog::refreshButtons()
@@ -846,7 +1046,8 @@ void BackEditDialog::endStrokeGesture()
 
 void BackEditDialog::onStroke(const QPointF &pos)
 {
-    const QPointF p(pos.x() / zoom_, pos.y() / zoom_);
+    // 画布持源级缓冲 ⇒ toImage 直出源图坐标（半径语义 = 源图像素，任何缩放档一致）。
+    const QPointF p = pos;
     const int r = radius();
     if (!groupOpen_ || !lastGroupValid_) {
         appendStroke(p, r);
@@ -880,14 +1081,18 @@ bool BackEditDialog::appendStroke(const QPointF &pos, int radius)
     redo_.clear();
     redoGroups_.clear();
     statusOverride_.clear();
-    if (dispMask_.size() == src_.size()) {
+    if (markLayer_.size() == src_.size()) {
         const double rr = s.radius < 1 ? 1 : double(s.radius);
-        if (s.clear)
-            algo::stampDisc(clearLayer_, s.pos, rr, algo::kEraserSoft);
-        else
-            algo::stampDisc(paintLayer_, s.pos, rr, algo::kEraserBg);
+        algo::stampDisc(markLayer_, s.pos, rr, s.clear ? algo::kEraserSoft : algo::kEraserBg);
+        // 只重染本笔 bbox：region 版 retint 返回区域副本，CompositionMode_Source 写回
+        // tinted_ 对应区域（画布经 refreshCanvas 的 setImage 重新共享新缓冲），免全量重建。
+        const QRect cl = strokeBBox(s).intersected(markLayer_.rect());
+        const QImage patch = retint(srcArgb_, markLayer_, cl);
+        QPainter p(&tinted_);
+        p.setCompositionMode(QPainter::CompositionMode_Source);
+        p.drawImage(cl.topLeft(), patch);
+        p.end();
     }
-    patchDisplay(strokeBBox(s));
     invalidateResult(true);
     if (groupOpen_)
         ++activeCount_;
@@ -979,13 +1184,13 @@ void BackEditDialog::reload()
 
 bool BackEditDialog::tryRun()
 {
-    if (src_.isNull() || strokes_.isEmpty()) {
-        statusOverride_ = tr("请先涂抹粘合区域");
-        syncStatus();
+    // 原版口径：背景在进对话框前已抠好（baseMatte），处理 = 把涂抹/清除的修边合并进既有抠图。
+    if (src_.isNull())
         return false;
-    }
-    mask_ = algo::processMask(algo::paintEraserMask(src_.size(), strokes_));
-    cutout_ = algo::cutoutFromMask(src_, mask_);
+    // 单标记层按笔画时间顺序盖章（后到优先）：涂抹 0xFF → 补抠背景；清除 0x80 → 恢复人像。
+    const QImage strokeMask =
+        algo::processMask(algo::paintEraserMask(src_.size(), strokes_, seedMask_));
+    cutout_ = algo::composeAdjustedCutout(src_, baseMatte_, strokeMask);
     if (cutout_.isNull())
         return false;
     statusOverride_.clear();
@@ -997,6 +1202,7 @@ bool BackEditDialog::tryRun()
     syncStatus();
     if (tabs_)
         tabs_->setCurrentIndex(1);
+    okBtn_->setFocus();   // 原版 Btn_Ok.SetFocus
     // ⚠️ 只重贴、不把 refreshPreview() 挪到这里：refreshButtons() 依赖 preview_ 已生成才能启用「确定」（旧 204 行基线冻了 dlg/run/ok_enabled）。
     layout()->activate();
     if (!preview_.isNull())
@@ -1049,6 +1255,7 @@ bool BackEditDialog::applyCustomImage(const QString &path)
     selected_.name = tr("自定义图片");
     selected_.kind = 1;
     selected_.imageName = path;
+    lastCustomImage_ = path;   // Color.ini 的 BackImage 槽（确定时落盘）
     statusOverride_.clear();
     for (QPushButton *b : shapeBtns_)
         b->setChecked(false);
@@ -1059,6 +1266,24 @@ bool BackEditDialog::applyCustomImage(const QString &path)
     refreshPreview();
     syncStatus();
     return true;
+}
+
+// 原版写 Color.ini（0x57FCDC）：五个纯色槽 + 上次选中槽位 + 自定义背景图路径。
+void BackEditDialog::persistColorIni()
+{
+    QSettings s(colorIniPath(), QSettings::IniFormat);
+    for (int i = 0; i < 5 && i < presets_.size(); ++i) {
+        const QRgb c = presets_.at(i).color;
+        s.setValue(QStringLiteral("Palette/Color%1/R").arg(i + 1), qRed(c));
+        s.setValue(QStringLiteral("Palette/Color%1/G").arg(i + 1), qGreen(c));
+        s.setValue(QStringLiteral("Palette/Color%1/B").arg(i + 1), qBlue(c));
+    }
+    // CurColor：1..8 = 色板槽位；自定义（未选中任何槽）= 6+（原版自定义走 Image 槽分支）。
+    s.setValue(QStringLiteral("State/CurColor"),
+               selectedIndex_ >= 0 ? selectedIndex_ + 1 : 6);
+    s.setValue(QStringLiteral("State/BackImage"),
+               selected_.kind == 1 ? selected_.imageName : lastCustomImage_);
+    s.sync();
 }
 
 } // namespace idui

@@ -112,8 +112,8 @@ qt_add_executable(ImageTool WIN32 ${IMTOOL_APP_SOURCES})
 #   · 运行时素材（hwsim/ mosaic/ …）—— 整目录拷进 <exe>/data/<模块>，软件运行时读它
 #   · 构建期输入（icons/ theme/）—— 编进 exe 就完事，分发目录里不该有原件
 # 所以「哪些子目录只服务于构建」在这里说一次，下面两处（图标资源 / 素材同步）都引用它。
-# ⚠️ 仓库里 resources/<模块>/ 的层级与 <exe>/data/<模块>/ 一一对应（预设两档放
-#    presets/system 与 presets/user 下，目录名一律用英文），同步才可能是一条无脑的 copy_directory。
+# ⚠️ 仓库里 resources/<模块>/ 的层级与 <exe>/data/<模块>/ 一一对应（预设只放
+#    presets/user 下，目录名一律用英文），同步才可能是一条无脑的 copy_directory。
 set(IMTOOL_ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons")
 set(IMTOOL_THEME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/theme")
 set(IMTOOL_RESOURCE_BUILD_ONLY icons theme)
@@ -208,6 +208,11 @@ if(BUILD_CORE_TEST)
     target_link_libraries(samprobe PRIVATE imtool_algo)
     imagetool_strict_warnings(samprobe)
 
+    # 临时基准：取样修补热点计时（性能调优期间用，调优完成后删除）
+    qt_add_executable(samplebench tools/samplebench.cpp)
+    target_link_libraries(samplebench PRIVATE imtool_algo)
+    imagetool_strict_warnings(samplebench)
+
     # 页面源列表：页面只活在 ImageTool 可执行里（无库目标），凡是要构造**真页面**的探针
     # （zoomprobe / paramgate / savegate / sheetgate / …）都复用它。
     # ⚠️ MainWindow.h 也要排：AUTOMOC 会扫目标里的头文件，moc 出 MainWindow 的代码却链不到
@@ -295,6 +300,38 @@ if(BUILD_CORE_TEST)
     target_link_libraries(editgate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
     imagetool_strict_warnings(editgate)
 
+    # 编辑页「清除图片」危险按钮契约：真页面文案 + 真主题下的危险红渲染像素（离屏）。
+    qt_add_executable(clearbuttongate tools/clearbuttongate.cpp ${IMTOOL_EDIT_UI_SOURCES}
+                      ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
+    qt_add_resources(clearbuttongate "clearbuttongateicons"
+        PREFIX "/icons"
+        BASE "${IMTOOL_ICON_DIR}"
+        FILES ${ICON_FILES})
+    qt_add_resources(clearbuttongate "clearbuttongatetheme"
+        PREFIX "/theme"
+        BASE "${IMTOOL_THEME_DIR}"
+        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    target_include_directories(clearbuttongate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(clearbuttongate PRIVATE imtool_ui imtool_algo Qt6::Widgets
+                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
+    imagetool_strict_warnings(clearbuttongate)
+
+    # 图标贴合功能门禁：编辑页「移除」橡皮擦 + 印章页四类印章轮廓图标，真页面取 QIcon 对像素。
+    qt_add_executable(iconfitgate tools/iconfitgate.cpp ${IMTOOL_EDIT_UI_SOURCES}
+                      ${IMTOOL_PAGE_SOURCES} ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
+    qt_add_resources(iconfitgate "iconfitgateicons"
+        PREFIX "/icons"
+        BASE "${IMTOOL_ICON_DIR}"
+        FILES ${ICON_FILES})
+    qt_add_resources(iconfitgate "iconfitgatetheme"
+        PREFIX "/theme"
+        BASE "${IMTOOL_THEME_DIR}"
+        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    target_include_directories(iconfitgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(iconfitgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
+                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
+    imagetool_strict_warnings(iconfitgate)
+
     # 「外观 · 预览」小样门禁（形状模块重构**阶段 2** 的前置，gate-first）：
     # `ShapePage::refreshPreviewCard` 里那 134 行绘制（小画布/留白/边框/4 层投影环/背景三态）
     # 是**唯一没有门禁的渲染路径** —— shapegate 的 ui/ 层只量控件几何，不碰小样像素。
@@ -367,6 +404,14 @@ if(BUILD_CORE_TEST)
     target_link_libraries(sealwiregate PRIVATE imtool_ui imtool_algo Qt6::Widgets
                           Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
     imagetool_strict_warnings(sealwiregate)
+
+    # 电子印章「做旧设置」按印章独立门禁：三印章各有独立做旧卡与 r*/s*/e* 键，
+    # 改一枚不影响其余、binder 现读各读各控件。
+    qt_add_executable(sealaginggate tools/sealaginggate.cpp ${IMTOOL_PAGE_SOURCES})
+    target_include_directories(sealaginggate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(sealaginggate PRIVATE imtool_ui imtool_algo Qt6::Widgets
+                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
+    imagetool_strict_warnings(sealaginggate)
 
     # 操作区按钮「按有无图片置灰」行为门禁：构造五个有图片列表的真页面，
     # 空态全灰 → 载图点亮 → 清空回灰 → 跑批结束不复活；恒可用类按钮单独钉住。
@@ -696,6 +741,36 @@ if(BUILD_CORE_TEST)
                           Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
     imagetool_strict_warnings(inkwiregate)
 
+    # 手写「墨色」色块与证件照「背景」卡色块同尺寸/同 QSS/同渲染像素：真页面 + 真实主题离屏渲染。
+    qt_add_executable(swatchcardgate tools/swatchcardgate.cpp ${IMTOOL_PAGE_SOURCES})
+    qt_add_resources(swatchcardgate "swatchcardgateicons"
+        PREFIX "/icons"
+        BASE "${IMTOOL_ICON_DIR}"
+        FILES ${ICON_FILES})
+    qt_add_resources(swatchcardgate "swatchcardgatetheme"
+        PREFIX "/theme"
+        BASE "${IMTOOL_THEME_DIR}"
+        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    target_include_directories(swatchcardgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(swatchcardgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
+                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
+    imagetool_strict_warnings(swatchcardgate)
+
+    # 边距框数字容量门禁：冻外框宽、文字可用宽、单位不压数字，真页面 + 主题离屏渲染。
+    qt_add_executable(marginwidthgate tools/marginwidthgate.cpp ${IMTOOL_PAGE_SOURCES})
+    qt_add_resources(marginwidthgate "marginwidthgateicons"
+        PREFIX "/icons"
+        BASE "${IMTOOL_ICON_DIR}"
+        FILES ${ICON_FILES})
+    qt_add_resources(marginwidthgate "marginwidthgatetheme"
+        PREFIX "/theme"
+        BASE "${IMTOOL_THEME_DIR}"
+        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    target_include_directories(marginwidthgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(marginwidthgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
+                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
+    imagetool_strict_warnings(marginwidthgate)
+
     # 形状拼图左右互换 + 侧栏模块顺序：要构造 MainWindow 量导航按钮的 y 次序，
     # 所以连 app 层与 edit 页 TU 一起编（IMTOOL_PAGE_SOURCES 排掉了这两处）。
     set(IMTOOL_LAYOUT_SOURCES ${IMTOOL_APP_SOURCES})
@@ -904,6 +979,7 @@ if(WIN32)
     add_custom_command(TARGET ImageTool POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/bin/onnxruntime.dll"
+                "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/bin/onnxruntime_cpu.dll"
                 "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/bin/DirectML.dll"
                 "$<TARGET_FILE_DIR:ImageTool>"
         VERBATIM)

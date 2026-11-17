@@ -8,7 +8,6 @@ namespace hwsim {
 
 inline constexpr const char *kFontsSub = "fonts";
 inline constexpr const char *kBackgroundsSub = "backgrounds";
-inline constexpr const char *kFactoryPresetSub = "presets/system";
 inline constexpr const char *kUserPresetSub = "presets/user";
 
 QString hwsimAssetPath(const QString &moduleDataDir, const char *sub,

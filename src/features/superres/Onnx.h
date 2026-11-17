@@ -50,11 +50,24 @@ public:
         int dtype = 1;
         const void *data = nullptr;
     };
+    // TensorDesc.dtype 用的常量（ONNXTensorElementDataType 的窄投影）
+    static constexpr int kDtypeFloat = 1;
+    static constexpr int kDtypeFloat16 = 10;
     // wantOutputs 为空 = 取模型全部输出。每个输出都转成 float（整型输出逐元素转换）。
     // ⚠️ 只按需取输出：SAM 的 masks 11.8 MB，白拿 low_res_masks 会多拷一份。
     bool runGeneric(const std::vector<TensorDesc> &inputs,
                     const std::vector<std::string> &wantOutputs,
                     std::vector<std::vector<float>> &outputs);
+
+    // fp16 常驻图（fp16-onnx 转换后 I/O 也是 fp16）的输入口径探测：runMulti 会自动转码，
+    // runGeneric 不会 —— 多输入模型（如上色 Zhang 的 hint 两件）须按会话口径手动编码。
+    bool inputFp16() const { return inputDtype_ == kDtypeFloat16; }
+    static std::vector<uint16_t> halfEncode(const std::vector<float> &data);
+
+    // 输入 H/W（固定尺寸模型才非 0，动态尺寸为 0）：上色推理按它定推理边长
+    //（DDColor 自家导出 512²，Qualcomm 官方导出 256²）。
+    int inputH() const { return inputH_; }
+    int inputW() const { return inputW_; }
 
 private:
     void release();
@@ -65,6 +78,8 @@ private:
     std::string inputName_;
     std::string outputName_;
     int inputDtype_ = 1;
+    int inputH_ = 0;
+    int inputW_ = 0;
     bool dml_ = false;
     int dmlAdapterIndex_ = -1;
     QString dmlError_;                   // GPU 路径失败原因（回退 CPU 时留给界面看）

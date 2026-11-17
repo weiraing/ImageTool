@@ -33,7 +33,24 @@ namespace {
 // 宿主控件右侧「非输入区」的宽度：可编辑下拉框的下拉箭头与数字框上下按钮恰好同为 16px。
 // ⚠️ 改样式表里的宽度时这里要一起改，否则单位会压到箭头/按钮上。
 constexpr int kTrailingWidth = 16;
-constexpr int kUnitGap = 6;
+// 无按钮宿主：单位贴右缘，只让开边框+内衬。
+constexpr int kEdgePad = 3;
+constexpr int kUnitGap = 2;
+// 紧凑框（unitCompact）：单位留一点呼吸空隙（贴死边框观感太挤），省下的宽度仍大头给数字。
+constexpr int kEdgePadCompact = 2;
+constexpr int kUnitGapCompact = 2;
+// 数值居中区域的右界 = 单位左缘 - 这个间隔（数值在「框左缘～单位左缘」一段内居中，见 placeUnitSuffix）。
+constexpr int kNumUnitGap = 2;
+
+// 宿主右侧要避让的宽度：带箭头/按钮的按按钮区算，NoButtons 数字框只留贴边内衬。
+int trailingWidthFor(const QWidget *host)
+{
+    if (host->property("unitCompact").toBool())
+        return kEdgePadCompact;
+    if (const auto *spin = qobject_cast<const QAbstractSpinBox *>(host))
+        return spin->buttonSymbols() == QAbstractSpinBox::NoButtons ? kEdgePad : kTrailingWidth;
+    return kTrailingWidth;
+}
 
 // 宿主控件的输入区（可编辑下拉框和数字框内部都挂着一个 QLineEdit）。
 // ⚠️ QAbstractSpinBox::lineEdit() 是 protected，数字框只能靠 findChild 取；下拉框有公开 lineEdit()。
@@ -46,6 +63,37 @@ QLineEdit *hostLineEdit(QWidget *host)
     return nullptr;
 }
 
+// 输入区（内部 QLineEdit）「右边线 - 文本区右缘」的右内衬标定值存这个属性：QSS border+padding
+// 与 QLineEdit 内部文本余量都不体现在 contentsRect 上，没法按几何反推（实测会白空 ~9px）。
+constexpr char kUnitInsetProp[] = "unitInsetCalibrated";
+
+// 标定右内衬：清零 text margin、临时切右对齐（此时最右墨迹列 = 文本区右缘，与文本内容无关），
+// grab 实扫后恢复原对齐。数字墨色深、边框浅灰，阈值可分；空输入框量不到就不设标定值。
+void calibrateUnitInset(QLineEdit *le)
+{
+    le->ensurePolished();
+    le->setTextMargins(0, 0, 0, 0);
+    const Qt::Alignment savedAlign = le->alignment();
+    le->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    const QPixmap pm = le->grab();
+    const QImage img = pm.toImage();
+    const double dpr = pm.devicePixelRatio() > 0 ? pm.devicePixelRatio() : 1.0;
+    int glyphRight = -1;   // 最右「墨迹」列（设备像素）
+    for (int x = img.width() - 1; x >= 0 && glyphRight < 0; --x) {
+        for (int y = 0; y < img.height(); ++y) {
+            if (qGray(img.pixelColor(x, y).rgba()) < 150) {
+                glyphRight = x;
+                break;
+            }
+        }
+    }
+    le->setAlignment(savedAlign);
+    if (glyphRight < 0)
+        return;
+    const int textRight = int(glyphRight / dpr);   // le 本地坐标（逻辑 px）
+    le->setProperty(kUnitInsetProp, qMax(0, le->width() - 1 - textRight));
+}
+
 // 把「单位」标签摆到宿主内部右侧（箭头/按钮左边），并给输入区右侧留出它的宽度。
 // 单独抽出来是因为它有两个触发源：宿主尺寸变化、以及标签自己换了文字（宽度变了）。
 void placeUnitSuffix(QWidget *host, QLabel *label)
@@ -56,14 +104,22 @@ void placeUnitSuffix(QWidget *host, QLabel *label)
     const QFontMetrics fm(label->font());
     const int w = fm.horizontalAdvance(label->text());
     const int h = qMin(label->sizeHint().height(), qMax(12, host->height() - 4));
-    label->setGeometry(host->width() - kTrailingWidth - kUnitGap - w,
+    const bool compact = host->property("unitCompact").toBool();
+    const int trailing = trailingWidthFor(host);
+    const int gap = compact ? kUnitGapCompact : kUnitGap;
+    label->setGeometry(host->width() - trailing - gap - w,
                        (host->height() - h) / 2, w, h);
     label->raise();
 
     if (QLineEdit *le = hostLineEdit(host)) {
-        const QRect g = le->geometry();
-        const int rightGap = host->width() - (g.x() + g.width());
-        const int need = kTrailingWidth + kUnitGap + w + 4 - rightGap;
+        const QVariant inset = le->property(kUnitInsetProp);
+        if (!inset.isValid())
+            return;   // 未标定（兜底路径）：只摆标签，text margin 等标定后再设
+        // 数值在「输入框左缘 ～ 单位左缘 - kNumUnitGap」一段内居中：右 text margin 把文本区
+        // 右界钉到那里，AlignHCenter 自然落在剩下的区间。⚠️ margin-free 文本区右缘不能按
+        // contentsRect 反推（会白空 ~9px，见 kUnitInsetProp 注释），用标定值换算。
+        const int areaRight = le->x() + le->width() - 1 - inset.toInt();
+        const int need = areaRight - (label->x() - kNumUnitGap);
         le->setTextMargins(0, 0, qMax(0, need), 0);
     }
 }
@@ -74,13 +130,25 @@ class UnitSuffixPlacer : public QObject
 {
 public:
     UnitSuffixPlacer(QWidget *host, QLabel *label)
-        : QObject(host), host_(host), label_(label)
+        : QObject(host), host_(host), label_(label), lineEdit_(hostLineEdit(host))
     {
         host->installEventFilter(this);
         label->installEventFilter(this);
+        // 宿主 Resize 早于内部 lineEdit 重排：只听宿主会让 rightGap 按旧几何算，单位让位偏小。
+        if (lineEdit_)
+            lineEdit_->installEventFilter(this);
     }
 
-    void place() { placeUnitSuffix(host_, label_); }
+    void place()
+    {
+        if (placing_)
+            return;
+        placing_ = true;
+        if (lineEdit_ && !lineEdit_->property(kUnitInsetProp).isValid())
+            calibrateUnitInset(lineEdit_);
+        placeUnitSuffix(host_, label_);
+        placing_ = false;
+    }
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override
@@ -88,8 +156,14 @@ protected:
         if (obj == host_) {
             switch (ev->type()) {
             case QEvent::Resize:
+                place();
+                break;
             case QEvent::Show:
             case QEvent::StyleChange:
+                // QSS 的 polish 时序可能晚于首次标定（attach 发生在构造期），Show/StyleChange
+                // 时内衬才算数 —— 作废标定值重测一次。
+                if (lineEdit_)
+                    lineEdit_->setProperty(kUnitInsetProp, QVariant());
                 place();
                 break;
             default:
@@ -104,6 +178,8 @@ protected:
             default:
                 break;
             }
+        } else if (obj == lineEdit_ && ev->type() == QEvent::Resize) {
+            place();
         }
         return QObject::eventFilter(obj, ev);
     }
@@ -111,6 +187,8 @@ protected:
 private:
     QWidget *host_;
     QLabel *label_;
+    QLineEdit *lineEdit_;
+    bool placing_ = false;
 };
 
 QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
@@ -134,10 +212,15 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
                                         " font-size: 8pt; padding: 0px;")
                              .arg(QLatin1String(Theme::kTextMuted)));
 
+    // 数值水平居中；居中区域由 placeUnitSuffix 用右 text margin 收到「单位左缘前」——
+    // 有单位 = 在「框左缘～单位左缘」一段内居中（宽值如 115.00 不会挤到单位），无单位 = 全框居中。
+    if (QLineEdit *le = hostLineEdit(host))
+        le->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+
     // 给宿主右侧腾出单位的位置（hugSpin/hugEditableCombo 定宽时没算单位 → 读 maximumWidth 作基准再加）。
-    // ⚠️ extra 不含 kTrailingWidth —— 箭头/按钮宽度那两处已算过，再加会顶破一行两列/三列的卡片右边界。
+    // ⚠️ extra 不含避让宽度（kTrailingWidth/kEdgePad，见 trailingWidthFor）—— 那两处已算过，再加会顶破一行两列/三列的卡片右边界。
     const QFontMetrics fm(f);
-    const int extra = kUnitGap + fm.horizontalAdvance(unit) + 4;
+    const int extra = kUnitGap + fm.horizontalAdvance(unit) + 2;   // +2 防裁字余量（已按「尽量窄」收紧）
     if (host->maximumWidth() != QWIDGETSIZE_MAX
         && host->minimumWidth() == host->maximumWidth()) {
         host->setFixedWidth(host->maximumWidth() + extra);
@@ -145,8 +228,8 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
         host->setMinimumWidth(host->sizeHint().width() + extra);
     }
 
-    new UnitSuffixPlacer(host, label);   // 自己注册事件过滤器，宿主析构时一起回收
-    placeUnitSuffix(host, label);
+    auto *placer = new UnitSuffixPlacer(host, label);   // 自己注册事件过滤器，宿主析构时一起回收
+    placer->place();
     return label;
 }
 
@@ -215,7 +298,8 @@ void setUnitSuffix(QLabel *label, const QString &unit)
     if (!label)
         return;
     label->setText(unit);
-    // setText 会发 LayoutRequest 让 UnitSuffixPlacer 重排，但那依赖事件送达；
+    // setText 会发 LayoutRequest 让 UnitSuffixPlacer 重排，但那依赖事件送达；立即重排兜底
+    // （标定值存在输入区属性上，这里读得到，text margin 一步到位）。
     if (QWidget *host = label->parentWidget())
         placeUnitSuffix(host, label);
 }

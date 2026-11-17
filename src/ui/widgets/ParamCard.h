@@ -73,9 +73,11 @@ public:
     QPair<QHBoxLayout *, QHBoxLayout *> addSplitHalfRow(bool withSep, int sepGap = 5);
 
     // 一行内 N 组「名称 + 控件」等分整行宽度（组内名称按内容定宽、控件紧贴，长大的控件填满本组）。
+    // alignLabels = 行内名称取最宽拉平（hugLabel + setFixedWidth）—— 各组控件宽度才一致；
+    // 等分行里控件跟随本格宽度时必须开（否则标签字数不同 ⇒ 有的控件放不下被裁、有的偏窄）。
     // ⚠️ 三个以上参数挤一行用这个，别用 addInlineRow —— 后者三组会全堆在左边、右边空一大片。
     void addEvenLabeledRow(const QStringList &names, const QList<QWidget *> &widgets,
-                           int gap = 8, int spacing = 4);
+                           int gap = 8, int spacing = 4, bool alignLabels = false);
 
     // 让数字框贴合取值域最长值的宽度（含 % / MB 前后缀）——不裁上限值也不过宽。
     // ⚠️ 必须在设完 range / decimals / suffix / specialValueText 之后调用。
@@ -99,10 +101,15 @@ public:
                                  double divisor = 1.0, int leadingWidth = -1);
 
     // 名称 + 下拉框（同一行）。下拉框**宽度贴合最长条目**，不随卡片拉伸。
-    QComboBox *addComboRow(const QString &name, const QStringList &items, int labelWidth = -1);
+    QComboBox *addComboRow(const QString &name, const QStringList &items);
 
     // 让下拉框贴合内容宽度（最长条目）且不拉伸 —— 页面自己拼行时调用；项目约定：下拉框默认按内容定宽，只有明确需要占满整行时才让它拉伸。
     static void hugContents(QComboBox *combo);
+
+    // 名称标签贴自身文字定宽：短名称后不空一大段，输入框紧随其后。
+    // ⚠️ 不能只靠布局自适应：QSS 字体在 polish 后才生效，QLabel 的 sizeHint 缓存按旧字体算窄 ~9px，
+    // 会被同行的可拉伸输入框挤到裁字 —— 先 ensurePolished 拿到真字体量宽再钉死。
+    static void hugLabel(QLabel *label);
 
     // 「名称 + 控件」行里控件该不该吃掉剩余宽度：能长大的（QLineEdit 等）填满行尾；
     // 长不大的（setFixedWidth 的数字框、hugContents 后的下拉框）不能给 stretch（stretch 变成控件左侧空档、被推到最右）。
@@ -114,15 +121,14 @@ public:
         return w->maximumWidth() != w->minimumWidth();
     }
 
-    // 名称 + 任意控件（同一行）。labelWidth < 0（默认）= 名称按文字宽度自适应。
+    // 名称 + 任意控件（同一行）。名称列贴自身文字宽度（见 hugLabel）。
     template <typename W>
-    W *addRow(const QString &name, W *widget, int labelWidth = -1)
+    W *addRow(const QString &name, W *widget)
     {
         auto *row = new QHBoxLayout;
         row->setSpacing(4);
         auto *label = new QLabel(name);
-        if (labelWidth > 0)
-            label->setFixedWidth(labelWidth);
+        hugLabel(label);
         row->addWidget(label);
         if (canGrowHorizontally(widget)) {
             row->addWidget(widget, 1);
@@ -142,9 +148,9 @@ public:
     void addInlineRow(const QList<QWidget *> &widgets, int spacing = 4);
 
     // 一行内放两个「名称 + 控件」对（各占一半），把两个短设置挤到一行。
-    // labelWidth < 0（默认）= 名称按文字自适应；控件一律紧贴名称（定宽补弹性、长大的撑满半栏）。
+    // 名称列贴自身文字宽度（见 hugLabel）；控件一律紧贴名称（定宽补弹性、长大的撑满半栏）。
     void addPairRow(const QString &nameA, QWidget *a, const QString &nameB, QWidget *b,
-                    int labelWidth = -1, int spacing = 6);
+                    int spacing = 6);
 
     // 同上，但两列按内容宽度分配（addPairRow 严格各 50%，定宽控件塞满卡时对半分会把左组挤出被裁）。
     // ⚠️ 第二列左边缘不保证与其它行对齐 —— 只在「这一行自己成对」时用。

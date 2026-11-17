@@ -3,6 +3,7 @@
 #include "features/superres/Onnx.h"
 #include "features/superres/SuperResImg.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -176,43 +177,67 @@ bool Upscaler::run(const QImage &input, QImage &output, const Progress &progress
 }
 
 
-bool removeBackground(const QString &u2netpPath, const QImage &input, QImage &output,
-                      int threshold, const QString &device, QString &error, const Progress &)
+bool removeBackground(const QString &modelPath, const MattingKind kind, const QImage &input,
+                      QImage &output, int threshold, const QString &device, QString &error,
+                      const Progress &)
 {
     OnnxSession session;
     // 设备串原样透传：多显卡机器上用户点名的可能是**某一块**（"dml:<显卡名>"），
     // 早先这里把非 cpu 一律改写成 "auto"，等于把「选哪块卡」的选择权丢了。
-    if (!session.create(u2netpPath, device)) {
+    if (!session.create(modelPath, device)) {
         error = session.error();
         return false;
     }
+    const int S = kind == MattingKind::U2Net ? 320 : 1024;
     QImage rgba = input.convertToFormat(QImage::Format_ARGB32);
     const int width = rgba.width(), height = rgba.height();
 
-    QImage small = rgba.scaled(320, 320, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+    QImage small = rgba.scaled(S, S, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                        .convertToFormat(QImage::Format_RGB888);
-    std::vector<float> x(size_t(3) * 320 * 320);
-    static const float mean[3] = {0.485f, 0.456f, 0.406f};
-    static const float stdv[3] = {0.229f, 0.224f, 0.225f};
+    std::vector<float> x(size_t(3) * S * S);
     const int stride = small.bytesPerLine();
-    for (int y = 0; y < 320; ++y) {
-        const uchar *line = small.constBits() + size_t(y) * stride;
-        for (int px = 0; px < 320; ++px)
-            for (int c = 0; c < 3; ++c)
-                x[(size_t(c) * 320 + y) * 320 + px] =
-                    (line[px * 3 + c] / 255.0f - mean[c]) / stdv[c];
+    // 归一化口径（与 rembg 各 session 的 predict 一一对应）：
+    //   ImageNet 均值方差 —— U2Net（320²）与 BiRefNet / bria（1024²）
+    //   仅 /255           —— isnet-anime（anime-seg 官方推理口径）
+    //   (x-0.5)/1         —— isnet-general-use（rembg dis_general_use 的 normalize 口径）
+    if (kind == MattingKind::U2Net || kind == MattingKind::BiRefNet) {
+        static const float mean[3] = {0.485f, 0.456f, 0.406f};
+        static const float stdv[3] = {0.229f, 0.224f, 0.225f};
+        for (int y = 0; y < S; ++y) {
+            const uchar *line = small.constBits() + size_t(y) * stride;
+            for (int px = 0; px < S; ++px)
+                for (int c = 0; c < 3; ++c)
+                    x[(size_t(c) * S + y) * S + px] =
+                        (line[px * 3 + c] / 255.0f - mean[c]) / stdv[c];
+        }
+    } else {
+        const bool half = kind == MattingKind::IsnetGeneral;
+        for (int y = 0; y < S; ++y) {
+            const uchar *line = small.constBits() + size_t(y) * stride;
+            for (int px = 0; px < S; ++px)
+                for (int c = 0; c < 3; ++c)
+                    x[(size_t(c) * S + y) * S + px] =
+                        line[px * 3 + c] / 255.0f - (half ? 0.5f : 0.0f);
+        }
     }
     std::vector<float> pred;
-    if (!session.run(x, {1, 3, 320, 320}, pred)) {
+    if (!session.run(x, {1, 3, S, S}, pred)) {
         error = session.error();
         return false;
     }
+    // BiRefNet：rembg 各 birefnet session 在 min-max 前先过 sigmoid —— 该模型原始 logit 带
+    // 数百量级的正离群值（实测一张人像 max=+401），不过 sigmoid 直接 min-max 会把整幅主体
+    // 压到阈值以下，只剩离群点（u2net/isnet 系无此步骤，min-max 直出）。
+    if (kind == MattingKind::BiRefNet) {
+        for (float &v : pred)
+            v = 1.0f / (1.0f + std::exp(-v));
+    }
     const float mn = *std::min_element(pred.begin(), pred.end());
     const float mx = *std::max_element(pred.begin(), pred.end());
-    QImage alphaImg(320, 320, QImage::Format_Grayscale8);
-    for (int y = 0; y < 320; ++y)
-        for (int px = 0; px < 320; ++px) {
-            const float v = (pred[size_t(y) * 320 + px] - mn) / (mx - mn + 1e-8f);
+    QImage alphaImg(S, S, QImage::Format_Grayscale8);
+    for (int y = 0; y < S; ++y)
+        for (int px = 0; px < S; ++px) {
+            const float v = (pred[size_t(y) * S + px] - mn) / (mx - mn + 1e-8f);
             alphaImg.scanLine(y)[px] = uchar(std::clamp(v, 0.f, 1.f) * 255.f);
         }
     QImage alphaFull = alphaImg.scaled(width, height, Qt::IgnoreAspectRatio,
@@ -237,11 +262,104 @@ bool removeBackground(const QString &u2netpPath, const QImage &input, QImage &ou
 }
 
 
-bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
+namespace {
+
+// Zhang（SIGGRAPH17 重导出版）：归一化烘焙在图内，256² 单通道 L 直喂；hint 两件恒全零
+//（本工具不出提示点）。多输入走 runGeneric —— fp16 常驻图不做自动转码，须按会话口径
+// 手动编码（hint 全零时 fp16 与 fp32 零字节一致）。
+bool inferZhang(OnnxSession &session, const Plane &origL, int width, int height,
+                Plane &a, Plane &b, QString &error)
+{
+    const int S = 256;
+    const Plane lSmall = resizeBilinear(origL, QSize(width, height), QSize(S, S));
+    const size_t abCount = size_t(S) * S * 2, maskCount = size_t(S) * S;
+    std::vector<uint16_t> halfL, halfAb, halfMask;
+    const bool fp16 = session.inputFp16();
+    if (fp16) {
+        halfL = OnnxSession::halfEncode(lSmall);
+        halfAb.assign(abCount, 0);
+        halfMask.assign(maskCount, 0);
+    }
+    const std::vector<float> abZero(abCount, 0.f), maskZero(maskCount, 0.f);
+    const int dtype = fp16 ? OnnxSession::kDtypeFloat16 : OnnxSession::kDtypeFloat;
+    const OnnxSession::TensorDesc inL = {
+        "L", { 1, 1, S, S }, dtype,
+        fp16 ? static_cast<const void *>(halfL.data()) : static_cast<const void *>(lSmall.data()) };
+    const OnnxSession::TensorDesc inAb = {
+        "hint_ab", { 1, 2, S, S }, dtype,
+        fp16 ? static_cast<const void *>(halfAb.data()) : static_cast<const void *>(abZero.data()) };
+    const OnnxSession::TensorDesc inMask = {
+        "hint_mask", { 1, 1, S, S }, dtype,
+        fp16 ? static_cast<const void *>(halfMask.data()) : static_cast<const void *>(maskZero.data()) };
+    std::vector<std::vector<float>> pred;
+    if (!session.runGeneric({ inL, inAb, inMask }, {}, pred) || pred.empty()) {
+        error = session.error();
+        return false;
+    }
+    a = resizeBilinear(Plane(pred[0].begin(), pred[0].begin() + S * S), QSize(S, S), QSize(width, height));
+    b = resizeBilinear(Plane(pred[0].begin() + S * S, pred[0].end()), QSize(S, S), QSize(width, height));
+    return true;
+}
+
+// DDColor / DeOldify 共用：512² 3 通道灰度 RGB 直喂（灰度=L 通道置零 ab 经 labToRgb 折回）。
+// runMulti 对 fp16 常驻图自动转码；输出按口径折算回 ab 两平面。
+bool inferGray(OnnxSession &session, ColorizeKind kind, const QImage &rgb,
+               int width, int height, Plane &a, Plane &b, QString &error)
+{
+    // 推理边长按会话输入定（DDColor 自家导出 512²、Qualcomm 官方导出 256²；动态尺寸回落 512²）
+    const int S = session.inputH() > 0 && session.inputW() > 0
+                      ? std::min(session.inputH(), session.inputW()) : 512;
+    QImage small = rgb.scaled(S, S, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    std::vector<float> gray(S * S * 3);
+    const int sstride = small.bytesPerLine();
+    for (int y = 0; y < S; ++y) {
+        const uchar *line = small.constBits() + size_t(y) * sstride;
+        for (int px = 0; px < S; ++px) {
+            float c[3] = {line[px * 3 + 2] / 255.0f, line[px * 3 + 1] / 255.0f,
+                          line[px * 3] / 255.0f};
+            float lab[3];
+            rgbToLab(c, lab);
+            float g[3] = {lab[0], 0.f, 0.f};
+            float gr[3];
+            labToRgb(g, gr);
+            gray[(size_t(0) * S + y) * S + px] = gr[0];
+            gray[(size_t(1) * S + y) * S + px] = gr[1];
+            gray[(size_t(2) * S + y) * S + px] = gr[2];
+        }
+    }
+    std::vector<float> pred;
+    if (!session.run(gray, {1, 3, S, S}, pred)) {
+        error = session.error();
+        return false;
+    }
+    if (kind == ColorizeKind::Ddcolor) {
+        // DDColor 输出已是 ab 两平面
+        a = resizeBilinear(Plane(pred.begin(), pred.begin() + S * S), QSize(S, S), QSize(width, height));
+        b = resizeBilinear(Plane(pred.begin() + S * S, pred.end()), QSize(S, S), QSize(width, height));
+    } else {
+        // DeOldify 输出 1×3×S² RGB [0,1]，逐像素转 Lab 取 ab
+        Plane aS(size_t(S) * S), bS(size_t(S) * S);
+        const size_t s2 = size_t(S) * S;
+        for (size_t i = 0; i < s2; ++i) {
+            float lab[3];
+            const float c[3] = {pred[i], pred[s2 + i], pred[2 * s2 + i]};
+            rgbToLab(c, lab);
+            aS[i] = lab[1];
+            bS[i] = lab[2];
+        }
+        a = resizeBilinear(aS, QSize(S, S), QSize(width, height));
+        b = resizeBilinear(bS, QSize(S, S), QSize(width, height));
+    }
+    return true;
+}
+
+} // namespace
+
+bool colorize(const QString &modelPath, ColorizeKind kind, const QImage &input, QImage &output,
               const QString &device, QString &error)
 {
     OnnxSession session;
-    if (!session.create(ddcolorPath, device)) {
+    if (!session.create(modelPath, device)) {
         error = session.error();
         return false;
     }
@@ -264,33 +382,27 @@ bool colorize(const QString &ddcolorPath, const QImage &input, QImage &output,
         origL[i] = lab[0];
     }
 
-    const int S = 512;
-    QImage small = rgb.scaled(S, S, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    std::vector<float> gray(S * S * 3);
-    QImage grayLabImg(S, S, QImage::Format_RGB888);
-    const int sstride = small.bytesPerLine();
-    for (int y = 0; y < S; ++y) {
-        const uchar *line = small.constBits() + size_t(y) * sstride;
-        for (int px = 0; px < S; ++px) {
-            float c[3] = {line[px * 3 + 2] / 255.0f, line[px * 3 + 1] / 255.0f,
-                          line[px * 3] / 255.0f};
-            float lab[3];
-            rgbToLab(c, lab);
-            float g[3] = {lab[0], 0.f, 0.f};
-            float gr[3];
-            labToRgb(g, gr);
-            gray[(size_t(0) * S + y) * S + px] = gr[0];
-            gray[(size_t(1) * S + y) * S + px] = gr[1];
-            gray[(size_t(2) * S + y) * S + px] = gr[2];
+    Plane a, bch;   // 工作分辨率下的 ab，按口径推出后统一放大回原尺寸
+    bool inferred = false;
+    for (int attempt = 0; !inferred; ++attempt) {
+        inferred = (kind == ColorizeKind::Zhang)
+            ? inferZhang(session, origL, width, height, a, bch, error)
+            : inferGray(session, kind, rgb, width, height, a, bch, error);
+        if (inferred)
+            break;
+        // DML 上个别图建会话成功但 Run 中途才炸（DeOldify 动态 UNet 的 Reshape 节点即如此）：
+        // 实际跑在 DML 时重建 CPU 会话重试一次；本来就是 CPU 或点名 CPU 的失败原样透出。
+        if (!(attempt == 0 && session.dmlActive())) {
+            if (error.isEmpty())
+                error = QStringLiteral("上色推理失败");
+            return false;
         }
+        if (!session.create(modelPath, QStringLiteral("cpu"))) {
+            error = session.error();
+            return false;
+        }
+        error.clear();
     }
-    std::vector<float> pred;
-    if (!session.run(gray, {1, 3, S, S}, pred)) {
-        error = session.error();
-        return false;
-    }
-    Plane a = resizeBilinear(Plane(pred.begin(), pred.begin() + S * S), QSize(S, S), QSize(width, height));
-    Plane bch = resizeBilinear(Plane(pred.begin() + S * S, pred.end()), QSize(S, S), QSize(width, height));
 
     QImage out(width, height, QImage::Format_RGB888);
     const int ostr = out.bytesPerLine();

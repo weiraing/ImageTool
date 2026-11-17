@@ -52,7 +52,7 @@ private slots:
     void onPickFont();
     void onPickBackground();
     void onPickInkColor();
-    void onInkComboChanged(int index);
+    void onInkSwatchClicked(int index);
     void onFontComboChanged(int index);
     void onBgComboChanged(int index);
     void onPresetChanged(int index);
@@ -60,19 +60,24 @@ private slots:
     void onPresetDelete();
     void onImportText();
     void onSaveResults();
+    // 「保存结果」的高清/印刷级分支：按导出 DPI 放大重渲染完成后落盘
+    void onExportRendered();
 
 private:
     void buildParamPages();
     void buildActions();
     void buildWorkArea();
     void wireSignals();
+    // 「保存结果」的落盘段（预览页 / 导出重渲染页共用）：PNG/JPG 逐张写出，PDF 合写一个多页文件
+    void writeExportFiles(const QVector<QImage> &pages, const QString &fmt, const QString &dir, int dpi);
+    // 「保存结果」的 PDF 分支：全部页合成一个多页文件，成功返回 true
+    bool writePdfResults(const QVector<QImage> &pages, const QString &file, int dpi);
 
     bool refreshFontFromPath();
     bool refreshBackgroundFromPath();
     void syncBackgroundPreview();
     void updateDerivedHints();
-    void syncInkSwatch();
-    void syncInkCombo();
+    void syncInkSwatches();
     void setInkColor(const QColor &c);
 
     // 两个下拉的改选逻辑逐行相同，只有「弹哪个对话框/失败话术/要不要刷预览」三处不同 ⇒ 骨架在 onAssetComboChanged()，差异填进 AssetSlot。
@@ -118,8 +123,8 @@ private:
     // 注意：没有 fontBtn_ —— 「选择字体…」是 fontCombo_ 的**最后一项**（动作项，见 onFontComboChanged）
     QComboBox *bgCombo_ = nullptr;
     // 注意：没有 bgBtn_ —— 「选择底图…」是 bgCombo_ 的**最后一项**（动作项，见 onBgComboChanged）
-    QComboBox *inkCombo_ = nullptr;
-    QPushButton *inkBtn_ = nullptr;
+    // 墨色平铺色块（前 kInkPresetCount 个是预设色，末位「自定义」开取色器）。
+    QVector<QPushButton *> inkSwatches_;
     // 「纸张与页边距」卡：纸张方向单选（竖版/横版）与边距行中缝的「联动」开关。
     QButtonGroup *paperGroup_ = nullptr;
     QRadioButton *paperPortrait_ = nullptr;
@@ -155,6 +160,8 @@ private:
     QCheckBox *gridLayout_ = nullptr;
     QLabel *hintLabel_ = nullptr;
     QComboBox *preset_ = nullptr;
+    QComboBox *formatCombo_ = nullptr;   // 输出格式：png / jpg / pdf（「保存结果」落盘用）
+    QComboBox *dpiCombo_ = nullptr;      // 导出清晰度：150/300/600 DPI（「保存结果」的重渲染密度）
 
     PageStackView *pageView_ = nullptr;   // 纵向滑动多页预览
     QPlainTextEdit *text_ = nullptr;
@@ -174,9 +181,10 @@ private:
     QString outDir_;
     QFont renderFont_;
     QImage background_;
-    // 当前字体颜色（墨色）。界面上是一个下拉 + 一块色块，但**参数仍是 ini / 预设里的
+    // 当前字体颜色（墨色）。界面上是一排平铺色块，但**参数仍是 ini / 预设里的
     // red / green / blue 三个键**（18 行预设格式要和参考软件互通，不能改成枚举）。
-    QColor inkColor_ = QColor(0, 0, 0);
+    // 出厂默认 = 参考站 ommcmm 的首个墨色「深黑」#263141。
+    QColor inkColor_ = QColor(0x26, 0x31, 0x41);
     QVector<QImage> pages_;
     bool hasRendered_ = false;
 
@@ -188,4 +196,11 @@ private:
     ui::BackgroundJob<hwsim::Result> renderJob_;
     bool renderRunning_ = false;
     bool renderPending_ = false;
+
+    // 「保存结果」的高清/印刷级导出渲染（与预览渲染分开跑，完成后走 writeExportFiles 落盘）
+    ui::BackgroundJob<hwsim::Result> exportJob_;
+    bool exportRunning_ = false;
+    int exportGeneration_ = 0;           // 发起导出时的换纸代次：期间换了纸/底图就丢弃结果
+    QString exportFmt_;                  // 导出渲染进行中的落盘意图（格式/目录）
+    QString exportDir_;
 };

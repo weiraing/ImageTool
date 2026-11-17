@@ -14,6 +14,9 @@ class QRadioButton;
 class QResizeEvent;
 class QScrollArea;
 class QTabWidget;
+class QWheelEvent;
+class QGroupBox;
+class QHBoxLayout;
 
 namespace idui {
 
@@ -32,8 +35,9 @@ public:
 
     int rubberFun() const { return rubberFun_; }
     void setRubberFun(int fun);
-    int zoom() const { return zoom_; }
-    void setZoom(int z);
+    // 缩放档位 [0,3]：0 = 贴合窗口（最小档/初始），3 = 3×贴合（最大档）。
+    int zoom() const { return zoomLevel_; }
+    void setZoom(int level);
     int radius() const;
     void setRadius(int r);
 
@@ -71,28 +75,43 @@ public:
     bool resultReady() const { return !preview_.isNull(); }
     QImage result() const { return preview_; }
 
+    // 既有抠图 matte（复刻原版：背景在进对话框前已抠好）——处理时以此为底，
+    // 涂抹/清除只做修边；同时其 alpha 边缘生成预置涂抹绿圈（原版打开即有）。
+    // 尺寸须与源图一致；matte 为空 = 无抠图底（笔画独裁）。
+    void setBaseMatte(const QImage &matte);
+    QImage seedPaintMask() const { return seedMask_; }   // 预置绿圈（门禁/展示用）
+
 protected:
     void resizeEvent(QResizeEvent *e) override;
+    void wheelEvent(QWheelEvent *e) override;
 
 private slots:
     void onStroke(const QPointF &pos);
     void onRubberFunClicked();
-    void onZoomClicked();
 
 private:
     void refreshCanvas();
     void refreshButtons();
     void refreshPreview();
     void setTipForRubberFun();
-    // 竖长图避免左右空出一大片浅灰。
+    // 构造器分段构建（每段一棵控件子树 + 自己的接线；objectName 全为门禁锚点，不得改名）。
+    QWidget *buildOrigPane(const QString &scrollStyle);
+    QLayout *buildToolColumn(const QString &cardStyle, const QString &btnStyle,
+                             const QString &softStyle, const QString &accentStyle);
+    void buildResultTab(QWidget *corner, QHBoxLayout *cornerLay, const QString &scrollStyle,
+                        const QString &btnStyle, const QString &badgeStyle,
+                        const QString &secStyle, const QString &sepStyle);
+    // 两块展示区统一视口（kViewW×viewH_ 同宽同高，照片 contain 缩放贴合，切页/处理前后零变化）。
     void fitPhotoArea();
+    // 贴合窗口档（contain）计算 + 档位落地（zoomFactor_/徽标/重置键/画布）。
+    void updateFitZoom();
+    void applyZoom();
     void syncStatus();
     void invalidateResult(bool backToOrig);
     QString backgroundName() const;
     bool appendStroke(const QPointF &pos, int radius);
     void rebuildDisplay();
-    void patchDisplay(const QRect &imgRect);
-    void refreshZoomed();
+    void persistColorIni();
 
     QImage src_;
     QString specsDir_;
@@ -101,20 +120,26 @@ private:
     QVector<algo::BackEraserStroke> strokes_;
     QVector<algo::BackEraserStroke> redo_;
 
-    QImage paintLayer_;
-    QImage clearLayer_;
-    QImage dispMask_;
+    QImage markLayer_;   // 单标记层（0xFF 涂抹 / 0x80 已擦除 / 0x00 未触），按笔画时间顺序盖章
     QImage srcArgb_;
     QImage tinted_;
-    QImage zoomed_;
-    int zoomedZoom_ = 0;
 
     QImage mask_;
     QImage cutout_;
     QImage preview_;
+    QImage baseMatte_;   // 既有抠图 matte（alpha = 底稿裁剪；空 = 无抠图底）
+    QImage seedMask_;    // 预置绿圈（baseMatte 边缘带，仅显示指示）
+
+    int viewH_ = 590;    // 展示区视口高（夹在 [300,590] 的源图高+4；窗高 = viewH_+108）
+    bool hintsFull_ = true;   // 底部操作行是否装得下三条提示（窄窗自动收敛两条灰色补充）
 
     int rubberFun_ = 1;
-    int zoom_ = 1;
+    int zoomLevel_ = 0;        // 缩放档位 [0,3]，0 = 贴合窗口
+    double fitZoom_ = 1.0;     // 贴合窗口档（contain，视口内框 / 源图）
+    double zoomFactor_ = 1.0;  // 当前缩放（源图像素 → 画布像素）= fitZoom_ × kZoomStops[zoomLevel_]
+    QPointF zoomAnchorVp_;     // 滚轮+空格缩放的指针锚：光标的视口位置（换档前后应一致）
+    QPointF zoomAnchorSrc_;    // 锚的源图坐标（= 画布坐标 / 当前档）
+    bool zoomAnchorValid_ = false;
     int selectedIndex_ = 0;
     algo::BackgroundPreset selected_;
     algo::BackgroundPreset initialPreset_;
@@ -123,6 +148,7 @@ private:
     bool ran_ = false;
     bool stale_ = false;
     bool dirty_ = false;
+    QString lastCustomImage_;   // Color.ini 的 BackImage 槽（自定义背景图跨会话记忆）
     // 圆盘笔画；程序化 addStroke() 不在手势里 ⇒ 各自单独成组，旧门禁零变化。
     QVector<int> groups_;
     QVector<int> redoGroups_;
@@ -141,17 +167,18 @@ private:
     QLabel *newView_ = nullptr;
     QLabel *statusLbl_ = nullptr;
     QLabel *radiusLbl_ = nullptr;
+    QLabel *zoomLbl_ = nullptr;       // 缩放档徽标（滚轮+空格缩放的可见反馈）
     QLabel *currentLbl_ = nullptr;
     QPushButton *undoBtn_ = nullptr;
     QPushButton *redoBtn_ = nullptr;
     QPushButton *reloadBtn_ = nullptr;
+    QPushButton *resetZoomBtn_ = nullptr;   // 重置缩放（回 100% + 摇回左上）
     QPushButton *runBtn_ = nullptr;
     QPushButton *okBtn_ = nullptr;
     QPushButton *backColorBtn_ = nullptr;
     QPushButton *backFileBtn_ = nullptr;
     QVector<QPushButton *> shapeBtns_;
     QVector<QRadioButton *> funRadios_;
-    QVector<QRadioButton *> zoomRadios_;
 };
 
 } // namespace idui

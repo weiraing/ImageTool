@@ -16,13 +16,12 @@
 namespace superres {
 
 namespace {
-// 会话缓存键：模型/设备/切片参数/上色档位变了就重建。Upscaler 构造时把 tile/padding
-// colorLarge 现在真实选择上色模型文件（tiny = ddcolor_tiny.onnx），同样必须进键。
+// 会话缓存键：模型/设备/切片参数/上色模型变了就重建。Upscaler 构造时把 tile/padding
+// 一起带进键；上色模型 key 现在真实选择模型文件，同样必须进键。
 QString cacheKey(const Params &p)
 {
     return p.modelKey + QLatin1Char('|') + p.device + QLatin1Char('|')
-        + QStringLiteral("t%1|p%2|%3").arg(p.tile).arg(p.padding)
-              .arg(p.colorLarge ? QStringLiteral("L") : QStringLiteral("T"));
+        + QStringLiteral("t%1|p%2|%3").arg(p.tile).arg(p.padding).arg(p.colorModelKey);
 }
 } // namespace
 
@@ -154,8 +153,24 @@ bool Engine::processOne(int index)
                 break;   // 失败/取消都落到底部的统一记账，别在这里 return
             }
             case Mode::Matting: {
-                ok = removeBackground(env_.modelsRoot + QStringLiteral("/matting/u2netp.onnx"),
-                                      algo::loadImage(input), output_image,
+                // 档位接真实模型（口径同上色档位）：缺文件直接报错，不静默回退。
+                // anime 默认 —— 白底白发的二次元图是通用模型的盲区（会把主体当背景吃掉）。
+                const MattingModelSpec m = mattingModelByKey(params_.mattingModelKey);
+                const QString matPath = mattingFileFor(env_, params_.mattingModelKey);
+                if (!QFileInfo::exists(matPath)) {
+                    ok = false;
+                    // "u:" 前缀 = 用户自下载的本地模型：给「放哪」的指引而不是跑下载脚本
+                    if (params_.mattingModelKey.startsWith(QLatin1String("u:")))
+                        error = QStringLiteral("缺少抠图模型 %1，请将下载的 .onnx 放入模型目录的 "
+                                               "rembg 文件夹（可在「抠图模型」下拉点「打开模型文件夹」）")
+                                    .arg(QDir::toNativeSeparators(matPath));
+                    else
+                        error = QStringLiteral("缺少抠图模型 models/rembg/%1，"
+                                               "请执行 bash tools/superres/download_models.sh 下载")
+                                    .arg(m.file);
+                    break;
+                }
+                ok = removeBackground(matPath, m.kind, algo::loadImage(input), output_image,
                                       params_.mattingSoft ? 0 : 127, params_.device, error, progress);
                 break;
             }
@@ -168,20 +183,25 @@ bool Engine::processOne(int index)
                 break;
             }
             case Mode::Colorize: {
-                // 档位接真实模型：large = ddcolor_modelscope（效果优先），tiny = paper_tiny
-                // 缺文件直接报错 —— 不静默回退 large（那等于档位是摆设）。
-                const QString ddFile = params_.colorLarge
-                    ? QStringLiteral("ddcolor_modelscope.onnx") : QStringLiteral("ddcolor_tiny.onnx");
-                const QString ddPath = env_.modelsRoot + QStringLiteral("/ddcolor/") + ddFile;
-                if (!QFileInfo::exists(ddPath)) {
+                // 档位接真实模型（口径同抠图档位）：缺文件直接报错，不静默回退默认档
+                //（那等于档位是摆设）。
+                const ColorizeModelSpec m = colorizeModelByKey(params_.colorModelKey);
+                const QString colPath = colorizeFileFor(env_, params_.colorModelKey);
+                if (!QFileInfo::exists(colPath)) {
                     ok = false;
-                    error = params_.colorLarge
-                                  ? "缺少上色模型 models/ddcolor/ddcolor_modelscope.onnx"
-                                  : "缺少上色 tiny 模型 models/ddcolor/ddcolor_tiny.onnx，"
-                                    "请执行 FULL=1 bash tools/superres/download_models.sh 下载";
+                    // "u:" 前缀 = 用户自下载的本地模型：给「放哪」的指引而不是跑下载脚本
+                    if (params_.colorModelKey.startsWith(QLatin1String("u:")))
+                        error = QStringLiteral("缺少上色模型 %1，请将下载的 .onnx 放入模型目录的 "
+                                               "colorize 文件夹（可在「上色模型」下拉点「打开模型文件夹」）")
+                                    .arg(QDir::toNativeSeparators(colPath));
+                    else
+                        error = QStringLiteral("缺少上色模型 models/colorize/%1，"
+                                               "请执行 bash tools/superres/download_models.sh 下载")
+                                    .arg(m.file);
                     break;
                 }
-                ok = colorize(ddPath, algo::loadImage(input), output_image, params_.device, error);
+                ok = colorize(colPath, m.kind, algo::loadImage(input), output_image,
+                              params_.device, error);
                 break;
             }
             }

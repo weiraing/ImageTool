@@ -9,6 +9,7 @@
 #include "core/io/ImageIO.h"
 #include "core/config/AppConfig.h"
 #include "ui/Theme.h"
+#include "ui/UiUtils.h"
 #include "ui/widgets/ImageListPanel.h"
 #include "ui/widgets/CanvasInfoBar.h"
 #include "ui/widgets/CanvasPane.h"
@@ -25,6 +26,7 @@
 #include <QFile>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -113,6 +115,23 @@ constexpr int kDeviceProbeRole = Qt::UserRole + 1;
 
 constexpr int kDeviceLabelPx = 225;
 
+// 「抠图模型」「上色模型」下拉末尾的动作项（打开模型文件夹）：userData 存这个角色标记。
+// ⚠️ 同 DeviceItemDelegate 的坑：不能占 Qt::UserRole（addItem(data) 存的就是它）。
+constexpr int kMattingOpenDirRole = Qt::UserRole + 1;
+constexpr int kColorOpenDirRole = Qt::UserRole + 1;
+
+// 本地（用户自下载）抠图模型项的口径提示 —— 文件名白名单分类出来的口径写进 tooltip。
+QString mattingKindTip(superres::MattingKind kind)
+{
+    switch (kind) {
+    case MattingKind::U2Net:        return SuperResPage::tr("本地模型 · 320² ImageNet 归一（u2net 系）");
+    case MattingKind::IsnetAnime:   return SuperResPage::tr("本地模型 · 1024² 动漫口径（仅 /255）");
+    case MattingKind::IsnetGeneral: return SuperResPage::tr("本地模型 · 1024² 通用口径（(x-0.5) 归一）");
+    case MattingKind::BiRefNet:     return SuperResPage::tr("本地模型 · 1024² ImageNet 口径（BiRefNet/bria 系）");
+    }
+    return {};
+}
+
 } // namespace
 
 QString SuperResPage::modelLabel(const QString &key)
@@ -121,6 +140,138 @@ QString SuperResPage::modelLabel(const QString &key)
     if (key == QLatin1String("x2plus"))  return SuperResPage::tr("照片 2x（x2plus）");
     if (key == QLatin1String("anime6b")) return SuperResPage::tr("动漫 4x（x4plus-anime）");
     return SuperResPage::tr("通用 4x（general·快）");
+}
+
+QString SuperResPage::mattingModelLabel(const QString &key)
+{
+    if (key == QLatin1String("general"))         return SuperResPage::tr("通用照片（isnet-general）");
+    if (key == QLatin1String("light"))           return SuperResPage::tr("轻量快速（u2netp）");
+    if (key == QLatin1String("birefnet"))        return SuperResPage::tr("通用高质量（BiRefNet）");
+    if (key == QLatin1String("birefnet-tiny"))   return SuperResPage::tr("通用轻量（BiRefNet-tiny）");
+    return SuperResPage::tr("二次元（isnet-anime）");
+}
+
+QString SuperResPage::mattingModelTip(const QString &key)
+{
+    if (key == QLatin1String("general"))
+        return SuperResPage::tr("1024² 通用高质量，照片/实物优先选它");
+    if (key == QLatin1String("light"))
+        return SuperResPage::tr("320² 最快，精度有限");
+    if (key == QLatin1String("birefnet"))
+        return SuperResPage::tr("第三代 SOTA，人像发丝边缘最佳");
+    if (key == QLatin1String("birefnet-tiny"))
+        return SuperResPage::tr("BiRefNet 轻量版，1/4 体积");
+    if (key.startsWith(QLatin1String("u:"))) {
+        MattingKind kind;
+        if (mattingKindForFile(key.mid(2), kind))
+            return mattingKindTip(kind);
+    }
+    return SuperResPage::tr("动漫/插画特化：白底白发等难例不丢主体");
+}
+
+QString SuperResPage::colorizeModelLabel(const QString &key)
+{
+    if (key == QLatin1String("ddcolor-tiny"))
+        return SuperResPage::tr("轻量快速（DDColor-tiny）");
+    if (key == QLatin1String("ddcolor-qcom"))
+        return SuperResPage::tr("官方轻量（DDColor-qcom）");
+    if (key == QLatin1String("deoldify"))
+        return SuperResPage::tr("老照片浓郁（DeOldify）");
+    if (key == QLatin1String("zhang"))
+        return SuperResPage::tr("经典极速（SIGGRAPH17）");
+    return SuperResPage::tr("细腻默认（DDColor）");
+}
+
+QString SuperResPage::colorizeModelTip(const QString &key)
+{
+    if (key == QLatin1String("ddcolor-tiny"))
+        return SuperResPage::tr("DDColor 轻量版，速度快得多，效果略逊默认档");
+    if (key == QLatin1String("ddcolor-qcom"))
+        return SuperResPage::tr("Qualcomm 官方导出：256² 输入比默认档快得多，效果接近默认档（约 216MB）");
+    if (key == QLatin1String("deoldify"))
+        return SuperResPage::tr("DeOldify artistic：老照片色彩浓郁有质感，约 128MB");
+    if (key == QLatin1String("zhang"))
+        return SuperResPage::tr("SIGGRAPH17 经典上色：68MB 极轻量，CPU 也很快");
+    if (key.startsWith(QLatin1String("u:"))) {
+        ColorizeKind kind;
+        if (colorizeKindForFile(key.mid(2), kind)) {
+            if (kind == ColorizeKind::Zhang)
+                return SuperResPage::tr("SIGGRAPH17 口径（单通道 L 直喂）");
+            if (kind == ColorizeKind::Deoldify)
+                return SuperResPage::tr("DeOldify 口径（灰度 RGB 直喂）");
+            return SuperResPage::tr("DDColor 口径（512² 灰度 RGB）");
+        }
+    }
+    return SuperResPage::tr("DDColor 默认档：效果细腻，色彩自然");
+}
+
+// 抠图下拉重建：静态常驻档 + modelsRoot/rembg/ 扫描出的本地模型（严格白名单）+ 末尾动作项。
+// 每次弹出下拉前都会重跑（见 eventFilter）—— 用户把新下载的 .onnx 丢进 rembg/ 后重开下拉即见，无需重启。
+// 重建全程 QSignalBlocker，选中项按 key 尽量保持（模型被删等丢失时回落到第 0 项，与 ini 未知 key 同语义）。
+void SuperResPage::repopulateMattingCombo()
+{
+    const QString keep = mattingModel_->currentData().toString();
+    QSignalBlocker blocker(mattingModel_);
+    mattingModel_->clear();
+    for (const MattingModelSpec &m : mattingModels()) {
+        mattingModel_->addItem(mattingModelLabel(m.key), m.key);
+        mattingModel_->setItemData(mattingModel_->count() - 1, mattingModelTip(m.key),
+                                   Qt::ToolTipRole);
+    }
+    const auto extras = scanExtraMattingModels(engineDir_);
+    if (!extras.isEmpty()) {
+        mattingModel_->insertSeparator(mattingModel_->count());
+        for (const MattingModelSpec &m : extras) {
+            mattingModel_->addItem(QFileInfo(m.file).completeBaseName(), m.key);
+            mattingModel_->setItemData(mattingModel_->count() - 1, mattingModelTip(m.key),
+                                       Qt::ToolTipRole);
+        }
+    }
+    mattingModel_->insertSeparator(mattingModel_->count());
+    mattingModel_->addItem(SuperResPage::tr("打开模型文件夹…"),
+                           QVariant(int(kMattingOpenDirRole)));
+    const int idx = mattingModel_->findData(keep);
+    mattingModel_->setCurrentIndex(idx >= 0 ? idx : 0);
+}
+
+// 上色下拉重建：与 repopulateMattingCombo 同构 —— 静态常驻档 + colorize/ 本地模型白名单扫描 + 动作项，
+// 每次弹出前经 eventFilter 重跑（用户把新下载的 .onnx 丢进 colorize/ 后重开下拉即见，无需重启）。
+void SuperResPage::repopulateColorizeCombo()
+{
+    const QString keep = colorModel_->currentData().toString();
+    QSignalBlocker blocker(colorModel_);
+    colorModel_->clear();
+    for (const ColorizeModelSpec &m : colorizeModels()) {
+        colorModel_->addItem(colorizeModelLabel(m.key), m.key);
+        colorModel_->setItemData(colorModel_->count() - 1, colorizeModelTip(m.key),
+                                 Qt::ToolTipRole);
+    }
+    const auto extras = scanExtraColorizeModels(engineDir_);
+    if (!extras.isEmpty()) {
+        colorModel_->insertSeparator(colorModel_->count());
+        for (const ColorizeModelSpec &m : extras) {
+            colorModel_->addItem(QFileInfo(m.file).completeBaseName(), m.key);
+            colorModel_->setItemData(colorModel_->count() - 1, colorizeModelTip(m.key),
+                                     Qt::ToolTipRole);
+        }
+    }
+    colorModel_->insertSeparator(colorModel_->count());
+    colorModel_->addItem(SuperResPage::tr("打开模型文件夹…"),
+                         QVariant(int(kColorOpenDirRole)));
+    const int idx = colorModel_->findData(keep);
+    colorModel_->setCurrentIndex(idx >= 0 ? idx : 0);
+}
+
+bool SuperResPage::eventFilter(QObject *watched, QEvent *event)
+{
+    // 弹出前一刻重扫本地模型目录（press 在 showPopup 之前到，重建不影响本次弹出）
+    if (event->type() == QEvent::MouseButtonPress) {
+        if (watched == mattingModel_)
+            repopulateMattingCombo();
+        else if (watched == colorModel_)
+            repopulateColorizeCombo();
+    }
+    return WorkbenchPage::eventFilter(watched, event);
 }
 
 SuperResPage::SuperResPage(QWidget *parent)
@@ -137,6 +288,7 @@ SuperResPage::SuperResPage(QWidget *parent)
 
     binder_.bind("mode", mode_);
     binder_.bind("model", model_);
+    binder_.bind("matModel", mattingModel_);
     binder_.bind("bgUpscale", bgUpscale_);
     binder_.bind("x16", x16_);
     binder_.bind("edgeMode", edgeMode_);
@@ -156,7 +308,7 @@ SuperResPage::SuperResPage(QWidget *parent)
     outCard_->migrateLegacyOutMode(binder_.module());
     outCard_->refresh();   // 目录按钮文字 + 实时说明行（口径同批量压缩页）
     const auto modelsOk = [](const QString &dir) {
-        return QFileInfo::exists(dir + QStringLiteral("/matting/u2netp.onnx"));
+        return QFileInfo::exists(dir + QStringLiteral("/rembg/isnet-anime.onnx"));
     };
     if (!modelsOk(engineDir_)) {
         const auto roots = defaultModelRoots();
@@ -167,6 +319,24 @@ SuperResPage::SuperResPage(QWidget *parent)
             }
         }
     }
+    // engineDir_ 定位后再扫一遍本地模型 —— ini 里存的 "u:<文件名>" key 此时才可能命中。
+    // 不再走 binder_.load()（会把 fallback 修正过的 engineDir_ 冲回 ini 原值）；键在 [module] 组下，带组名直读。
+    repopulateMattingCombo();
+    const QString savedMat = AppConfig::settings(binder_.module())
+                                 .value(binder_.module() + QStringLiteral("/matModel")).toString();
+    const int savedIdx = mattingModel_->findData(savedMat);
+    if (savedIdx >= 0)
+        mattingModel_->setCurrentIndex(savedIdx);
+    // 上色下拉同理：engineDir_ 定位后再扫本地模型并回填 ini 里存的 key（可能是 "u:<文件名>"）。
+    // 旧 ini 存的是布尔档 "large"/"tiny" —— 过一遍 colorizeModelByKey 迁成新 key 再回填
+    //（引擎侧同走此映射，UI 不迁会出现「界面显示默认档、实际跑 tiny」的口径分裂）。
+    repopulateColorizeCombo();
+    const QString savedColor = colorizeModelByKey(
+        AppConfig::settings(binder_.module())
+            .value(binder_.module() + QStringLiteral("/colorModel")).toString()).key;
+    const int savedColorIdx = colorModel_->findData(savedColor);
+    if (savedColorIdx >= 0)
+        colorModel_->setCurrentIndex(savedColorIdx);
     syncEngineButton();
     updateModeUi();
     refreshEnv();
@@ -202,14 +372,19 @@ void SuperResPage::buildParamPages()
         bgUpscale_ = new QCheckBox(SuperResPage::tr("背景同步 2x 超分"));
         bgRow_ = makeParamRow(card, QString(), bgUpscale_);
 
+        mattingModel_ = new QComboBox;
+        repopulateMattingCombo();   // 初次填充（此时 engineDir_ 未定位，只填静态常驻档 + 动作项）
+        mattingModel_->installEventFilter(this);   // 每次弹出前重扫本地模型目录
+        mattingModelRow_ = makeParamRow(card, SuperResPage::tr("抠图模型"), mattingModel_);
+
         edgeMode_ = new QComboBox;
         edgeMode_->addItem(SuperResPage::tr("二值边缘"), QStringLiteral("bin"));
         edgeMode_->addItem(SuperResPage::tr("软边缘（保留发丝）"), QStringLiteral("soft"));
         edgeRow_ = makeParamRow(card, SuperResPage::tr("边缘"), edgeMode_);
 
         colorModel_ = new QComboBox;
-        colorModel_->addItem(SuperResPage::tr("large（效果优先）"), QStringLiteral("large"));
-        colorModel_->addItem(SuperResPage::tr("tiny（速度优先）"), QStringLiteral("tiny"));
+        repopulateColorizeCombo();   // 初次填充（此时 engineDir_ 未定位，只填静态常驻档 + 动作项）
+        colorModel_->installEventFilter(this);   // 每次弹出前重扫本地模型目录
         colorRow_ = makeParamRow(card, SuperResPage::tr("上色模型"), colorModel_);
     }
 
@@ -287,6 +462,22 @@ void SuperResPage::buildParamPages()
                               : SuperResPage::tr("先用下面的按钮选择输出目录（未选时写到源图旁）");
             return SuperResPage::tr("写在源图旁：a.png → a%1.png").arg(sfx);
         };
+        // 「自动保存」勾选框搬进输出卡（原在动作列当滑动开关）：摆在输出方式右侧，落盘口径不变。
+        // ⚠️ modeRowLayout 分支里 OutputCard 不再设下拉的无障碍名 → 这里必须补（自动化按它定位）。
+        // ⚠️ 回调在 OutputCard 构造期间被调，outCard_ 还没赋值 —— 只能写 autoSave_ 这类裸成员。
+        spec.modeRowLayout = [this](ParamCard *card, QComboBox *mode, QLineEdit *suffix) {
+            mode->setAccessibleName(SuperResPage::tr("输出方式"));
+            auto *row = card->addRowLayout(4);
+            row->addWidget(new QLabel(SuperResPage::tr("输出方式")));
+            row->addWidget(mode);
+            row->addStretch(1);
+            autoSave_ = new QCheckBox(SuperResPage::tr("自动保存"));
+            autoSave_->setChecked(false);   // 默认不勾：产物只在预览对比视图里，不写任何文件
+            autoSave_->setToolTip(SuperResPage::tr("勾选后，处理完成的结果写入输出目录；不勾则只预览不写文件"));
+            autoSave_->setAccessibleName(SuperResPage::tr("自动保存"));
+            row->addWidget(autoSave_);
+            card->addRow(SuperResPage::tr("后缀"), suffix);
+        };
 
         outCard_ = std::make_unique<ui::OutputCard>(params(), spec);
 
@@ -306,23 +497,11 @@ void SuperResPage::buildActions()
     runBtn_ = addAction(SuperResPage::tr("开始处理"), QStringLiteral("run"),
                         QString(),
                         /*accent=*/true);
-    // 「自动保存 [开关]」替代「打开输出目录」按钮：默认不勾 —— 不勾时产物只在预览
-    // 对比视图里看，不写任何文件；勾上才把结果写入输出目录（行样式同 viewRow_ 的透明底）。
-    auto *saveRow = new QWidget;
-    saveRow->setObjectName(QStringLiteral("ActionRow"));
-    auto *saveBox = new QHBoxLayout(saveRow);
-    saveBox->setContentsMargins(0, 0, 0, 0);
-    saveBox->setSpacing(4);
-    auto *saveLabel = new QLabel(SuperResPage::tr("自动保存"));
-    saveLabel->setToolTip(SuperResPage::tr("勾选后，处理完成的结果写入输出目录；不勾则只预览不写文件"));
-    saveBox->addWidget(saveLabel);
-    autoSave_ = new ModeSwitch;
-    autoSave_->setChecked(false);   // ModeSwitch 出厂 checked 是给视图切换用的，这里按需求默认关
-    autoSave_->setToolTip(saveLabel->toolTip());
-    autoSave_->setAccessibleName(SuperResPage::tr("自动保存"));
-    saveBox->addWidget(autoSave_);
-    saveBox->addStretch(1);
-    addActionWidget(saveRow);
+    // 「保存结果」：「自动保存」不勾时产物只停在预览对比视图里，这颗钮把当前预览的
+    // 产物按输出设置落盘（路径口径与引擎保存一致 = outputPathFor(当前输出设置, 当前图)）。
+    saveBtn_ = addAction(SuperResPage::tr("保存结果"), QStringLiteral("save"),
+                         SuperResPage::tr("把当前预览的处理结果写入输出位置\n口径同「自动保存」：按输出方式/后缀落盘，一律 PNG"));
+    saveBtn_->setEnabled(false);   // 没有产物可存；有产物后在 fileFinished 里点亮
 
     addResetAction(SuperResPage::tr("把除输出目录与引擎目录外的全部参数恢复为软件初始值。"));
     requireImagesFor({runBtn_});
@@ -398,12 +577,13 @@ void SuperResPage::saveSettings()
 
 void SuperResPage::wireSignals()
 {
-    setBatchTargets(nullptr, {runBtn_, resetAction()}, files_);
+    setBatchTargets(nullptr, {runBtn_, saveBtn_, resetAction()}, files_);
 
     // 参数落盘：统一 300ms 防抖 + 退出兜底（本页没有预览防抖，控件回调只 touchParams()）
     setupParamSaving();
 
     connect(runBtn_, &QPushButton::clicked, this, &SuperResPage::onRun);
+    connect(saveBtn_, &QPushButton::clicked, this, &SuperResPage::onSaveResult);
     // 遮罩上的「停止」→ 引擎取消（tile 边界检查后落 allFinished(cancelled)，页脚照常汇总）。
     connect(runOverlay_, &RunOverlay::stopRequested, this, [this] { engine_->cancel(); });
 
@@ -419,7 +599,42 @@ void SuperResPage::wireSignals()
         updateModeUi();
     });
     connect(model_, &QComboBox::currentIndexChanged, this, [this] { touchParams(); });
-    connect(colorModel_, &QComboBox::currentIndexChanged, this, [this] { touchParams(); });
+    // 抠图/上色下拉：普通模型项照常记参；末尾的「打开模型文件夹」动作项只是入口 —— 打开资源
+    // 管理器后把选中项弹回上一个真实模型（动作项本身不该成为当前模型，也不写 ini）。
+    connect(mattingModel_, &QComboBox::currentIndexChanged, this, [this] {
+        if (mattingModel_->currentData() == QVariant(int(kMattingOpenDirRole))) {
+            const QString dir = engineDir_ + QStringLiteral("/rembg");
+            QDir().mkpath(dir);
+            ui::revealInExplorer(dir);
+            QMetaObject::invokeMethod(
+                this,
+                [this] {
+                    const int back = mattingModel_->findData(mattingActiveKey_);
+                    mattingModel_->setCurrentIndex(back >= 0 ? back : 0);
+                },
+                Qt::QueuedConnection);
+            return;
+        }
+        mattingActiveKey_ = mattingModel_->currentData().toString();
+        touchParams();
+    });
+    connect(colorModel_, &QComboBox::currentIndexChanged, this, [this] {
+        if (colorModel_->currentData() == QVariant(int(kColorOpenDirRole))) {
+            const QString dir = engineDir_ + QStringLiteral("/colorize");
+            QDir().mkpath(dir);
+            ui::revealInExplorer(dir);
+            QMetaObject::invokeMethod(
+                this,
+                [this] {
+                    const int back = colorModel_->findData(colorizeActiveKey_);
+                    colorModel_->setCurrentIndex(back >= 0 ? back : 0);
+                },
+                Qt::QueuedConnection);
+            return;
+        }
+        colorizeActiveKey_ = colorModel_->currentData().toString();
+        touchParams();
+    });
     connect(device_, &QComboBox::currentIndexChanged, this, [this] {
         // deviceSync_：探测结果回写选中项时不要存 ini，否则「暂时没探到 GPU」
         if (!deviceSync_)
@@ -478,6 +693,8 @@ void SuperResPage::wireSignals()
         if (ok) {
             lastInput_ = runInputPath_;
             lastOutput_ = outPath;
+            lastResultImage_ = image;   // 产物留一手，给「保存结果」按钮落盘用
+            saveBtn_->setEnabled(true);   // ok 的产物图必非空（引擎侧已按保存成败记账）
             // 每张完成即进对比视图（Upscayl 口径：原图 + 产物，透镜/滑块随开关）。
             const QImage inImg = algo::loadImage(lastInput_);
             if (!image.isNull())
@@ -491,6 +708,8 @@ void SuperResPage::wireSignals()
             [this](int okCount, int failCount, bool cancelled) {
         setBatchRunning(false);
         runOverlay_->end();
+        // setBatchRunning(false) 会把一次性按钮无脑点亮，这里按「还有没有可存的产物」校正回来。
+        saveBtn_->setEnabled(!lastResultImage_.isNull());
         totalLabel_->setText(SuperResPage::tr("%1：成功 %2 · 失败 %3")
                                  .arg(cancelled ? SuperResPage::tr("已取消") : SuperResPage::tr("完成"))
                                  .arg(okCount).arg(failCount));
@@ -512,6 +731,7 @@ void SuperResPage::updateModeUi()
     x16Row_->setVisible(isUpscale);
     bgRow_->setVisible(mode == Mode::FaceEnhance);
     colorRow_->setVisible(mode == Mode::Colorize);
+    mattingModelRow_->setVisible(mode == Mode::Matting);
     edgeRow_->setVisible(mode == Mode::Matting);
     tileRow_->setVisible(isUpscale);
     paddingRow_->setVisible(isUpscale);
@@ -543,11 +763,11 @@ void SuperResPage::syncEngineButton()
     const QString name = QFileInfo(engineDir_).fileName();
     if (name.isEmpty()) {
         engineBtn_->setText(SuperResPage::tr("选择模型目录"));
-        engineBtn_->setToolTip(SuperResPage::tr("存放模型文件的目录（含 upscale/ matting/ face/ ddcolor/）"));
+        engineBtn_->setToolTip(SuperResPage::tr("存放模型文件的目录（含 upscale/ rembg/ face/ colorize/）"));
         return;
     }
     engineBtn_->setText(SuperResPage::tr("模型目录：%1").arg(name));
-    engineBtn_->setToolTip(SuperResPage::tr("存放模型文件的目录（含 upscale/ matting/ face/ ddcolor/）\n%1")
+    engineBtn_->setToolTip(SuperResPage::tr("存放模型文件的目录（含 upscale/ rembg/ face/ colorize/）\n%1")
                                .arg(QDir::toNativeSeparators(engineDir_)));
 }
 
@@ -582,7 +802,7 @@ void SuperResPage::refreshEnv()
 QString SuperResPage::probeModelPath(const EngineEnv &env) const
 {
     const QStringList candidates = {
-        env.modelsRoot + QStringLiteral("/matting/u2netp.onnx"),
+        env.modelsRoot + QStringLiteral("/rembg/u2netp.onnx"),
         modelFileFor(env, model_->currentData().toString()),
     };
     for (const QString &path : candidates) {
@@ -834,6 +1054,9 @@ void SuperResPage::updateEnvLabel()
 
 void SuperResPage::showPreview(const QString &path)
 {
+    // 画布切回原图（换图浏览/新一轮处理开始），旧产物不能再存。
+    lastResultImage_ = QImage();
+    saveBtn_->setEnabled(false);
     const QImage img = algo::loadImage(path);
     if (!img.isNull())
         canvas_->showSingle(img);
@@ -862,7 +1085,8 @@ Params SuperResPage::currentParams() const
     Params p;
     p.mode = modeFromKey(mode_->currentData().toString());
     p.modelKey = model_->currentData().toString();
-    p.colorLarge = colorModel_->currentData().toString() == QLatin1String("large");
+    p.mattingModelKey = mattingModel_->currentData().toString();
+    p.colorModelKey = colorModel_->currentData().toString();
     p.enhanceBgUpscale = bgUpscale_->isChecked();
     p.passes = passesFromUi();
     p.mattingSoft = edgeMode_->currentData().toString() == QLatin1String("soft");
@@ -921,6 +1145,21 @@ void SuperResPage::onRun()
     engine_->start(env, params, work, autoSave_->isChecked());
 }
 
+// 「保存结果」：把当前预览里的产物按当前输出设置落盘（路径口径与引擎自动保存完全一致，
+// 输出方式/后缀变了就跟着新值走）；产物在预览对比视图里，切回原图预览时按钮已置灰。
+void SuperResPage::onSaveResult()
+{
+    if (lastResultImage_.isNull() || lastInput_.isEmpty())
+        return;
+    const QString output = outputPathFor(currentParams(), lastInput_);
+    QDir().mkpath(QFileInfo(output).absolutePath());
+    if (lastResultImage_.save(output))
+        totalLabel_->setText(SuperResPage::tr("已保存：%1").arg(QDir::toNativeSeparators(output)));
+    else
+        totalLabel_->setText(SuperResPage::tr("保存失败：%1").arg(QDir::toNativeSeparators(output)));
+    totalLabel_->setToolTip(output);
+}
+
 void SuperResPage::onResetParams()
 {
     if (binder_.reset(this, SuperResPage::tr("图像超分与增强"),
@@ -928,7 +1167,7 @@ void SuperResPage::onResetParams()
                       SuperResPage::tr("输出目录 / 引擎目录"))) {
         syncEngineButton();
         outCard_->refresh();
-        autoSave_->setChecked(false);   // 开关不是 binder 参数，手动回出厂（默认不勾）
+        autoSave_->setChecked(false);   // 勾选框不是 binder 参数，手动回出厂（默认不勾）
         updateModeUi();       // 末尾也会 refresh 一次，这里先刷是为了顺序上不留中间态
         refreshEnv();
     }

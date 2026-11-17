@@ -85,6 +85,7 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
         return img;
 
     QImage work = img.convertToFormat(QImage::Format_ARGB32);
+    detail::resetInpaintModelError();   // 防上一轮模型失败的错误串残留误报
     std::vector<quint8> bits = maskToBits(mask, w, h);
     if (opt.dilate > 0)
         dilateBits(bits, w, h, opt.dilate);
@@ -138,9 +139,17 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
         // ⚠️ 与 Texture 不同，这一档**洞外一个像素都不动**（写回处都带「是洞」判据）。
         detail::fillTexture2(work, fillBits, w, h);
         break;
-    case RemoveMode::Ai:
-        // ⚠️ AI 修补不用 bounds —— 它从掩码自己重算 job 矩形，洞的包围盒与它无关。
-        detail::fillAi(work, fillBits, w, h);
+    case RemoveMode::Sample:
+        // ⚠️ 取样修补不用 bounds —— 它从掩码自己重算 job 矩形，洞的包围盒与它无关。
+        detail::fillSample(work, fillBits, w, h);
+        break;
+    case RemoveMode::AiLama:
+    case RemoveMode::AiMigan:
+    case RemoveMode::AiAnime:
+    case RemoveMode::AiAot:
+        // ⚠️ 模型修补也不用 bounds（自己裁洞+邻域框）；失败时错误串留在 lastInpaintModelError，
+        //    work 保持原样，由调用方决定是否提示用户。
+        detail::fillModel(work, fillBits, w, h, opt.mode);
         break;
     case RemoveMode::Count:
         Q_UNREACHABLE();   // 哨兵（见 Inpaint.h），非真实模式；保证 switch 对枚举穷尽（-Wswitch，C2）

@@ -85,6 +85,8 @@ void EditPage::refreshHistoryState()
     miniRedo_->setEnabled(canRedo);
     if (saveImage_)
         saveImage_->setEnabled(has && !busy_ && editable);
+    if (clearImage_)
+        clearImage_->setEnabled(has && !busy_ && editable);
 
     if (removeRun_)
         removeRun_->setEnabled(has && !busy_ && !canvas_->maskEmpty() && editable);
@@ -128,12 +130,14 @@ void EditPage::refreshBrushSizeRow()
 {
     if (!brushSizeRow_)
         return;
-    // 两个条件都要判：① 停在抹除页（切回抹除页时把上次状态带回来）；② 选区工具 = 画笔。
+    // 两个条件都要判：① 停在抹除页（切回抹除页时把上次状态带回来）；② 选区工具 = 画笔或橡皮。
     // ⚠️ 判据只看 selectGroup_->checkedId()，不看 canvas_->selectTool() ——
     //    后者在别的页会被 applyToolToCanvas 改掉，拿它判会「刚进抹除页」闪一下。
-    const bool brush = (tool() == Tool::Remove) && selectGroup_
-                       && selectGroup_->checkedId() == kSelectBrush;
-    brushSizeRow_->setVisible(brush);
+    const int sel = selectGroup_ ? selectGroup_->checkedId() : -1;
+    const bool show = (tool() == Tool::Remove) && (sel == kSelectBrush || sel == kSelectEraser);
+    if (brushSizeLabel_)
+        brushSizeLabel_->setText(tr(sel == kSelectEraser ? "橡皮大小" : "画笔大小"));
+    brushSizeRow_->setVisible(show);
 }
 void EditPage::refreshCropFields()
 {

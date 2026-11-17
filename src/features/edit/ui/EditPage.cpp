@@ -88,6 +88,19 @@ QWidget *EditPage::buildToolBar()
     }
     row->addStretch(1);
 
+    // 「清除图片」：保存按钮左邻的次级操作 —— 清空编辑区（关闭当前图、丢弃全部编辑），行为见 onClearClicked。
+    // ⚠️ barAction 必须赶在第一次 polish 之前（构造期）设好；外观走 QSS 的非 accent barAction（同套几何）。
+    clearImage_ = new QPushButton(tr("清除图片"), toolBar_);
+    clearImage_->setObjectName(QStringLiteral("ClearImageBtn"));
+    clearImage_->setIcon(Theme::iconDual(QStringLiteral("close"), 15,
+                                         QColor(Theme::kDanger), QColor(Theme::kTextMuted)));
+    clearImage_->setCursor(Qt::PointingHandCursor);
+    clearImage_->setAccessibleName(tr("清除图片"));
+    clearImage_->setToolTip(tr("清空编辑区：关闭当前图片并丢弃全部编辑"));
+    clearImage_->setProperty("barAction", true);
+    connect(clearImage_, &QPushButton::clicked, this, &EditPage::onClearClicked);
+    row->addWidget(clearImage_);
+
     // ⚠️ 不放进 controlStack_；setProperty("barAction") 必须赶在第一次 polish 之前（构造期）设好。
     saveImage_ = Theme::accentButton(QStringLiteral("save"), tr("保存图片"),
                                      tr("另存为新文件：打开当前图片所在的文件夹，由你确认位置和文件名"));

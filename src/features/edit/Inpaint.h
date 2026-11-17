@@ -7,13 +7,19 @@
 
 namespace algo {
 
-// 抹除（去水印）的五种去除模式，语义差别只在「怎么用选区外的像素把选区填回来」。
+// 抹除（去水印）的去除模式，语义差别只在「怎么用选区外的像素把选区填回来」。
+// ⚠️ 只能末尾追加（插在 Count 之前）：枚举值会落 ini（removeMode）与历史步骤，
+//    插中间会让既有持久化值全部错位。
 enum class RemoveMode {
     Smooth,
     Edge,      // 边缘填充（rdFix_Fast）：边界环播种 + 按邻域颜色偏差排序 + 两趟均值内推
     Texture,
-    Ai,
+    Sample,    // 取样修补（AntiWatermark rdAI / mode 3）：图内块匹配纹理合成，非神经网络
     Texture2,  // 纹理修补(2)（HitPaw）：与 Texture 不是同一个算法，不能互相替代
+    AiLama,    // AI 模型修补（big-lama ONNX，质量优先；需 models/inpaint/lama_fp32.onnx）
+    AiMigan,   // AI 模型修补（MI-GAN ONNX，轻量快速；需 models/inpaint/migan512.onnx）
+    AiAnime,   // AI 模型修补（LaMa 漫画微调，动漫/线稿特化；需 models/inpaint/lama_manga.onnx）
+    AiAot,     // AI 模型修补（AOT-GAN ONNX，轻量均衡；需 models/inpaint/aotgan.onnx + .data）
     Count,     // ⚠️ 哨兵（非真实模式）：加新模式插到本行之前，kRemoveModes/modeDefs/switch 都从它推导
 };
 
@@ -28,6 +34,11 @@ struct RemoveOptions {
 };
 
 QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &opt = {});
+
+// 模型修补模式（AiLama / AiMigan）失败原因。removeRegion 每次进入都会清空；
+// 模型缺失 / 加载失败 / 推理出错时置为非空，removeRegion 对这两种模式原样返回输入图。
+// ⚠️ removeRegion 在工作线程跑：UI 线程要在工作线程里读它（随结果一起带回来），别跨线程抢。
+QString lastInpaintModelError();
 
 // 「纹理修补」(RemoveMode::Texture) 在**洞外也会改动一圈**像素 —— 这是原版引擎的行为。
 int textureOutsideBand(int w, int h);

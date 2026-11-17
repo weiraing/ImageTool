@@ -77,17 +77,11 @@ QStringList hwsimSerializePreset(const QString &moduleDataDir, const HwSimPreset
 }
 
 QVector<HwSimPresetEntry> hwsimPresetEntries(const QString &userDir,
-                                             const QStringList &userFiles,
-                                             const QString &factoryDir,
-                                             const QStringList &factoryFiles)
+                                             const QStringList &userFiles)
 {
     QVector<HwSimPresetEntry> entries;
     for (const QString &f : userFiles)
         entries.append({QFileInfo(f).completeBaseName(), QDir(userDir).absoluteFilePath(f)});
-    for (const QString &f : factoryFiles)
-        entries.append({QString::fromUtf8("%1（出厂）")
-                            .arg(QFileInfo(f).completeBaseName()),
-                        QDir(factoryDir).absoluteFilePath(f)});
     return entries;
 }
 

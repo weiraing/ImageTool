@@ -16,19 +16,37 @@ enum class Shape { Round, Square, Ellipse, Personal };
 // Image = 用户导入图片。复刻原工具的 25 格图标下拉（4 色实为同图按印章色染色，本项目渲染期直接染色）。
 enum class CenterPattern { Preset, Image };
 enum class RiderLayout { Parallel, Arc };
+enum class InnerPos { Top, Bottom };   // 内环文字位置（内环内上弧/下弧，出厂下弧）
 // 椭圆章中心内容（复刻 raybyte stamp 站的椭圆章表单）。
 enum class EllipseCenter { Star, Text, None };
+
+// 做旧-毛边/防伪纹路（drawstamp.com/maker 口径，三形状共享同一份 collect 值）
+struct EdgeFx {
+    bool roughEdge = false;             // 毛边开关（边界擦除圆斑咬边）
+    double roughEdgeWidth = 0.2;        // 基础斑径（mm，0.05~0.5；站方默认 0.2）
+    double roughEdgeHeight = 5.0;       // 深度系数（0.1~5；站方默认 5，线宽×值×0.01 的次级随机深度）
+    double roughEdgeProbability = 0.3;  // 生斑概率（0~1；站方口径 rand>概率 才生斑 ⇒ 值越大缺口越少）
+    double roughEdgeShift = 0.0;        // 斑环沿外法线偏移（px，-10~10；0 = 贴边界咬半齿，正 = 向外）
+    int roughEdgePoints = 360;          // 采样点数（100~1000，沿椭圆等分）
+    bool securityPattern = false;       // 防伪纹路开关（环切向擦除短线 = 刻痕断口）
+    int securityPatternCount = 5;       // 纹路数量（站方默认 5）
+    double securityPatternLength = 3.0; // 纹路长度（mm，站方默认 3）
+    double securityPatternWidth = 0.15; // 纹路宽度（mm，站方默认 0.15）
+    double securityPatternAngleRange = 40.0;  // 切向抖动角范围（°，站方固定 40）
+};
 
 struct RoundParams {
     QString mainText = QStringLiteral("某某有限公司");   // 上弧主文字
     double arcAngle = 240.0;        // 夹角（主文字弧覆盖的总角度）
-    double arcOffset = 0.0;         // 角度偏移（正 = 整段弧顺时针转）
-    int shiftX = 0;                 // 主文字水平位移（像素）
-    int shiftY = 0;                 // 主文字上下偏移（像素，正 = 下移）
+    int textMargin = 4;             // 边距（主文字到外环圈的距离，像素；原版固定 4）
     int fontSize = 44;
     int charSpacing = 2;            // 字符间距（像素，折算成角距加在夹角之外）
     int charWidth = 100;            // 字符宽度（% 字形横向拉伸，原版「字符宽度」）
     QString bottomText;             // 下弧文字（原版出厂为空，渲染需勾对比线组的场景自定）
+    int bottomSize = 20;            // 下弧文字字号（原为 附文一字号×1.1 隐式派生，20 = 出厂等价；跨小类影响已拆除）
+    int bottomSpacing = 0;          // 下弧字距（像素，字间空隙，0 = 紧排，负 = 收紧重叠）
+    int bottomCharWidth = 100;      // 下弧字宽（% 字形横向拉伸）
+    int bottomDist = 150;           // 下弧中心位移 = 文字行中心到章心的距离（像素，0~章半径；150 ≈ 420 画布的环底内侧）
     bool guideLines = false;        // 对比线（下弧文字两侧横线，原版「对比线/平行线」组）
     int guideLineLength = 70;       // 线长（像素）
     int guideLineWidth = 2;         // 线宽（像素）
@@ -39,18 +57,35 @@ struct RoundParams {
     int rider1Size = 18;
     int rider2Size = 18;
     int rider3Size = 24;            // 原版附文三尺寸默认比附文一/二大 1.33 倍
-    int rider1Shift = 0;            // 上下移（像素，正 = 下移，仅平行排列生效）
-    int rider2Shift = 0;
-    int rider3Shift = 0;
-    int riderCharWidth = 100;       // 附文字符宽度（% 共享）
-    RiderLayout riderLayout = RiderLayout::Parallel;
+    bool rider1On = true;           // 附文一启用（未勾选整块置灰且不渲染）
+    bool rider2On = true;
+    bool rider3On = true;
+    int rider1Spacing = 0;          // 字距（像素，负 = 收紧；0 = 紧排，出厂水平渲染口径不变）
+    int rider2Spacing = 0;
+    int rider3Spacing = 0;
+    int rider1CharWidth = 100;      // 字宽（% 字形横向拉伸，逐条独立）
+    int rider2CharWidth = 100;
+    int rider3CharWidth = 100;
+    RiderLayout rider1Layout = RiderLayout::Parallel;   // 排列（弧形/水平，逐条独立）
+    RiderLayout rider2Layout = RiderLayout::Parallel;
+    RiderLayout rider3Layout = RiderLayout::Parallel;
+    int rider1Dist = 0;             // 中心位移（文字到印章中心的距离，像素；0 = 默认位置）
+    int rider2Dist = 0;
+    int rider3Dist = 0;
     bool innerRing = false;
     int innerRingWidth = 2;
     QString innerText = QStringLiteral("版权所有");     // 内环文字（原版出厂值；内环未勾选不渲染）
     int innerFontSize = 18;         // 内环文字独立字号
     bool innerBold = false;         // 内环文字加粗
-    double innerArcAngle = 240.0;   // 内环文字夹角
-    double innerArcOffset = 0.0;    // 内环文字角度偏移
+    int innerSpacing = 2;           // 内环字距（像素，字间空隙，0 = 紧排；原引用正文字距，已独立）
+    int innerRadius = 71;           // 内环圆圈半径（像素，0~章半径；71 ≈ 420 画布原派生值，跨卡派生已拆除）
+    int innerDist = 60;             // 内环距离 = 文字中心到章心的距离（像素，0~章半径；60 ≈ 420 画布贴内环内侧）
+    InnerPos innerPos = InnerPos::Bottom;   // 内环文字位置（内环内上弧/下弧，出厂下弧）
+    EdgeFx edge;                    // 做旧-毛边/防伪纹路（共享卡 collect 统一写入）
+    bool aging = false;             // 做旧-老化（擦除/加深/噪点/噪线，applyAging 站方口径）
+    int agingLevel = 55;            // 0~100，平方曲线
+    bool spotAging = false;         // 做旧-斑点（圆形腐蚀斑，applySpotAging drawstamp 口径）
+    int spotLevel = 50;             // 0~100
     bool doubleRing = false;        // 双外环
     int ringWidth = 6;              // 印章厚度（外环线宽，原版「印章厚度」）
     int roundW = 100;               // 印章宽度（% 画布，<100 = 椭圆章，复刻原版「印章宽度/高度」）
@@ -61,18 +96,20 @@ struct RoundParams {
     QString imagePath;              // 中心自定义图片
 };
 
+// 方形章（2026-11-15 改复刻 raybyte stamp 站方形章口径，替换原版「每列字数/四边微调」组）：
+// 印面本体 = 输出尺寸 - 20（四周 10px 透明 padding），画布 = 尺寸 + 20（与椭圆章同款）。
 struct SquareParams {
-    QString text = QStringLiteral("某某公司");
-    int charsPerCol = 2;            // 每列字数（1～6，右起竖排）
-    int charSpacing = 4;
-    int charWidth = 100;            // 字符宽度（% 字形横向拉伸，原版「字符宽度」）
-    int fontSize = 120;             // 网格步距 = 字号 + 间隔（可用空间放不下时步距收缩）
-    bool bold = false;
-    int frameWidth = 5;             // 框厚度
-    int padTop = 0;                 // 四边微调（像素，正 = 文字向内缩）
-    int padBottom = 0;
-    int padLeft = 0;
-    int padRight = 0;
+    QString text = QStringLiteral("特普朗印");   // 站方出厂默认
+    int fontSize = 0;               // 0 = 自动：按 (内区 - 4)/列数 取整；>0 手动（允许溢出压边框，站方同款）
+    bool doubleBorder = true;       // 双线边框（控制内边线/双线间距是否生效）
+    int outerBorder = 4;            // 外边线宽 1..10（站方表单出厂 4）
+    int innerBorder = 1;            // 内边线宽 0..5
+    int borderGap = 3;              // 双线间距 0..30
+    bool aging = false;             // 做旧-老化（共享卡 collect 统一写入三形状）
+    EdgeFx edge;                    // 做旧-毛边/防伪纹路（共享卡 collect 统一写入）
+    int agingLevel = 55;            // 0~100，平方曲线
+    bool spotAging = false;         // 做旧-斑点（drawstamp 圆形腐蚀斑）
+    int spotLevel = 50;             // 0~100
 };
 
 // 椭圆章（复刻 raybyte stamp 站椭圆章：发票专用章 40×30mm 一类）。
@@ -99,8 +136,11 @@ struct EllipseParams {
     bool showInner = false;         // 内边线开关
     int innerBorder = 1;            // 内边线宽
     int borderGap = 6;              // 内边线相对外环的间距
-    bool aging = true;              // 老化（站方椭圆章默认开）
+    bool aging = true;              // 做旧-老化（结构默认仅门禁直渲用；共享卡 collect 统一覆盖）
+    EdgeFx edge;                    // 做旧-毛边/防伪纹路（共享卡 collect 统一写入）
     int agingLevel = 50;            // 0~100，平方曲线放大梯度
+    bool spotAging = false;         // 做旧-斑点（drawstamp 圆形腐蚀斑）
+    int spotLevel = 50;             // 0~100
 };
 
 // 私章篆刻（复刻 raybyte stamp 站私章：12 个固定印蜕模板 + 动态填字）。
@@ -145,9 +185,9 @@ QVector<double> arcTopAngles(int count, double spanDeg, double offsetDeg, double
 QVector<double> arcBottomAngles(int count, double spanDeg, double offsetDeg, double extraGapDeg);
 // 圆位置角 → 屏幕坐标（y 向下）。
 QPointF polarPoint(const QPointF &center, qreal radius, double angleDeg);
-// 方形章网格：第 i 个字的 (col, row)，col 0 = 最右列、row 0 = 首行（右起竖排、自上而下）；
-// 最后一列不满时垂直居中。
-QVector<QPoint> squareGridCells(int charCount, int charsPerCol);
+// 方形章网格（站方 raybyte 口径）：列数 = ceil(√n)（1 字独占 / 2~4 字 2 列 / 5~9 字 3 列 / 10~16 字 4 列），
+// 返回第 i 个字的 (col, row)：col = 行内自右数列号、row = 行号（行优先、每行右→左、行自上而下）。
+QVector<QPoint> squareGridCells(int charCount);
 
 // 椭圆弧排字（复刻 raybyte drawEllipseArcText 口径，门禁可直测）：返回各字符的
 // 落点与旋转角（弧度）。步长按「中心角处弧速」一次折算（step = (字号+间距)/avgSpeed），
