@@ -16,6 +16,10 @@ class QWidget;
 
 namespace ui {
 
+// 悬浮提示两行形态：第一行加粗极短名，第二行功能说明（如 tipNamed("多边形选区", "…")）。
+// 两个参数都按纯文本处理（内部转义），不要传 HTML。简单控件仍用一行式 setToolTip("…")。
+QString tipNamed(const QString &name, const QString &desc);
+
 // 后台解一张缩略图，解完回界面线程交给 onReady（两处原各写一遍线程池样板，收敛到此）。
 void requestThumbnail(const QString &path, const QSize &max, const QPointer<QObject> &owner,
                       std::function<void(const QImage &)> onReady);

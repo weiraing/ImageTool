@@ -350,10 +350,10 @@ QIcon Theme::iconDual(const QString &name, int px, const QColor &normal, const Q
     return cache.value(key);
 }
 
-QPushButton *Theme::iconButton(const QString &glyph, const QString &tip, int side, int iconPx)
+QPushButton *Theme::iconButton(const QString &iconKey, const QString &tip, int side, int iconPx)
 {
     auto *b = new QPushButton;
-    b->setIcon(icon(glyph, iconPx));
+    b->setIcon(icon(iconKey, iconPx));
     b->setIconSize(QSize(iconPx, iconPx));
     b->setFixedSize(side, side);
     b->setProperty("iconOnly", true);
@@ -363,23 +363,23 @@ QPushButton *Theme::iconButton(const QString &glyph, const QString &tip, int sid
     return b;
 }
 
-QPushButton *Theme::glyphButton(const QString &glyph, const QString &text, const QString &tip)
+QPushButton *Theme::glyphButton(const QString &iconKey, const QString &text, const QString &tip)
 {
     auto *b = new QPushButton(text);
-    b->setIcon(icon(glyph, 15));
+    b->setIcon(icon(iconKey, 15));
     b->setIconSize(QSize(15, 15));
     b->setToolTip(tip);
     b->setAccessibleName(text);
     return b;
 }
 
-QPushButton *Theme::accentButton(const QString &glyph, const QString &text, const QString &tip)
+QPushButton *Theme::accentButton(const QString &iconKey, const QString &text, const QString &tip)
 {
     auto *b = new QPushButton(text);
     // 强调底上的图标必须是白色；但禁用态底色会变成浅灰，白图标会「消失」，禁用态要换灰。
     QIcon ic;
-    ic.addPixmap(glyphPixmap(glyph, 15, QColor(Qt::white)), QIcon::Normal);
-    ic.addPixmap(glyphPixmap(glyph, 15, QColor(kTextMuted)), QIcon::Disabled);
+    ic.addPixmap(glyphPixmap(iconKey, 15, QColor(Qt::white)), QIcon::Normal);
+    ic.addPixmap(glyphPixmap(iconKey, 15, QColor(kTextMuted)), QIcon::Disabled);
     b->setIcon(ic);
     b->setIconSize(QSize(15, 15));
     b->setProperty("accent", true);

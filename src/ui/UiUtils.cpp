@@ -235,6 +235,12 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
 
 } // namespace
 
+QString tipNamed(const QString &name, const QString &desc)
+{
+    return QLatin1String("<b>") + name.toHtmlEscaped() + QLatin1String("</b><br>")
+           + desc.toHtmlEscaped();
+}
+
 void requestThumbnail(const QString &path, const QSize &max, const QPointer<QObject> &owner,
                       std::function<void(const QImage &)> onReady)
 {

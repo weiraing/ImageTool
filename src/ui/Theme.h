@@ -61,15 +61,15 @@ QIcon icon(const QString &name, int px = 16, const QColor &color = QColor());
 QIcon iconDual(const QString &name, int px, const QColor &normal, const QColor &disabled);
 
 // 仅图标的紧凑按钮：tooltip 与 accessibleName 用中文说明（识别与自动化用）。
-QPushButton *iconButton(const QString &glyph, const QString &tip, int side = 28,
+QPushButton *iconButton(const QString &iconKey, const QString &tip, int side = 28,
                         int iconPx = 16);
 
 // 图标 + 文字的次级按钮。
 // ⚠️ accessibleName 固定取 text（不是 tip）——改提示文案才不会静默改掉自动化契约名；要另起名请在调用处显式 set。
-QPushButton *glyphButton(const QString &glyph, const QString &text,
+QPushButton *glyphButton(const QString &iconKey, const QString &text,
                          const QString &tip = QString());
 
 // 图标 + 文字的强调色按钮：模块主操作（白字+强调底；图标另备禁用态配色，避免白图标落浅灰底看不见）。
-QPushButton *accentButton(const QString &glyph, const QString &text,
+QPushButton *accentButton(const QString &iconKey, const QString &text,
                           const QString &tip = QString());
 } // namespace Theme
