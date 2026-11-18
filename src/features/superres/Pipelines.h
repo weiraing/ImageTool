@@ -47,7 +47,7 @@ bool removeBackground(const QString &modelPath, MattingKind kind, const QImage &
                       QImage &output, int threshold, const QString &device, QString &error,
                       const Progress &progress = {});
 
-// 黑白照上色（三套口径见 SuperRes.h 的 ColorizeKind 注释）：灰度入 → ab 出，
+// 黑白照上色（两套口径见 SuperRes.h 的 ColorizeKind 注释）：灰度入 → ab 出，
 // ab 双线性放大回原尺寸后与原图 L 合成，原清晰度不受模型工作分辨率拖累。
 bool colorize(const QString &modelPath, ColorizeKind kind, const QImage &input, QImage &output,
               const QString &device, QString &error);

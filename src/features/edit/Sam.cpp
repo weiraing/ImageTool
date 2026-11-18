@@ -216,6 +216,8 @@ bool SamEngine::load(const QString &modelDir)
     error_.clear();
     enc_.reset();
     dec_.reset();
+    encFp16_ = false;
+    decFp16_ = false;
     embedding_.clear();
     highRes0_.clear();
     highRes1_.clear();
@@ -268,6 +270,8 @@ bool SamEngine::load(const QString &modelDir)
         dec_.reset();
         return false;
     }
+    encFp16_ = enc_->inputFp16();
+    decFp16_ = dec_->inputFp16();
     return true;
 }
 
@@ -295,11 +299,18 @@ bool SamEngine::setImage(const QImage &img)
         // SAM2：拉伸到 1024×1024（缩小 area 抗锯齿 / 放大双线性）+ ImageNet 归一化，float CHW。
         std::vector<float> chw(size_t(3) * kSam2Size * kSam2Size);
         buildSam2Input(rgb, chw);
+        std::vector<uint16_t> chw16;
+        const void *encData = chw.data();
+        if (encFp16_) {
+            chw16 = superres::OnnxSession::halfEncode(chw);
+            encData = chw16.data();
+        }
         superres::OnnxSession::TensorDesc in;
         in.name = "image";
         in.shape = {1, 3, kSam2Size, kSam2Size};
-        in.dtype = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
-        in.data = chw.data();
+        in.dtype = encFp16_ ? ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16
+                            : ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
+        in.data = encData;
         if (!enc_->runGeneric({in}, {"image_embed", "high_res_0", "high_res_1"}, outs)
             || outs.size() < 3) {
             error_ = enc_->error();
@@ -391,13 +402,25 @@ QImage SamEngine::segment(const QVector<QPoint> &pts, const QVector<int> &labels
             coords[size_t(i) * 2 + 1] = float(pts[i].y()) * scaleY_;
             labs[size_t(i)] = labels[i] ? 1 : 0;
         }
+        const int embedDtype = decFp16_ ? ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 : kFloat;
+        std::vector<uint16_t> e16, h016, h116, c16;
+        if (decFp16_) {
+            e16 = superres::OnnxSession::halfEncode(embedding_);
+            h016 = superres::OnnxSession::halfEncode(highRes0_);
+            h116 = superres::OnnxSession::halfEncode(highRes1_);
+            c16 = superres::OnnxSession::halfEncode(coords);
+        }
+        const void *pEmbed = decFp16_ ? static_cast<const void *>(e16.data()) : embedding_.data();
+        const void *pH00 = decFp16_ ? static_cast<const void *>(h016.data()) : highRes0_.data();
+        const void *pH11 = decFp16_ ? static_cast<const void *>(h116.data()) : highRes1_.data();
+        const void *pCoords = decFp16_ ? static_cast<const void *>(c16.data()) : coords.data();
         feeds.push_back({"image_embed", {1, kEmbedChannels, kEmbedSpatial, kEmbedSpatial},
-                         kFloat, embedding_.data()});
-        feeds.push_back({"high_res_0", {1, kSam2High0C, kLowRes, kLowRes}, kFloat,
-                         highRes0_.data()});
+                         embedDtype, pEmbed});
+        feeds.push_back({"high_res_0", {1, kSam2High0C, kLowRes, kLowRes}, embedDtype,
+                         pH00});
         feeds.push_back({"high_res_1", {1, kSam2High1C, kSam2High1Spatial, kSam2High1Spatial},
-                         kFloat, highRes1_.data()});
-        feeds.push_back({"point_coords", {1, n, 2}, kFloat, coords.data()});
+                         embedDtype, pH11});
+        feeds.push_back({"point_coords", {1, n, 2}, embedDtype, pCoords});
         feeds.push_back({"point_labels", {1, n}, kInt64, labs.data()});
 
         std::vector<std::vector<float>> outs;

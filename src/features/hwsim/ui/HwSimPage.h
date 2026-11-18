@@ -105,6 +105,12 @@ private:
     void refreshAssetCombos();
     void syncAssetComboTips();
 
+    // 启动内存优化：字体/底图解码（底图一张就是 ~100MB 级 RGBA）与预览/提示都压到首次
+    // 显示本页才做 —— 页面构造完只是待在 QStackedWidget 里不可见，没必要为它先占着内存。
+    void showEvent(QShowEvent *event) override;
+    void deferredVisualInit();
+    bool visualInitDone_ = false;
+
     QString presetDir() const;
     void refreshPresets();
     bool loadPresetFile(const QString &file);

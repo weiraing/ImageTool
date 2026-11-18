@@ -93,11 +93,19 @@ constexpr int kPatternImageSentinel = 100;   // 「自定义图片」项的 comb
 
 // 首项「默认字体」= 空族名（走应用默认字体）。⚠️ 出厂默认必须钉在这项：字体枚举随机器/平台变化
 // （offscreen 下 families() 可能只有 1 项甚至名字是乱码），按枚举结果选默认会让 paramgate 契约不稳定；宋体等留给用户自选并持久化。
-void fillFontCombo(QComboBox *combo)
+void fillFontCombo(QComboBox *combo,
+                   const QVector<QPair<QString, QString>> &bundled)
 {
     combo->addItem(SealPage::tr("默认字体"), QString());
     for (const QString &family : QFontDatabase::families())
         combo->addItem(family, family);
+    // 打包字体不再构造期注册进 QFontDatabase（启动内存优化，见 loadBundledFonts），
+    // families() 里看不到它们 —— 显式按扫描结果补在列表尾部（与旧版 families() 把
+    // 应用字体追加在系统字体之后的顺序一致，paramgate 的下拉序契约不变）。
+    for (const auto &pf : bundled) {
+        if (combo->findData(pf.second) < 0)
+            combo->addItem(pf.first, pf.second);
+    }
     combo->setCurrentIndex(0);
 }
 
@@ -232,6 +240,8 @@ SealPage::SealPage(QWidget *parent)
     loadSettings();
 
     syncSealSwatches();
+    // loadSettings 回填的字体选择此刻才驻留（扫描期只留了家族名，见 loadBundledFonts）
+    ensureSelectedBundledFonts();
     onRender();
 }
 
@@ -263,11 +273,16 @@ void SealPage::buildParamPages()
     buildAgingCards();      // 三印章各一套做旧卡（三个 box 已捕获）
 }
 
-// 站方篆隶书法字体（resources/seal/fonts → data/seal/fonts，POST_BUILD 同步）：逐个 addApplicationFont 注册进应用字体表。
-// ⚠️ 必须在 buildParamPages 之前调用 —— 注册后 QFontDatabase::families() 才能看到它们，四个 tab 的字体下拉才能枚举到。
+// 站方篆隶书法字体（resources/seal/fonts → data/seal/fonts，POST_BUILD 同步）。
+// ⚠️ 这里只**扫家族名**，不驻留字体：14 个字体 ~86MB，全部 addApplicationFont 会让
+// Qt freetype 把数据整个读进内存（实测启动 +200MB 级私有内存）。注册挪到
+// ensureSelectedBundledFonts —— 谁被选中（含渲染前兜底）才注册谁，家族名 → 文件路径
+// 在扫描期记进 bundledFontPaths_，之后照常注册。
+// ⚠️ 必须在 buildParamPages 之前调用 —— 字体下拉要按 personalFonts_ 的家族名枚举。
 void SealPage::loadBundledFonts()
 {
     personalFonts_.clear();
+    bundledFontPaths_.clear();
     const QDir dir(AppConfig::moduleDataDir(QStringLiteral("seal")) + QStringLiteral("/fonts"));
     for (const QFileInfo &fi : dir.entryInfoList({QStringLiteral("*.ttf"), QStringLiteral("*.otf")},
                                                  QDir::Files, QDir::Name)) {
@@ -275,10 +290,35 @@ void SealPage::loadBundledFonts()
         if (id < 0)
             continue;
         const QStringList families = QFontDatabase::applicationFontFamilies(id);
+        // 家族名取到即刻注销：只留名字，不留字体数据（QFontDatabase 按 id 摘除）。
+        QFontDatabase::removeApplicationFont(id);
         if (families.isEmpty())
             continue;
         personalFonts_.append({fi.completeBaseName(), families.first()});
+        bundledFontPaths_.insert(families.first(), fi.absoluteFilePath());
     }
+}
+
+// 三个字体下拉（圆章 fontCombo_ / 方章 sqFontCombo_ / 私章 pFontCombo_）当前选中的
+// 打包字体确保已注册；系统字体（宋体楷体黑体等）直接跳过。
+void SealPage::ensureSelectedBundledFonts()
+{
+    for (const QComboBox *c : {fontCombo_, sqFontCombo_, pFontCombo_}) {
+        if (c)
+            ensureBundledFontLoaded(c->currentData().toString());
+    }
+}
+
+void SealPage::ensureBundledFontLoaded(const QString &family)
+{
+    if (family.isEmpty() || bundledFontIds_.contains(family))
+        return;
+    const QString path = bundledFontPaths_.value(family);
+    if (path.isEmpty())
+        return;   // 系统字体或未打包的家族名，不是我们要管的事
+    const int id = QFontDatabase::addApplicationFont(path);
+    if (id >= 0)
+        bundledFontIds_.insert(family, id);
 }
 
 void SealPage::buildControlArea()
@@ -321,7 +361,7 @@ void SealPage::buildRoundCards()
         fontCombo_ = new QComboBox;
         fontCombo_->setAccessibleName(SealPage::tr("印章字体"));
         fontCombo_->setToolTip(SealPage::tr("列出系统已安装的字体"));
-        fillFontCombo(fontCombo_);
+        fillFontCombo(fontCombo_, personalFonts_);
         card->addRow(SealPage::tr("选择字体"), fontCombo_);
 
         fontSize_ = ParamCard::makeSpin(8, 200, 44, SealPage::tr("正文字号（像素）"));
@@ -1894,6 +1934,8 @@ void SealPage::onPickCenterImage()
 
 void SealPage::onRender()
 {
+    // 渲染前兜底：预设回填/程序改选字体可能被 QSignalBlocker 挡掉换选钩子，这里补注册
+    ensureSelectedBundledFonts();
     if (renderRunning_) {
         renderPending_ = true;
         return;

@@ -17,7 +17,7 @@ ParamCard *EditPage::makeCropCard()
     cropRatio_->setToolTip(tr("选定比例后到画布拖动裁剪框"));
     cropRatio_->setAccessibleName(tr("裁剪比例"));
     ParamCard::hugContents(cropRatio_);
-    card->addRow(tr("比例"), cropRatio_);
+    card->addRow(tr("长宽比例"), cropRatio_);
 
     cropW_ = ParamCard::makeSpin(1, 20000, 100, tr("裁剪后的宽度（像素），改这里会带动高度"));
     cropH_ = ParamCard::makeSpin(1, 20000, 100, tr("裁剪后的高度（像素）"));
@@ -32,44 +32,8 @@ ParamCard *EditPage::makeCropCard()
     cropApply_ = Theme::accentButton(QStringLiteral("crop"), tr("裁剪所选"),
                                      tr("按画布上的裁剪框裁掉其余部分"));
     cropApply_->setAccessibleName(tr("裁剪所选"));
-    cropReset_ = Theme::glyphButton(QStringLiteral("refresh"), tr("重置"),
-                                    tr("把裁剪框恢复到整张图"));
-    cropReset_->setAccessibleName(tr("重置"));
-    cropInvert_ = Theme::glyphButton(QStringLiteral("invert"), tr("反转比例"),
-                                     tr("在横版与竖版之间切换当前比例"));
-    cropInvert_->setAccessibleName(tr("反转比例"));
     connect(cropApply_, &QPushButton::clicked, this, &EditPage::onCropApply);
-    connect(cropReset_, &QPushButton::clicked, this, &EditPage::onCropReset);
-    connect(cropInvert_, &QPushButton::clicked, this, [this] {
-        const QRectF r = canvas_->cropRect();
-        if (r.isNull() || r.height() < 1)
-            return;
-        const double ratio = r.width() / r.height();
-        if (ratio < 1e-6)
-            return;
-        const double want = 1.0 / ratio;
-        int best = 0;
-        double bestDiff = 1e9;
-        for (int i = 0; i < kCropRatioCount; ++i) {
-            const double v = kCropRatios[i].value;
-            if (v <= 0)
-                continue;
-            const double d = qAbs(v - want);
-            if (d < bestDiff) { bestDiff = d; best = i; }
-        }
-        if (best > 0 && best != cropRatio_->currentIndex()) {
-            cropRatio_->setCurrentIndex(best);
-        } else {
-            QRectF flip = r;
-            const double cx = r.center().x(), cy = r.center().y();
-            flip.setWidth(r.height());
-            flip.setHeight(r.width());
-            flip.moveCenter(QPointF(cx, cy));
-            canvas_->setCropRect(flip);
-        }
-    });
     card->addEvenRow({cropApply_});
-    card->addEvenRow({cropReset_, cropInvert_});
 
     return card;
 }

@@ -3,9 +3,20 @@
 //   lama_fp32.onnx (Carve 移植 big-lama, Apache-2.0) —— 定死 512×512 输入，
 //       image = RGB/255 float32 CHW，mask = {0,1} float32（1 = 修补区），
 //       output [1,3,512,512] 0..255 float，洞外逐字节等于输入。
+//   lama_fp32.onnx (Carve 移植 big-lama, Apache-2.0) —— 定死 512×512 输入，
+//       image = RGB/255 float32 CHW，mask = {0,1} float32（1 = 修补区），
+//       output [1,3,512,512] 0..255 float，洞外逐字节等于输入。
 //   migan512.onnx (imagingforgood, Apache-2.0) —— UINT8 进出、HWC 之外的 CHW 排布、
 //       尺寸任意（实测 300×200 也通），掩码约定**反着**：0 = 修补区，255 = 保留。
-// 两档都只把洞内像素写回（洞外一字节不动，与 Texture2 同口径），alpha 通道原样保留。
+//   mat_places512_single.onnx (HF Acly/MAT 镜像官方 MAT Places512 权重, ⚠️ CC BY-NC 非商用)
+//       —— IO 与 lama_fp32 完全同口径（定死 512×512、float 进出、mask {0,1}、洞外=输入），
+//       走 onnxruntime_cpu.dll 专用 CPU 运行时（DML init 实测 E_INVALIDARG，主 dll CPU EP
+//       有偏差风险，同 AOT/动漫处理）。
+//   ⚠️ lama/manga/mat 三件常驻为 weight-fp16 dequant 版（tools/superres/inpaint_dequant.py：
+//       大权重张量存 fp16 + Cast 回 fp32，计算图不动；体积约减半，实测洞内 PSNR
+//       manga 116dB / lama 62dB / mat 168dB，CPU 速度不变；超 fp16 上限的 BN 统计与
+//       <16384 元素的小张量保持 fp32——溢出与 eps 舍零是两个已踩过的坑）。
+// 五档 AI 模型都只把洞内像素写回（洞外一字节不动，与 Texture2 同口径），alpha 通道原样保留。
 
 #include "features/edit/Inpaint.h"
 
@@ -13,6 +24,7 @@
 #include "features/superres/SuperRes.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QMutex>
@@ -127,15 +139,20 @@ QRect planAuxHole(const QRect &main, int w, int h, int dimCap)
 
 // 8U 3 通道双线性缩放（HWC 交错，源 = RGB888 即每像素 3 字节），半像素中心映射
 // —— 同 FillSample.cpp resizeBilinearU8 的口径。⚠️ 步长是 3：源是 convertToFormat(RGB888) 的产物。
+// ⚠️ 逐输出行做水平+垂直插值（旧版先把整幅源的水平插值结果存进 sh×dw×3 的 float 中间
+// 缓冲，大图上这一块瞬时就是几百 MB）。单行缓存让上采样时共享同一源行的输出行不重复
+// 插值。与旧版逐字节同值：水平插值公式、垂直混合的运算顺序都没变，只是改了先后次序。
+// ⚠️ 行缓冲用 (数量, 0.0f) 两参构造：单参圆括号会被读成函数声明（most-vexing-parse），
+//    单值花括号会被读成 initializer_list（只有一个 float → horizRow 越界写堆，踩过）。
 void resizeU8Hwc3(const uchar *src, int sstride, int sw, int sh,
                   std::vector<uchar> &dst, int dw, int dh)
 {
     dst.assign(size_t(dw) * size_t(dh) * 3, 0);
-    std::vector<float> hbuf(size_t(sh) * size_t(dw) * 3);
+    std::vector<float> row0(size_t(dw) * 3, 0.0f), row1(size_t(dw) * 3, 0.0f);
+    int cached0 = -1, cached1 = -1;
     const float fx = float(sw) / float(dw);
-    for (int y = 0; y < sh; ++y) {
-        const uchar *srow = src + size_t(y) * size_t(sstride);
-        float *hrow = hbuf.data() + size_t(y) * size_t(dw) * 3;
+    auto horizRow = [&](int sy, std::vector<float> &out) {
+        const uchar *srow = src + size_t(sy) * size_t(sstride);
         for (int x = 0; x < dw; ++x) {
             float sx = (float(x) + 0.5f) * fx - 0.5f;
             if (sx < 0.0f) sx = 0.0f;
@@ -145,15 +162,14 @@ void resizeU8Hwc3(const uchar *src, int sstride, int sw, int sh,
             const float wx = sx - float(x0);
             const uchar *p0 = srow + size_t(x0) * 3;
             const uchar *p1 = srow + size_t(x1) * 3;
-            float *h = hrow + size_t(x) * 3;
+            float *h = out.data() + size_t(x) * 3;
             for (int c = 0; c < 3; ++c) {
                 const float v0 = float(p0[c]);
                 h[c] = v0 + (float(p1[c]) - v0) * wx;
             }
         }
-    }
+    };
     const float fy = float(sh) / float(dh);
-    const int rowLen = dw * 3;
     for (int y = 0; y < dh; ++y) {
         float sy = (float(y) + 0.5f) * fy - 0.5f;
         if (sy < 0.0f) sy = 0.0f;
@@ -161,11 +177,11 @@ void resizeU8Hwc3(const uchar *src, int sstride, int sw, int sh,
         if (y0 > sh - 1) y0 = sh - 1;
         const int y1 = (y0 + 1 < sh) ? y0 + 1 : y0;
         const float wy = sy - float(y0);
-        const float *r0 = hbuf.data() + size_t(y0) * size_t(rowLen);
-        const float *r1 = hbuf.data() + size_t(y1) * size_t(rowLen);
-        uchar *out = dst.data() + size_t(y) * size_t(rowLen);
-        for (int i = 0; i < rowLen; ++i) {
-            const float v = r0[i] + (r1[i] - r0[i]) * wy;
+        if (cached0 != y0) { horizRow(y0, row0); cached0 = y0; }
+        if (cached1 != y1) { horizRow(y1, row1); cached1 = y1; }
+        uchar *out = dst.data() + size_t(y) * size_t(dw) * 3;
+        for (int i = 0; i < dw * 3; ++i) {
+            const float v = row0[size_t(i)] + (row1[size_t(i)] - row0[size_t(i)]) * wy;
             int iv = int(v + 0.5f);
             if (iv < 0) iv = 0;
             else if (iv > 255) iv = 255;
@@ -174,16 +190,16 @@ void resizeU8Hwc3(const uchar *src, int sstride, int sw, int sh,
     }
 }
 
-// 8U 单通道（掩码）双线性 + 阈值二值化，与上面同映射。
+// 8U 单通道（掩码）双线性 + 阈值二值化，与上面同映射（同样逐输出行 + 单行缓存，无整幅中间缓冲）。
 void resizeMaskU8(const uchar *src, int sstride, int sw, int sh,
                   std::vector<uchar> &dst, int dw, int dh)
 {
     dst.assign(size_t(dw) * size_t(dh), 0);
-    std::vector<float> hbuf(size_t(sh) * size_t(dw));
+    std::vector<float> row0(size_t(dw), 0.0f), row1(size_t(dw), 0.0f);
+    int cached0 = -1, cached1 = -1;
     const float fx = float(sw) / float(dw);
-    for (int y = 0; y < sh; ++y) {
-        const uchar *srow = src + size_t(y) * size_t(sstride);
-        float *hrow = hbuf.data() + size_t(y) * size_t(dw);
+    auto horizRow = [&](int sy, std::vector<float> &out) {
+        const uchar *srow = src + size_t(sy) * size_t(sstride);
         for (int x = 0; x < dw; ++x) {
             float sx = (float(x) + 0.5f) * fx - 0.5f;
             if (sx < 0.0f) sx = 0.0f;
@@ -191,9 +207,9 @@ void resizeMaskU8(const uchar *src, int sstride, int sw, int sh,
             if (x0 > sw - 1) x0 = sw - 1;
             const int x1 = (x0 + 1 < sw) ? x0 + 1 : x0;
             const float wx = sx - float(x0);
-            hrow[x] = float(srow[x0]) + (float(srow[x1]) - float(srow[x0])) * wx;
+            out[x] = float(srow[x0]) + (float(srow[x1]) - float(srow[x0])) * wx;
         }
-    }
+    };
     const float fy = float(sh) / float(dh);
     for (int y = 0; y < dh; ++y) {
         float sy = (float(y) + 0.5f) * fy - 0.5f;
@@ -202,11 +218,11 @@ void resizeMaskU8(const uchar *src, int sstride, int sw, int sh,
         if (y0 > sh - 1) y0 = sh - 1;
         const int y1 = (y0 + 1 < sh) ? y0 + 1 : y0;
         const float wy = sy - float(y0);
-        const float *r0 = hbuf.data() + size_t(y0) * size_t(dw);
-        const float *r1 = hbuf.data() + size_t(y1) * size_t(dw);
+        if (cached0 != y0) { horizRow(y0, row0); cached0 = y0; }
+        if (cached1 != y1) { horizRow(y1, row1); cached1 = y1; }
         uchar *out = dst.data() + size_t(y) * size_t(dw);
         for (int x = 0; x < dw; ++x) {
-            const float v = r0[x] + (r1[x] - r0[x]) * wy;
+            const float v = row0[size_t(x)] + (row1[size_t(x)] - row0[size_t(x)]) * wy;
             out[x] = (v >= 127.5f) ? uchar(255) : uchar(0);
         }
     }
@@ -214,11 +230,19 @@ void resizeMaskU8(const uchar *src, int sstride, int sw, int sh,
 
 // 会话缓存：模型只在首次用到时加载；removeRegion 都在同一个 QtConcurrent 工作线程里
 // 顺序执行，锁只为「万一并发」兜底，不追求读并行。
+// ⚠️ 驻留上限（内存优化）：五档模型权重都不小（lama/漫画 ~210MB、mat ~280MB fp32），
+//    以前一经使用就常驻到进程退出，五档都试一遍 ≈ 850MB+。现在进程内**最多驻留一个
+//    模型的会话**（LRU-1）+ 同档闲置超时也释放（见 evictStale）。重复用同一档零开销；
+//    换档/闲置后重建多花一次模型加载（1~2s，相对一次推理本身秒级～几十秒可接受）。
+constexpr qint64 kSessionIdleMs = 10 * 60 * 1000;
+
 struct ModelSlot
 {
     std::unique_ptr<superres::OnnxSession> s;
     bool gpu = false;          // 会话最终是否跑在 DML 上（OnnxSession::dmlActive）
     bool gpuDisabled = false;  // LaMa：DML 建会话成功但 Run 失败 → 本进程后续只用 CPU
+                               //（进程级事实，evictStale 释放会话也不清它）
+    qint64 lastUseMs = 0;
 };
 
 struct ModelSessions
@@ -270,6 +294,7 @@ bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
         return false;
     }
     if (slot->s && slot->s->ok()) {
+        slot->lastUseMs = QDateTime::currentMSecsSinceEpoch();
         *out = slot->s.get();
         *gpuOut = slot->gpu;
         return true;
@@ -299,6 +324,7 @@ bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
         return false;
     }
     slot->gpu = slot->s->dmlActive();
+    slot->lastUseMs = QDateTime::currentMSecsSinceEpoch();
     if (!slot->gpu && (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime)) {
         // AOT/动漫落到主 dll 的 CPU EP（执行有偏差）→ 弃会话，让 fillModel 回退 CPU 版 dll
         slot->s.reset();
@@ -335,6 +361,7 @@ bool fallBackToCpu(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
         slot->s.reset();
         return false;
     }
+    slot->lastUseMs = QDateTime::currentMSecsSinceEpoch();
     *out = slot->s.get();
     *gpuOut = false;
     return true;
@@ -344,13 +371,20 @@ bool fallBackToCpu(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
 // ⚠️ NuGet DirectML 版 dll（onnxruntime.dll）对这张漫画图的 CPU/DML 执行都会输出黑洞，
 //    而 pypi CPU-only 版构建（onnxruntime_cpu.dll，同版本 1.24.4）执行正确（python 实测）。
 //    所以漫画档单独加载 CPU 版 dll，与主 dll 并存（各自 OrtApiBase，互不影响超分 GPU）。
+struct CpuSlot
+{
+    OrtSession *sess = nullptr;
+    qint64 lastUseMs = 0;
+};
+
 struct CpuRt
 {
     QMutex mutex;
     const OrtApi *api = nullptr;
     OrtEnv *env = nullptr;
-    OrtSession *sessAot = nullptr;
-    OrtSession *sessAnime = nullptr;
+    CpuSlot aot;
+    CpuSlot anime;
+    CpuSlot mat;
     bool tried = false;
     bool ok = false;
     QString error;
@@ -362,8 +396,9 @@ CpuRt &cpuRt()
     return s;
 }
 
-// AOT-GAN 与漫画模型都走这个 CPU-only 运行时（NuGet DirectML 版 dll 的 CPU EP
-// 对这两张图的执行有偏差，pypi CPU-only 构建正确——python 逐字节对照实测）。
+// AOT-GAN、漫画与 MAT 模型都走这个 CPU-only 运行时（NuGet DirectML 版 dll 的 CPU EP
+// 对 AOT/漫画执行有偏差、MAT 的 DML init 直接 E_INVALIDARG（transformer 图），pypi
+// CPU-only 构建对三者都正确——python 逐字节对照实测）。
 bool ensureCpu(const OrtApi **apiOut, QString *error)
 {
     CpuRt &r = cpuRt();
@@ -388,7 +423,7 @@ bool ensureCpu(const OrtApi **apiOut, QString *error)
     void *hDll = nullptr;
 #endif
     if (!hDll) {
-        r.error = QStringLiteral("加载 onnxruntime_cpu.dll 失败（AOT/动漫档专用 CPU 运行时）");
+        r.error = QStringLiteral("加载 onnxruntime_cpu.dll 失败（AOT/动漫/MAT 档专用 CPU 运行时）");
         *error = r.error;
         return false;
     }
@@ -421,17 +456,22 @@ bool ensureCpuSession(const OrtApi *api, OrtEnv *env, RemoveMode mode,
 {
     CpuRt &r = cpuRt();
     QMutexLocker lock(&r.mutex);
-    const bool isAot = (mode == RemoveMode::AiAot);
-    OrtSession **slot = isAot ? &r.sessAot : &r.sessAnime;
-    if (*slot) {
-        *sessOut = *slot;
+    // 三档 CPU 专用模型的槽位与文件名分派（AOT / 漫画 / MAT）
+    struct CpuModelDef { const char *file; };
+    const CpuModelDef def = (mode == RemoveMode::AiAot) ? CpuModelDef{"aotgan.onnx"}
+        : (mode == RemoveMode::AiAnime) ? CpuModelDef{"lama_manga.onnx"}
+                                        : CpuModelDef{"mat_places512_single.onnx"};
+    CpuSlot *slot = (mode == RemoveMode::AiAot) ? &r.aot
+        : (mode == RemoveMode::AiAnime) ? &r.anime : &r.mat;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (slot->sess) {
+        slot->lastUseMs = nowMs;
+        *sessOut = slot->sess;
         return true;
     }
-    const QString path = findModelFile(isAot ? QStringLiteral("aotgan.onnx")
-                                             : QStringLiteral("lama_manga.onnx"));
+    const QString path = findModelFile(QString::fromUtf8(def.file));
     if (path.isEmpty()) {
-        *error = QStringLiteral("找不到模型 %1").arg(isAot ? QStringLiteral("aotgan.onnx")
-                                                        : QStringLiteral("lama_manga.onnx"));
+        *error = QStringLiteral("找不到模型 %1").arg(QString::fromUtf8(def.file));
         return false;
     }
     OrtSessionOptions *opts = nullptr;
@@ -441,16 +481,61 @@ bool ensureCpuSession(const OrtApi *api, OrtEnv *env, RemoveMode mode,
         api->ReleaseStatus(st);
         return false;
     }
+    // 禁用 CPU BFC arena：它只增不减，推理峰值会留成常驻内存（这正是「用完抹除内存
+    // 居高不下」的来源之一）。偶发推理场景下逐次堆分配的性能损失可忽略。
+    st = api->DisableCpuMemArena(opts);
+    if (st) {
+        *error = QLatin1String(api->GetErrorMessage(st));
+        api->ReleaseStatus(st);
+        api->ReleaseSessionOptions(opts);
+        return false;
+    }
     const std::wstring wide = QDir::toNativeSeparators(path).toStdWString();
-    st = api->CreateSession(env, wide.c_str(), opts, slot);
+    st = api->CreateSession(env, wide.c_str(), opts, &slot->sess);
     api->ReleaseSessionOptions(opts);
     if (st) {
         *error = QLatin1String(api->GetErrorMessage(st));
         api->ReleaseStatus(st);
         return false;
     }
-    *sessOut = *slot;
+    slot->lastUseMs = nowMs;
+    *sessOut = slot->sess;
     return true;
+}
+
+// ---- 会话驻留回收（evictStale） ----
+// 释放「非本次模式」的全部会话槽，以及本次模式闲置超过 kSessionIdleMs 的会话。
+// ⚠️ 锁序固定 sessions → cpuRt（所有加锁点都遵守，防死锁）。释放只发生在下一次
+//    fillModel 进入时——用完 AI 抹除就再也不碰的场景本次回收不了（算法层没有定时器）。
+void evictStale(RemoveMode mode)
+{
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    {
+        ModelSessions &s = sessions();
+        QMutexLocker lock(&s.mutex);
+        for (ModelSlot *slot : {&s.lama, &s.migan}) {
+            const bool mine = (slot == &s.lama) ? (mode == RemoveMode::AiLama)
+                                               : (mode == RemoveMode::AiMigan);
+            if (!slot->s)
+                continue;
+            if (mine && nowMs - slot->lastUseMs < kSessionIdleMs)
+                continue;
+            slot->s.reset();
+        }
+    }
+    CpuRt &r = cpuRt();
+    QMutexLocker lock(&r.mutex);
+    for (CpuSlot *slot : {&r.aot, &r.anime, &r.mat}) {
+        const bool mine = (slot == &r.aot) ? (mode == RemoveMode::AiAot)
+            : (slot == &r.anime) ? (mode == RemoveMode::AiAnime)
+                                 : (mode == RemoveMode::AiMat);
+        if (!slot->sess)
+            continue;
+        if (mine && nowMs - slot->lastUseMs < kSessionIdleMs)
+            continue;
+        r.api->ReleaseSession(slot->sess);
+        slot->sess = nullptr;
+    }
 }
 
 // AOT / 漫画模型推理：CHW 浮点画布（宽高已对齐 8 的倍数）→ inpainted/painted CHW float。
@@ -485,7 +570,8 @@ bool cpuRun(RemoveMode mode, int cvW, int cvH, const std::vector<float> &imgChw,
                                                  sizeof(float) * maskChw.size(), shpMsk, 4,
                                                  ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &vm);
     const char *inNames[] = {"image", "mask"};
-    const char *outNames[] = {(mode == RemoveMode::AiAot) ? "painted_image" : "inpainted"};
+    const char *outNames[] = {(mode == RemoveMode::AiAot) ? "painted_image"
+                              : (mode == RemoveMode::AiMat) ? "output" : "inpainted"};
     OrtValue *outVals[1] = {nullptr};
     if (!st)
         st = api->Run(sess, nullptr, inNames, &vi, 2, outNames, 1, outVals);
@@ -538,6 +624,8 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
 {
     setModelError(QString());
     auto setError = [](const QString &e) { setModelError(e); };
+    // 会话驻留回收：非本档会话立刻释放，本档闲置超时也释放（见 evictStale 注释）。
+    evictStale(mode);
 
     if (int(bits.size()) < w * h)
         return false;
@@ -559,10 +647,10 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
         return true;   // 空洞：无事可做，不算失败
     const bool singleRegion = countRegions(bits, w, h) == 1;
 
-    // 辅助洞规划（AI 四档共用）：单一选区时在远处添一个只进模型、不写回的小洞（AOT
-    // 实测提升明显，其余三档同样适用）。多选区不启用——多洞本身就是分布。距离上限按
+    // 辅助洞规划（AI 五档共用）：单一选区时在远处添一个只进模型、不写回的小洞（AOT
+    // 实测提升明显，其余四档同样适用）。多选区不启用——多洞本身就是分布。距离上限按
     // 各档窗口缩放上限折算，保证并集缩放后主洞不过分变小。
-    // ⚠️ LaMa/AOT 定死 512² 画布（460）、漫画动态 1024（928）、MI-GAN 512 名义（512）。
+    // ⚠️ LaMa/AOT/MAT 定死 512² 画布（460）、漫画动态 1024（928）、MI-GAN 512 名义（512）。
     const int auxDimCap = (mode == RemoveMode::AiAnime) ? 928
                         : (mode == RemoveMode::AiMigan) ? 512 : 460;
     const QRect aux = (singleRegion && auxHole)
@@ -588,7 +676,8 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
     // AOT/动漫：先试主 dll 的 DML（独显/核显优先）；失败（无 DML）不清错误，
     // 由统一分支回退 onnxruntime_cpu.dll（CPU 版，执行正确）。
     if (!ensureSession(mode, &sess, &sessGpu, &why)
-        && mode != RemoveMode::AiAot && mode != RemoveMode::AiAnime) {
+        && mode != RemoveMode::AiAot && mode != RemoveMode::AiAnime
+        && mode != RemoveMode::AiMat) {
         setError(why);
         return false;
     }
@@ -645,15 +734,16 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
         im.save(QString::fromUtf8("C:/Users/rain/AppData/Local/Temp/dbg_%1.png").arg(name));
     };
 
-    if (mode == RemoveMode::AiLama || mode == RemoveMode::AiAnime || mode == RemoveMode::AiAot) {
-        // LaMa / LaMa漫画 / AOT-GAN：定死 512×512 输入（漫画版是动态尺寸，宽高需为 8 的倍数）。
+    if (mode == RemoveMode::AiLama || mode == RemoveMode::AiAnime || mode == RemoveMode::AiAot
+        || mode == RemoveMode::AiMat) {
+        // LaMa / LaMa漫画 / AOT-GAN / MAT：定死 512×512 输入（漫画版是动态尺寸，宽高需为 8 的倍数）。
         // ⚠️⚠️ 实测结论：洞内容必须保持**原生分辨率**——任何重缩放（等比缩小或双向拉伸）
         // 都会让 LaMa 半保留洞内容（蓝占位洞只清掉一小条，python/C++ 双侧一致复现）；
         // 原生 512 窗口 + 补边则洞内完全重生成（蓝残留 0.000）。
         // 所以：优先取「洞 bbox + 上下文」的**原生分辨率**窗口，洞本身超过上限才等比缩小。
         // image/255，mask 二值 {0,1}（1 = 修补），模型视野外补边掩码为 0（= 保留）。
         // 窗口以「洞∪辅助洞」并集为准（辅助洞在外层已规划，hasAux/ux0..uy1 直接用）。
-        const bool fixed512 = (mode != RemoveMode::AiAnime);   // LaMa/AOT 定死 512²，漫画动态
+        const bool fixed512 = (mode != RemoveMode::AiAnime);   // LaMa/AOT/MAT 定死 512²，漫画动态
         const int dimCap = fixed512 ? 460 : 928;               // 洞超过上限才缩（动态版窗口≤1024）
         const double scale = std::min({1.0, double(dimCap) / bw, double(dimCap) / bh});
         const int uwS = std::max(1, int(std::lround(bw * scale)));
@@ -738,7 +828,8 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
             std::memcpy(pad.data() + size_t(y) * cvW * 3,
                         pad.data() + size_t(offY + whS - 1) * cvW * 3, size_t(cvW) * 3);
         const QByteArray tag = (mode == RemoveMode::AiAnime) ? "anime"
-            : (mode == RemoveMode::AiAot) ? "aot" : "lama";
+            : (mode == RemoveMode::AiAot) ? "aot"
+            : (mode == RemoveMode::AiMat) ? "mat" : "lama";
         dbgSaveRgb(("lama_rgb_" + std::string(tag.constData())).c_str(), pad.data(), cvW, cvH, cvW * 3);
         dbgSaveU8(("lama_in_mask_" + std::string(tag.constData())).c_str(), padMask.data(), cvW, cvH, 1, cvW);
 
@@ -774,8 +865,10 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
                 outs.clear();   // DML 路径失败/输出异常 → 清空，走 CPU 兜底
         }
         if (!ran) {
-            if (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime) {
-                // 主 dll 的 CPU EP 对这两张图执行有偏差 → CPU 版 dll 兜底（执行正确）
+            if (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime
+                || mode == RemoveMode::AiMat) {
+                // 主 dll 的 CPU EP 对这两张图执行有偏差、MAT 的 DML init 直接失败
+                // → CPU 版 dll 兜底（pypi 同版本构建，python 实测执行正确）
                 QString why2;
                 if (!cpuRun(mode, cvW, cvH, imgChw, maskChw, outs, &why2)) {
                     setError(why2);

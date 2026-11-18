@@ -99,7 +99,7 @@ MattingModelSpec mattingModelByKey(const QString &key)
 
 // 黑白上色可选模型（顺序即界面下拉顺序；key 存 config/superres.ini）。全部落在 models/colorize/ 下
 //（目录名 colorize 即上色家族总称）。默认 ddcolor —— 效果细腻。
-// ddcolor/tiny/deoldify/zhang 为 FP16 常驻产物（下载脚本 FP32 下载→转 FP16→删原件）；
+// ddcolor/tiny/deoldify 为 FP16 常驻产物（下载脚本 FP32 下载→转 FP16→删原件）；
 // ddcolor-qcom 是 Qualcomm 官方 ONNX 导出（wavespeed/image-colorizer 转载，去 fp16 化为纯 fp32
 // 常驻 —— 该导出的 fp16 体在 DML 上系统性绿移、CPU 上又踩 ORT LayerNorm 融合 bug，只有纯
 // fp32 双 EP 数值一致），256² 输入比默认档 512² 快得多，见 inferGray 的会话边长自适应。
@@ -112,13 +112,11 @@ QVector<ColorizeModelSpec> colorizeModels()
         { QStringLiteral("ddcolor-tiny"), QStringLiteral("ddcolor_tiny.onnx"),         ColorizeKind::Ddcolor },
         { QStringLiteral("ddcolor-qcom"), QStringLiteral("ddcolor_qcom_fp32.onnx"),    ColorizeKind::Ddcolor },
         { QStringLiteral("deoldify"),     QStringLiteral("deoldify_artistic_fp16.onnx"), ColorizeKind::Deoldify },
-        { QStringLiteral("zhang"),        QStringLiteral("zhang_siggraph17_fp16.onnx"), ColorizeKind::Zhang },
     };
 }
 
 // 文件名 → 口径白名单（小写匹配，与三套预处理口径一一对应）：
 //   *ddcolor*          → Ddcolor（512² 3 通道灰度 RGB）
-//   *siggraph* / *eccv16* / zhang* → Zhang（256² 单通道 L，SIGGRAPH17 带 hint 输入）
 //   *deoldify*         → Deoldify（动态尺寸 3 通道灰度 RGB）
 bool colorizeKindForFile(const QString &fileName, ColorizeKind &kind)
 {
@@ -127,9 +125,6 @@ bool colorizeKindForFile(const QString &fileName, ColorizeKind &kind)
         kind = ColorizeKind::Ddcolor;
     else if (n.contains(QLatin1String("deoldify")))
         kind = ColorizeKind::Deoldify;
-    else if (n.contains(QLatin1String("siggraph")) || n.contains(QLatin1String("eccv16"))
-             || n.startsWith(QLatin1String("zhang")))
-        kind = ColorizeKind::Zhang;
     else
         return false;
     return true;

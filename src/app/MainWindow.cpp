@@ -27,6 +27,7 @@
 #include <QLabel>
 #include <QMoveEvent>
 #include <QPainter>
+#include <QPointF>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScreen>
@@ -46,23 +47,30 @@ const char kShellMaximized[] = "shell/maximized";
 const char kShellRect[] = "shell/rect";
 const char kShellOpenDir[] = "shell/openDir";
 
-// 原生标题栏/任务栏要一个窗口图标：照侧栏品牌区 #BrandMark 画一枚（accent 圆角方块 + 白色「图」）。
+// 原生标题栏/任务栏图标：与 app.ico 共用 96 基准坐标，改动需同步 tools/make_app_icon.py。
 QPixmap brandPixmap(int px)
 {
     QPixmap pm(px, px);
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
+    const qreal k = px / 96.0;
+    const auto v = [k](qreal n) { return n * k; };
+
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(Theme::kAccent));
-    const qreal radius = px * 8.0 / 30.0;   // BrandMark 30px 时圆角 8，按比例缩放
-    p.drawRoundedRect(QRectF(pm.rect()), radius, radius);
-    QFont f(QStringLiteral("Microsoft YaHei UI"));
-    f.setBold(true);
-    f.setPixelSize(qRound(px * 15.0 / 30.0));
-    p.setFont(f);
-    p.setPen(QColor(Qt::white));
-    p.drawText(pm.rect(), Qt::AlignCenter, QStringLiteral("图"));
+    p.drawRoundedRect(QRectF(0, 0, v(96), v(96)), v(22), v(22));
+
+    p.setBrush(Qt::white);
+    p.drawRoundedRect(QRectF(v(15.5), v(23.5), v(65), v(49)), v(8.5), v(8.5));
+    p.setBrush(QColor(Theme::kAccent));
+    p.drawRoundedRect(QRectF(v(20.5), v(28.5), v(55), v(39)), v(3.5), v(3.5));
+
+    p.setBrush(Qt::white);
+    p.drawEllipse(QRectF(v(28.5), v(34.5), v(11), v(11)));
+    const QPointF hills[] = {{v(22), v(64)}, {v(38), v(47)}, {v(50), v(58)},
+                             {v(60), v(49)}, {v(74), v(64)}};
+    p.drawPolygon(hills, 5);
     p.end();
     return pm;
 }
@@ -325,10 +333,10 @@ QWidget *MainWindow::buildSidebar()
     brandRow->setContentsMargins(4, 0, 0, 0);
     brandRow->setSpacing(9);
 
-    auto *mark = new QLabel(MainWindow::tr("图"));
+    auto *mark = new QLabel;
     mark->setObjectName(QStringLiteral("BrandMark"));
     mark->setFixedSize(30, 30);
-    mark->setAlignment(Qt::AlignCenter);
+    mark->setPixmap(brandPixmap(30));
     brandRow->addWidget(mark);
 
     auto *brandCol = new QVBoxLayout;

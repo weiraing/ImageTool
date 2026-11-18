@@ -17,6 +17,7 @@ class QComboBox;
 class QEvent;
 class QLabel;
 class QPushButton;
+class QShowEvent;
 class QSpinBox;
 class ImageListPanel;
 class CompareCanvas;
@@ -67,6 +68,7 @@ private:
     // 上色下拉重建（静态 4 档 + colorize/ 本地模型白名单扫描 + 动作项），同上。
     void repopulateColorizeCombo();
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
     void refreshEnv();
     // 「输出方式」三件套全在 ui::OutputCard 里（本页只读 outMode()）。
     // ⚠️ 本页目录按钮是五页里唯一不走 ui::syncDirButton 的（全路径写在按钮上）—— 经 OutputSpec::syncDirButton 保留。
@@ -128,6 +130,7 @@ private:
     QFutureWatcher<void> *probeWatcher_ = nullptr;
     bool probePending_ = false;
     bool dmlProbed_ = false;
+    bool dmlProbeStarted_ = false;       // 懒探测：首次显示本页才触发，启动不碰 DML
     QHash<QString, QString> deviceBlocked_;   // 设备串 → 不可用原因（无键 = 可用）
     QHash<QString, QString> deviceTips_;
     QSet<QString> probeDone_;             // 已探过的设备串（换模型目录才清，避免每次启动重探）

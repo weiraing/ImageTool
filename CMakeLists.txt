@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ImageTool VERSION 0.1.0 LANGUAGES C CXX)
+project(ImageTool VERSION 0.1.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -106,7 +106,8 @@ target_link_libraries(imtool_algo PUBLIC imtool_core Qt6::Concurrent PRIVATE dxg
 # PrintSupport：UiUtils 的 printImageCentered（居中打印一张图，原本文档漂白/证件照各写一份）
 target_link_libraries(imtool_ui PUBLIC imtool_core Qt6::Widgets Qt6::Svg Qt6::PrintSupport)
 
-qt_add_executable(ImageTool WIN32 ${IMTOOL_APP_SOURCES})
+# Windows 资源管理器/任务栏的 exe 图标来自 RC 资源（app.ico 多尺寸），与代码绘制的窗口图标同图案。
+qt_add_executable(ImageTool WIN32 ${IMTOOL_APP_SOURCES} app.rc)
 
 # resources/ 是仓库里所有资源的根，一级只放目录，分两类，命运完全不同：
 #   · 运行时素材（hwsim/ mosaic/ …）—— 整目录拷进 <exe>/data/<模块>，软件运行时读它
@@ -311,6 +312,13 @@ if(BUILD_CORE_TEST)
     target_include_directories(editgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(editgate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
     imagetool_strict_warnings(editgate)
+
+    # 裁剪比例契约门禁：真页面文案/按钮 + 真鼠标事件验证「重新画框 → 自由」。
+    qt_add_executable(cropratiogate tools/cropratiogate.cpp ${IMTOOL_EDIT_UI_SOURCES}
+                      ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
+    target_include_directories(cropratiogate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(cropratiogate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
+    imagetool_strict_warnings(cropratiogate)
 
     # 套索选区闭合探针：真实鼠标事件序列，排查三段式各条闭合路径。
     qt_add_executable(lassoprobe tools/lassoprobe.cpp ${IMTOOL_EDIT_UI_SOURCES}

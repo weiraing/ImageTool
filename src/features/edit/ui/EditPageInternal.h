@@ -82,6 +82,9 @@ inline constexpr RemoveModeDef kRemoveModeDefs[] = {
     {algo::RemoveMode::AiAot,
      "轻量生成网络，速度与质量均衡；首次使用要加载模型",
      "AI 抹除·AOT-GAN"},
+    {algo::RemoveMode::AiMat,
+     "Transformer 修补，大洞更自然；首次加载稍慢",
+     "AI 抹除·MAT"},
 };
 inline constexpr int kRemoveModes = int(algo::RemoveMode::Count);
 inline constexpr int kDefaultRemoveMode = int(algo::RemoveMode::Texture);
@@ -122,7 +125,7 @@ inline constexpr int kDrawLine = 0, kDrawFreeLine = 1, kDrawRect = 2,
 // 裁剪比例档位（复刻参考软件 CropType，它的隐藏值写在注释里）
 struct CropRatio { const char *text; double value; };
 inline constexpr CropRatio kCropRatios[] = {
-    {"自定义",        -1.0},
+    {"自由",          -1.0},
     {"保持原始比例",   0.0},
     {"1:1 正方形",     1.0},
     {"3:2 横幅",       1.5},

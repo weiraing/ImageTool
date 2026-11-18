@@ -87,7 +87,7 @@ QString iconResource(const QString &name)
         // 镜像一对：三角形被镜像轴一分为二、一半实心一半描边（flipH 竖轴 / flipV 横轴）。
         // ⚠️ 左右镜像不能借用 invert：那字形在文档漂白页是「反色」、裁剪卡里是「反转比例」。
         {"flipH", "regular/flipH"},         {"flipV", "regular/flipV"},
-        // 缩放入口一对：fitFrame = 方框轮廓+四角点（画布标题行与小工具条共用）；actualSize = 「1:1」加下划线。
+        // 缩放入口一对：fitFrame = 指向四角的四个箭头（箭头两翼夹角 90°）；actualSize = 「1:1」加下划线。
         // ⚠️ 别拿 fitSize 当「适应窗口」（渲染出来是字母 T，同 move/text 的坑）；oneToOne 为对齐「1:1」观感而新画。
         {"fitFrame", "regular/fitFrame"},   {"actualSize", "regular/actualSize"},
         {"moveAll", "regular/moveAll"},

@@ -147,6 +147,7 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
     case RemoveMode::AiMigan:
     case RemoveMode::AiAnime:
     case RemoveMode::AiAot:
+    case RemoveMode::AiMat:
         // ⚠️ 模型修补也不用 bounds（自己裁洞+邻域框）；失败时错误串留在 lastInpaintModelError，
         //    work 保持原样，由调用方决定是否提示用户。
         detail::fillModel(work, fillBits, w, h, opt.mode, opt.auxHole);

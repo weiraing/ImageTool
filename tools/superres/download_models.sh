@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 重建 models/ 下的模型文件（最终产物全部为 FP16 ONNX，转换器见 tools/superres/optimize_models.py）。
-#   bash tools/superres/download_models.sh          # 运行必需：抠图 + 人像增强三件 + 上色 large/DeOldify/Zhang + 超分四档
+#   bash tools/superres/download_models.sh          # 运行必需：抠图 + 人像增强三件 + 上色 large/DeOldify + 超分四档
 #   FULL=1 bash tools/superres/download_models.sh   # 额外导出上色 tiny（DDColor-T，+220MB 下载；
 #                                                   #   导出会按需浅克隆 DDColor 源码到 third_party/DDColor）
 # 幂等：最终产物已在 checksums.sha256 且校验通过的段整段跳过，可反复重跑只补缺。
@@ -91,12 +91,10 @@ else
   rm models/colorize/ddcolor_modelscope.bin
 fi
 
-# 黑白上色另两档轻量模型（Makistos/colorize models-v1 release 重导出，归一化烘焙进图）：
+# 黑白上色轻量档（Makistos/colorize models-v1 release 重导出，归一化烘焙进图）：
 #   DeOldify artistic（Apache-2.0，ResNet34 UNet）：老照片色彩浓郁，255MB fp32 → 128MB fp16
-#   Zhang SIGGRAPH17（richzhang/colorization）：经典上色，136MB fp32 → 68MB fp16；
-#     输入是单通道 L（SIGGRAPH17 多 hint_ab/hint_mask 两个输入，无提示点时全零）。
 # 上色模型的 FP32 原件在 DirectML 上同样只留 FP16 常驻产物，口径见 SuperRes.h 的 ColorizeKind。
-for m in deoldify_artistic zhang_siggraph17; do
+for m in deoldify_artistic; do
   if have "./colorize/${m}_fp16.onnx"; then
     echo "✔ colorize/${m}_fp16.onnx 已就绪"
   else
@@ -173,6 +171,14 @@ fi
 #     导出 opset18 单文件（依赖 torch，与人脸档导出同环境）；归一化/合成路径对齐旧发布。
 #   LaMa 漫画 (ogkalu/lama-manga-onnx-dynamic, Apache-2.0，基于 dreMaz/AnimeMangaInpainting)：
 #     动漫/线稿特化，动态尺寸（宽高需 8 的倍数，引擎内部补齐）。
+#   MAT (HF Acly/MAT 镜像官方 fenglinglwb/MAT Places512 权重, ⚠️ CC BY-NC-4.0 非商用许可)：
+#     Transformer 大洞修补，定死 512×512 输入，恒走 onnxruntime_cpu.dll（DML 不支持）。
+#     没有可直接 fetch 的现成 ONNX 发布：取 MAT_Places512_G_fp16.safetensors 后用
+#     tools/superres/export_mat_onnx.py 本地转换（依赖 torch/timm/safetensors +
+#     fenglinglwb/MAT 架构代码，脚本头有完整步骤）。
+#   三件大模型常驻为 weight-fp16 dequant 版（tools/superres/inpaint_dequant.py：权重存
+#     fp16 + Cast 回 fp32 计算不变）：体积约减半，洞内 PSNR manga 116dB / lama 62dB /
+#     mat 168dB（权重本为 fp16 训练=无损往返），CPU 速度不变，DML 与 CPU 输出一致。
 #   ⚠️ 走 hf-mirror.com（国内直连 huggingface.co 不通；有代理想走原站可自行改 URL）。
 if have ./inpaint/lama_fp32.onnx && have ./inpaint/migan512.onnx \
    && have ./inpaint/aotgan.onnx \
@@ -187,6 +193,7 @@ else
       python tools/superres/lama_dml_fix.py models/inpaint/lama_fp32_orig.onnx models/inpaint/lama_fp32.onnx
       rm "$MODELS/inpaint/lama_fp32_orig.onnx"
     fi
+    python tools/superres/inpaint_dequant.py "$MODELS/inpaint/lama_fp32.onnx" "$MODELS/inpaint/lama_fp32.onnx"
   }
   have ./inpaint/migan512.onnx || \
     fetch "https://hf-mirror.com/imagingforgood/mi-gan-512-onnx/resolve/main/migan.onnx" "$MODELS/inpaint/migan512.onnx"
@@ -199,6 +206,18 @@ else
   have ./inpaint/lama_manga.onnx || \
     fetch "https://hf-mirror.com/ogkalu/lama-manga-onnx-dynamic/resolve/main/lama-manga-dynamic.onnx" "$MODELS/inpaint/lama_manga.onnx"
 fi
+
+# 三件大模型常驻 dequant（幂等）：weight-fp16 存储 + Cast 回 fp32 计算不变，体积约减半
+have ./inpaint/lama_fp32.onnx && \
+  python tools/superres/inpaint_dequant.py "$MODELS/inpaint/lama_fp32.onnx" "$MODELS/inpaint/lama_fp32.onnx"
+have ./inpaint/lama_manga.onnx && \
+  python tools/superres/inpaint_dequant.py "$MODELS/inpaint/lama_manga.onnx" "$MODELS/inpaint/lama_manga.onnx"
+have ./inpaint/mat_places512_single.onnx && \
+  python tools/superres/inpaint_dequant.py "$MODELS/inpaint/mat_places512_single.onnx" "$MODELS/inpaint/mat_places512_single.onnx"
+
+# MAT 单独提示（无现成 ONNX 发布，不阻塞其余四件的就绪判定）
+have ./inpaint/mat_places512_single.onnx || \
+  echo "⚠ 缺 inpaint/mat_places512_single.onnx：按 tools/superres/export_mat_onnx.py 头注释本地转换（产出后再被下方 dequant 步骤减半）"
 
 # 校验现有产物（--ignore-missing：没导 tiny 的环境不算失败）
 cd "$MODELS" && sha256sum -c --ignore-missing checksums.sha256

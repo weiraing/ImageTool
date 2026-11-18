@@ -63,7 +63,6 @@ bool EditPage::moveMode() const
     return miniMove_ && miniMove_->isChecked();
 }
 // 裁剪框的初始取景：整图居中的 2/3（两方向各 2/3，天然保持原图长宽比）。
-// ⚠️ 与「重置」按钮（onCropReset，回到整张图）是两件事，别合并。
 QRectF EditPage::initialCropRect() const
 {
     const QImage &img = session_.image();

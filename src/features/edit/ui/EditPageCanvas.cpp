@@ -94,6 +94,14 @@ void EditPage::onCropRectChanged(const QRectF &r)
     Q_UNUSED(r);
     refreshCropFields();
 }
+void EditPage::onCropNewDrawFinished()
+{
+    if (loading_ || !cropRatio_ || cropRatio_->currentIndex() == 0)
+        return;
+    ignoreCropRatioApply_ = true;
+    cropRatio_->setCurrentIndex(0);
+    ignoreCropRatioApply_ = false;
+}
 void EditPage::onZoomChanged(double z)
 {
     syncZoomUi();

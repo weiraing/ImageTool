@@ -16,6 +16,7 @@ void EditPage::wireSignals()
     connect(canvas_, &EditCanvas::maskCommitted, this, &EditPage::onMaskCommitted);
     connect(canvas_, &EditCanvas::smartPromptChanged, this, &EditPage::onSmartPromptChanged);
     connect(canvas_, &EditCanvas::cropRectChanged, this, &EditPage::onCropRectChanged);
+    connect(canvas_, &EditCanvas::cropNewDrawFinished, this, &EditPage::onCropNewDrawFinished);
     connect(canvas_, &EditCanvas::shapeFinished, this, &EditPage::onShapeFinished);
     connect(canvas_, &EditCanvas::textBoxChanged, this, &EditPage::onTextBoxChanged);
     connect(canvas_, &EditCanvas::zoomChanged, this, &EditPage::onZoomChanged);
@@ -62,7 +63,7 @@ void EditPage::wireSignals()
     });
 
     connect(cropRatio_, &QComboBox::currentIndexChanged, this, [this](int idx) {
-        if (loading_)
+        if (loading_ || ignoreCropRatioApply_)
             return;
         const double r = cropRatioValue(idx);
         const QImage &img = session_.image();

@@ -108,7 +108,7 @@ private:
 
     void onRemoveRun();
     void onCropApply();
-    void onCropReset();
+    void onCropNewDrawFinished();
     void onRotate(int quarter);
     void onFlip(bool horizontal);
     void onFilterPreview();
@@ -183,8 +183,6 @@ private:
     QSpinBox *cropW_ = nullptr;
     QSpinBox *cropH_ = nullptr;
     QPushButton *cropApply_ = nullptr;
-    QPushButton *cropReset_ = nullptr;
-    QPushButton *cropInvert_ = nullptr;
 
     QPushButton *clearImage_ = nullptr;
     QPushButton *saveImage_ = nullptr;
@@ -246,6 +244,7 @@ private:
     bool cursorOverridden_ = false;
     bool loading_ = false;
     bool ignoreCropFields_ = false;        // 代码回填裁剪宽高时，别把用户输入当改动
+    bool ignoreCropRatioApply_ = false;    // 重新画框回落「自由」时，别让比例槽再改框
     bool ignoreFilterCombo_ = false;
     QImage filterPreview_;
     bool filterPreviewOn_ = false;

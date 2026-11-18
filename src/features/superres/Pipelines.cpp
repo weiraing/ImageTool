@@ -3,6 +3,13 @@
 #include "features/superres/Onnx.h"
 #include "features/superres/SuperResImg.h"
 
+#include <QDateTime>
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QSet>
+#include <QStringList>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -47,6 +54,77 @@ QImage planesToImage255(const std::vector<Plane> &planes, int width, int height,
     if (bgr)
         out.rgbSwap();
     return out;
+}
+
+// ---- feature 级会话驻留缓存（内存 + 速度双收） ----
+// 抠图 / 上色 / 人脸三件套原先**每次运行重建会话**：rembg 与上色大模型 178~490MB，
+// 一次加载（反序列化 + 图优化）要数秒，连续处理多张图每次都白等；不缓存则内存归零
+// 但速度差。现在按「模型路径 + 设备串」缓存会话：复用零加载；每次 acquire 把不在
+// keep 集合里的缓存条目立刻释放、keep 集合里闲置超时的也释放（与 FillModel 的
+// LRU-1 + 闲置回收同口径）。换模型/换功能时旧会话当场归零，峰值驻留 ≈ 单个最大模型。
+// ⚠️ 两个 feature 并发共用同一会话（如证件照与超分页都用 isnet-general）是允许的：
+//    ORT 的 Run 线程安全；acquire/evict 用互斥锁串行。加载在锁内进行（本来就该串行）。
+constexpr qint64 kSessionIdleMs = 10 * 60 * 1000;
+
+struct CachedSession
+{
+    std::unique_ptr<OnnxSession> s;
+    qint64 lastUseMs = 0;
+};
+
+// ⚠️ QHash 的值类型必须可拷贝（Qt6 重哈希按值拷节点，unique_ptr 间接也不行），
+//    条目走 shared_ptr。
+struct SessionCache
+{
+    QMutex mutex;
+    QHash<QString, std::shared_ptr<CachedSession>> map;   // 键 = 模型路径 + '\n' + 设备串
+};
+
+SessionCache &sessionCache()
+{
+    static SessionCache c;
+    return c;
+}
+
+QString sessionKey(const QString &modelPath, const QString &device)
+{
+    return modelPath + QLatin1Char('\n') + device;
+}
+
+// 取会话：命中复用并刷新时间戳；未命中新建（失败置 *error 返回 nullptr）。
+// keepKeys 之外的缓存条目当场释放，keepKeys 里闲置超时的也释放。
+OnnxSession *acquireSession(const QString &modelPath, const QString &device,
+                            const QStringList &keepKeys, QString *error)
+{
+    SessionCache &c = sessionCache();
+    QMutexLocker lock(&c.mutex);
+    const QSet<QString> keep(keepKeys.cbegin(), keepKeys.cend());
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (auto it = c.map.begin(); it != c.map.end();) {
+        if (it.value() && keep.contains(it.key())
+            && now - it.value()->lastUseMs <= kSessionIdleMs) {
+            ++it;
+            continue;
+        }
+        it = c.map.erase(it);
+    }
+    const QString key = sessionKey(modelPath, device);
+    std::shared_ptr<CachedSession> &slot = c.map[key];
+    if (slot && slot->s && slot->s->ok()) {
+        slot->lastUseMs = now;
+        return slot->s.get();
+    }
+    auto entry = std::make_unique<OnnxSession>();
+    if (!entry->create(modelPath, device)) {
+        if (error)
+            *error = entry->error();
+        c.map.remove(key);
+        return nullptr;
+    }
+    slot = std::make_shared<CachedSession>();
+    slot->s = std::move(entry);
+    slot->lastUseMs = now;
+    return slot->s.get();
 }
 
 } // namespace
@@ -181,13 +259,13 @@ bool removeBackground(const QString &modelPath, const MattingKind kind, const QI
                       QImage &output, int threshold, const QString &device, QString &error,
                       const Progress &)
 {
-    OnnxSession session;
     // 设备串原样透传：多显卡机器上用户点名的可能是**某一块**（"dml:<显卡名>"），
     // 早先这里把非 cpu 一律改写成 "auto"，等于把「选哪块卡」的选择权丢了。
-    if (!session.create(modelPath, device)) {
-        error = session.error();
+    OnnxSession *sess = acquireSession(modelPath, device,
+                                       {sessionKey(modelPath, device)}, &error);
+    if (!sess)
         return false;
-    }
+    OnnxSession &session = *sess;
     const int S = kind == MattingKind::U2Net ? 320 : 1024;
     QImage rgba = input.convertToFormat(QImage::Format_ARGB32);
     const int width = rgba.width(), height = rgba.height();
@@ -264,43 +342,6 @@ bool removeBackground(const QString &modelPath, const MattingKind kind, const QI
 
 namespace {
 
-// Zhang（SIGGRAPH17 重导出版）：归一化烘焙在图内，256² 单通道 L 直喂；hint 两件恒全零
-//（本工具不出提示点）。多输入走 runGeneric —— fp16 常驻图不做自动转码，须按会话口径
-// 手动编码（hint 全零时 fp16 与 fp32 零字节一致）。
-bool inferZhang(OnnxSession &session, const Plane &origL, int width, int height,
-                Plane &a, Plane &b, QString &error)
-{
-    const int S = 256;
-    const Plane lSmall = resizeBilinear(origL, QSize(width, height), QSize(S, S));
-    const size_t abCount = size_t(S) * S * 2, maskCount = size_t(S) * S;
-    std::vector<uint16_t> halfL, halfAb, halfMask;
-    const bool fp16 = session.inputFp16();
-    if (fp16) {
-        halfL = OnnxSession::halfEncode(lSmall);
-        halfAb.assign(abCount, 0);
-        halfMask.assign(maskCount, 0);
-    }
-    const std::vector<float> abZero(abCount, 0.f), maskZero(maskCount, 0.f);
-    const int dtype = fp16 ? OnnxSession::kDtypeFloat16 : OnnxSession::kDtypeFloat;
-    const OnnxSession::TensorDesc inL = {
-        "L", { 1, 1, S, S }, dtype,
-        fp16 ? static_cast<const void *>(halfL.data()) : static_cast<const void *>(lSmall.data()) };
-    const OnnxSession::TensorDesc inAb = {
-        "hint_ab", { 1, 2, S, S }, dtype,
-        fp16 ? static_cast<const void *>(halfAb.data()) : static_cast<const void *>(abZero.data()) };
-    const OnnxSession::TensorDesc inMask = {
-        "hint_mask", { 1, 1, S, S }, dtype,
-        fp16 ? static_cast<const void *>(halfMask.data()) : static_cast<const void *>(maskZero.data()) };
-    std::vector<std::vector<float>> pred;
-    if (!session.runGeneric({ inL, inAb, inMask }, {}, pred) || pred.empty()) {
-        error = session.error();
-        return false;
-    }
-    a = resizeBilinear(Plane(pred[0].begin(), pred[0].begin() + S * S), QSize(S, S), QSize(width, height));
-    b = resizeBilinear(Plane(pred[0].begin() + S * S, pred[0].end()), QSize(S, S), QSize(width, height));
-    return true;
-}
-
 // DDColor / DeOldify 共用：512² 3 通道灰度 RGB 直喂（灰度=L 通道置零 ab 经 labToRgb 折回）。
 // runMulti 对 fp16 常驻图自动转码；输出按口径折算回 ab 两平面。
 bool inferGray(OnnxSession &session, ColorizeKind kind, const QImage &rgb,
@@ -358,11 +399,10 @@ bool inferGray(OnnxSession &session, ColorizeKind kind, const QImage &rgb,
 bool colorize(const QString &modelPath, ColorizeKind kind, const QImage &input, QImage &output,
               const QString &device, QString &error)
 {
-    OnnxSession session;
-    if (!session.create(modelPath, device)) {
-        error = session.error();
+    OnnxSession *sess = acquireSession(modelPath, device,
+                                       {sessionKey(modelPath, device)}, &error);
+    if (!sess)
         return false;
-    }
     QImage rgb = input.convertToFormat(QImage::Format_RGB888);
     const int width = rgb.width(), height = rgb.height();
     const int stride = rgb.bytesPerLine();
@@ -385,22 +425,21 @@ bool colorize(const QString &modelPath, ColorizeKind kind, const QImage &input, 
     Plane a, bch;   // 工作分辨率下的 ab，按口径推出后统一放大回原尺寸
     bool inferred = false;
     for (int attempt = 0; !inferred; ++attempt) {
-        inferred = (kind == ColorizeKind::Zhang)
-            ? inferZhang(session, origL, width, height, a, bch, error)
-            : inferGray(session, kind, rgb, width, height, a, bch, error);
+        inferred = inferGray(*sess, kind, rgb, width, height, a, bch, error);
         if (inferred)
             break;
         // DML 上个别图建会话成功但 Run 中途才炸（DeOldify 动态 UNet 的 Reshape 节点即如此）：
-        // 实际跑在 DML 时重建 CPU 会话重试一次；本来就是 CPU 或点名 CPU 的失败原样透出。
-        if (!(attempt == 0 && session.dmlActive())) {
+        // 实际跑在 DML 时换 CPU 会话重试一次；本来就是 CPU 或点名 CPU 的失败原样透出。
+        // 重试取 cpu 键的缓存会话（keep 只留它，把刚炸掉的 dml 会话一并回收）。
+        if (!(attempt == 0 && sess->dmlActive())) {
             if (error.isEmpty())
                 error = QStringLiteral("上色推理失败");
             return false;
         }
-        if (!session.create(modelPath, QStringLiteral("cpu"))) {
-            error = session.error();
+        sess = acquireSession(modelPath, QStringLiteral("cpu"),
+                              {sessionKey(modelPath, QStringLiteral("cpu"))}, &error);
+        if (!sess)
             return false;
-        }
         error.clear();
     }
 
@@ -528,14 +567,27 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
 
     // ⚠️ 人脸三件套强制 CPU：部分模型（FP16 注意力/图融合）在 DirectML 上会
     // 静默产出错误分数（不抛异常），CPU 上验证正确且 512 裁剪推理很快。
-    OnnxSession det, parse, gfpgan;
-    if (!det.create(modelsDir + QStringLiteral("/face/detection_Resnet50_Final.onnx"),
-                    QStringLiteral("cpu"))
-        || !parse.create(modelsDir + QStringLiteral("/face/parsing_parsenet.onnx"),
-                         QStringLiteral("cpu"))
-        || !gfpgan.create(modelsDir + QStringLiteral("/face/GFPGANv1.4.onnx"),
-                          QStringLiteral("cpu"))) {
-        error = det.error() + parse.error() + gfpgan.error();
+    // 三件套一起缓存复用（keep 集合同给三个键；170MB 的 GFPGAN 别每轮重载）。
+    const QString detPath = modelsDir + QStringLiteral("/face/detection_Resnet50_Final.onnx");
+    const QString parsePath = modelsDir + QStringLiteral("/face/parsing_parsenet.onnx");
+    const QString gfpPath = modelsDir + QStringLiteral("/face/GFPGANv1.4.onnx");
+    const QStringList keep = {sessionKey(detPath, QStringLiteral("cpu")),
+                              sessionKey(parsePath, QStringLiteral("cpu")),
+                              sessionKey(gfpPath, QStringLiteral("cpu"))};
+    QString why;
+    OnnxSession *det = acquireSession(detPath, QStringLiteral("cpu"), keep, &why);
+    if (!det) {
+        error = why;
+        return false;
+    }
+    OnnxSession *parse = acquireSession(parsePath, QStringLiteral("cpu"), keep, &why);
+    if (!parse) {
+        error = why;
+        return false;
+    }
+    OnnxSession *gfpgan = acquireSession(gfpPath, QStringLiteral("cpu"), keep, &why);
+    if (!gfpgan) {
+        error = why;
         return false;
     }
 
@@ -555,7 +607,7 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
     }
 
     std::vector<FaceDet> faces;
-    if (!runRetinaFace(det, width, height, img, faces, error))
+    if (!runRetinaFace(*det, width, height, img, faces, error))
         return false;
     const double scale = std::min(double(640) / width, double(640) / height);
 
@@ -586,8 +638,8 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
             for (size_t i = 0; i < px512; ++i)
                 gIn[size_t(c) * px512 + i] = (cropped[2 - c][i] / 255.0f - 0.5f) / 0.5f;
         std::vector<float> gOut;
-        if (!gfpgan.run(gIn, {1, 3, 512, 512}, gOut)) {
-            error = gfpgan.error();
+        if (!gfpgan->run(gIn, {1, 3, 512, 512}, gOut)) {
+            error = gfpgan->error();
             return false;
         }
         std::vector<Plane> restored(3, Plane(px512));
@@ -601,8 +653,8 @@ bool enhanceFaces(const QString &modelsDir, const QImage &input, FaceResult &res
             for (size_t i = 0; i < px512; ++i)
                 pIn[size_t(c) * px512 + i] = (restored[2 - c][i] / 255.0f - 0.5f) / 0.5f;
         std::vector<float> pOut;
-        if (!parse.run(pIn, {1, 3, 512, 512}, pOut)) {
-            error = parse.error();
+        if (!parse->run(pIn, {1, 3, 512, 512}, pOut)) {
+            error = parse->error();
             return false;
         }
         Plane mask(px512, 0.f);
@@ -665,16 +717,15 @@ bool detectFaceLandmarks(const QString &modelsDir, const QImage &input,
         error = QStringLiteral("empty image");
         return false;
     }
-    // 人脸三件套强制 CPU 口径（见 enhanceFaces 内注）：本检测只建 det 一个会话。
-    OnnxSession det;
-    if (!det.create(modelsDir + QStringLiteral("/face/detection_Resnet50_Final.onnx"),
-                    QStringLiteral("cpu"))) {
-        error = det.error();
+    // 人脸三件套强制 CPU 口径（见 enhanceFaces 内注）：本检测只取 det 一个会话。
+    const QString detPath = modelsDir + QStringLiteral("/face/detection_Resnet50_Final.onnx");
+    OnnxSession *det = acquireSession(detPath, QStringLiteral("cpu"),
+                                      {sessionKey(detPath, QStringLiteral("cpu"))}, &error);
+    if (!det)
         return false;
-    }
     std::vector<Plane> img = imageToPlanes(input, /*bgr=*/true, 1.0);
     std::vector<FaceDet> faces;
-    if (!runRetinaFace(det, input.width(), input.height(), img, faces, error))
+    if (!runRetinaFace(*det, input.width(), input.height(), img, faces, error))
         return false;
     const FaceDet *best = nullptr;
     double bestArea = 0.0;

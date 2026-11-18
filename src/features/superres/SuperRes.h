@@ -47,15 +47,12 @@ QVector<MattingModelSpec> mattingModels();
 QVector<MattingModelSpec> scanExtraMattingModels(const QString &modelsRoot);
 MattingModelSpec mattingModelByKey(const QString &key);
 
-// 上色模型的 3 套输入/输出口径（归一化均已烘焙进导出的 ONNX 图，输入按字面喂即可）：
+// 上色模型的 2 套输入/输出口径（归一化均已烘焙进导出的 ONNX 图，输入按字面喂即可）：
 //   Ddcolor  —— DDColor 全族，3 通道灰度 RGB [0,1]，输出两平面 ab；边长按会话输入定
 //               （自家导出 512²、Qualcomm 官方导出 256²，动态尺寸回落 512²）
-//   Zhang    —— Zhang SIGGRAPH17（经典上色，Makistos/colorize 重导出），256² 输入，
-//               单通道 L [0,100]，输入名 "L"；SIGGRAPH17 导出多 hint_ab/hint_mask 两个
-//               输入（无提示点时全零），输出 1×2×256² ab（Tanh×110 已烘焙）
 //   Deoldify —— DeOldify artistic（老照片色彩浓郁），动态尺寸（须 16 的倍数，取 512²），
 //               3 通道灰度 RGB [0,1]，输入名 "gray"，输出 1×3×H×W RGB [0,1]（转 Lab 取 ab）
-enum class ColorizeKind { Ddcolor, Zhang, Deoldify };
+enum class ColorizeKind { Ddcolor, Deoldify };
 
 struct ColorizeModelSpec {
     QString key;

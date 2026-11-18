@@ -191,6 +191,12 @@ bool OnnxSession::create(const QString &modelPath, const QString &device)
         if (st) { ortStatusCheck(st, error_, "CreateSessionOptions"); return false; }
         st = g_api->SetIntraOpNumThreads(opts, int(std::thread::hardware_concurrency()));
         if (st) g_api->ReleaseStatus(st);
+        // 禁用 CPU BFC arena：它只增不减，会把单次推理的激活峰值留成会话常驻内存
+        //（实测 DDColor 一次推理后 arena 驻留 ~2.7GB，远大于权重本身）。会话现在跨
+        // 运行缓存（见 Pipelines.cpp 的 SessionCache），驻留必须收紧；偶发推理下
+        // 逐次堆分配的性能损失可忽略（与 FillModel cpuRt 同口径）。
+        st = g_api->DisableCpuMemArena(opts);
+        if (st) ortStatusCheck(st, error_, "DisableCpuMemArena");
         st = g_api->CreateSession(env_, wide.c_str(), opts, &session_);
         g_api->ReleaseSessionOptions(opts);
         if (st) { ortStatusCheck(st, error_, "CreateSession"); return false; }

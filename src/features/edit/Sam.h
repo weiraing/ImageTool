@@ -53,6 +53,8 @@ private:
     float scaleY_ = 1.0f;        // 原图 y → 模型 y（= 模型边高 / H，与原版 ctx->0xc4 同义）
 
     Backend backend_ = Backend::MobileSam;
+    bool encFp16_ = false;              // 两段模型各自探测，fp16 图 I/O 也要 fp16
+    bool decFp16_ = false;
     std::vector<float> embedding_;
     // SAM2 解码器还要吃两张高分辨率特征（MobileSAM 用不到）
     std::vector<float> highRes0_;

@@ -177,8 +177,6 @@ QString SuperResPage::colorizeModelLabel(const QString &key)
         return SuperResPage::tr("官方轻量（DDColor-qcom）");
     if (key == QLatin1String("deoldify"))
         return SuperResPage::tr("老照片浓郁（DeOldify）");
-    if (key == QLatin1String("zhang"))
-        return SuperResPage::tr("经典极速（SIGGRAPH17）");
     return SuperResPage::tr("细腻默认（DDColor）");
 }
 
@@ -190,13 +188,9 @@ QString SuperResPage::colorizeModelTip(const QString &key)
         return SuperResPage::tr("Qualcomm 官方导出：256² 输入比默认档快得多，效果接近默认档（约 216MB）");
     if (key == QLatin1String("deoldify"))
         return SuperResPage::tr("DeOldify artistic：老照片色彩浓郁有质感，约 128MB");
-    if (key == QLatin1String("zhang"))
-        return SuperResPage::tr("SIGGRAPH17 经典上色：68MB 极轻量，CPU 也很快");
     if (key.startsWith(QLatin1String("u:"))) {
         ColorizeKind kind;
         if (colorizeKindForFile(key.mid(2), kind)) {
-            if (kind == ColorizeKind::Zhang)
-                return SuperResPage::tr("SIGGRAPH17 口径（单通道 L 直喂）");
             if (kind == ColorizeKind::Deoldify)
                 return SuperResPage::tr("DeOldify 口径（灰度 RGB 直喂）");
             return SuperResPage::tr("DDColor 口径（512² 灰度 RGB）");
@@ -666,6 +660,8 @@ void SuperResPage::wireSignals()
         binder_.save();
         syncEngineButton();
         refreshEnv();
+        dmlProbeStarted_ = true;
+        startDeviceProbe();   // 换了模型目录，DML 可用性要按新模型重探
     });
 
     connect(files_, &ImageListPanel::imagesChanged, this, &SuperResPage::onImagesChanged);
@@ -787,14 +783,26 @@ void SuperResPage::onImagesChanged()
 void SuperResPage::refreshEnv()
 {
     // engineDir_ 是模型目录的唯一真源（按钮只显示它，bindPath 只读写它），不从别处回读。
-    OnnxSession::loadRuntime(QCoreApplication::applicationDirPath());
+    // ⚠️ 这里不 loadRuntime：构造期会调 refreshEnv，把 onnxruntime.dll 拉进进程（+17MB 模块
+    //    + 运行时堆）只是为了让「引擎就绪」标签查模型目录。dll 的加载挪到真正要建会话的
+    //    startDeviceProbe / onRun（loadRuntime 幂等，哪里要用哪里补）。
     const EngineEnv env = detectEngine(engineDir_);
     envReady_ = env.ready();
     envMissingCount_ = env.missing.size();
     envTip_ = envReady_ ? QDir::toNativeSeparators(env.modelsRoot)
                         : env.missing.join(QStringLiteral("；"));
     updateEnvLabel();
-    startDeviceProbe();
+}
+
+// 设备探测会为每块显卡建 ORT 会话、拉入 DirectML/D3D12 依赖链（启动时约 +114MB 映射、
+// +266MB 峰值），所以推迟到用户首次真正切到本页时才做；启动不碰 DML。
+void SuperResPage::showEvent(QShowEvent *event)
+{
+    WorkbenchPage::showEvent(event);
+    if (!dmlProbeStarted_) {
+        dmlProbeStarted_ = true;
+        startDeviceProbe();
+    }
 }
 
 // 探测用的模型：优先最小的抠图模型（纯卷积，DML 一定吃得下）；
@@ -887,6 +895,8 @@ void SuperResPage::startDeviceProbe()
     if (engine_->running())
         return;                  // 跑批中别抢显存，等下一次刷新（换目录 / 参数重置）
 
+    // 探测要在工作线程里建 ORT 会话：进页即装运行时（幂等）。启动不进本页就不加载。
+    OnnxSession::loadRuntime(QCoreApplication::applicationDirPath());
     const EngineEnv env = detectEngine(engineDir_);
     const QString model = probeModelPath(env);
     if (probeRoot_ != env.modelsRoot) {

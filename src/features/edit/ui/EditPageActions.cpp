@@ -52,13 +52,6 @@ void EditPage::onCropApply()
     canvas_->setCropRect(initialCropRect());
     canvas_->fitView();
 }
-void EditPage::onCropReset()
-{
-    if (session_.isEmpty())
-        return;
-    canvas_->setCropRect(QRectF(QPointF(0, 0), QSizeF(session_.image().size())));
-    refreshCropFields();
-}
 void EditPage::onRemoveRun()
 {
     if (session_.isEmpty() || busy_)

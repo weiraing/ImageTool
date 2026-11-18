@@ -105,6 +105,8 @@ signals:
     // ⚠️ 故意与 maskChanged/maskCommitted 分开：这里只是「有个新提示」，掩码还没产生。
     void smartPromptChanged();
     void cropRectChanged(const QRectF &r);
+    // 只有在框外重新拖成一个有效新框时发；拖手柄 / 整框平移 / 误触都不算。
+    void cropNewDrawFinished();
     void shapeFinished();
     void textBoxChanged(const QRectF &r);
     void zoomChanged(double zoom);

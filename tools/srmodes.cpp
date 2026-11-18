@@ -648,13 +648,12 @@ int main(int argc, char *argv[])
     }
 
     out << "\n=== 模式 color（黑白照上色）\n";
-    // 三档上色口径各跑一段：ddcolor 为基线对比图（compare_color.png），新增两档各出独立产物；
+    // 三档上色口径各跑一段：ddcolor 为基线对比图（compare_color.png），另两档各出独立产物；
     // 模型缺失的档跳过（不失败），与 superresgate 的口径一致。
     for (const auto &[kind, file, tag, title] : std::initializer_list<std::tuple<ColorizeKind, const char *, const char *, const char *>>{
              { ColorizeKind::Ddcolor, "ddcolor_modelscope.onnx", "color", "ddcolor" },
              { ColorizeKind::Ddcolor, "ddcolor_qcom_fp32.onnx", "color_qcom", "qcom" },
              { ColorizeKind::Deoldify, "deoldify_artistic_fp16.onnx", "color_deoldify", "deoldify" },
-             { ColorizeKind::Zhang, "zhang_siggraph17_fp16.onnx", "color_zhang", "zhang" },
          }) {
         const QString path = env.modelsRoot + QStringLiteral("/colorize/") + QLatin1String(file);
         if (!QFileInfo::exists(path)) {
@@ -689,7 +688,7 @@ int main(int argc, char *argv[])
         labeledRow({QStringLiteral("灰度输入"), QStringLiteral("上色输出")},
                    {colIn, res}, 256).save(outDir + QStringLiteral("/compare_%1.png").arg(QLatin1String(tag)));
     }
-    out << "  → compare_color.png（ddcolor 基线）/ compare_color_qcom.png / compare_color_deoldify.png / compare_color_zhang.png\n";
+    out << "  → compare_color.png（ddcolor 基线）/ compare_color_qcom.png / compare_color_deoldify.png\n";
 
     out << "\n=== 汇总：通过 " << pass << " 项，失败 " << fail << " 项\n";
     out << "结果图在 " << outDir << "\n";

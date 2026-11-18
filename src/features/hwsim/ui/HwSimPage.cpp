@@ -50,6 +50,7 @@
 #include <QSizePolicy>
 #include <QTimer>
 #include <QSpinBox>
+#include <QShowEvent>
 #include <QTransform>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -201,10 +202,8 @@ HwSimPage::HwSimPage(QWidget *parent)
     refreshAssetCombos();
     refreshPresets();
 
-    refreshFontFromPath();
-    refreshBackgroundFromPath();
-    syncBackgroundPreview();
-    updateDerivedHints();
+    // 字体注册 / 底图解码 / 纸张预览 / 派生提示全部推迟到首次显示（见 deferredVisualInit）：
+    // 本页构造完只是躺在栈里，用户切到它之前不需要占用这些内存。
 }
 
 HwSimPage::~HwSimPage()
@@ -214,6 +213,25 @@ HwSimPage::~HwSimPage()
     renderJob_.waitForFinished();
     exportJob_.setOnFinished(nullptr);
     exportJob_.waitForFinished();
+}
+
+void HwSimPage::showEvent(QShowEvent *event)
+{
+    WorkbenchPage::showEvent(event);
+    if (!visualInitDone_) {
+        visualInitDone_ = true;
+        deferredVisualInit();
+    }
+}
+
+// 构造期推迟过来的四步（原构造末尾顺序原样搬来）：注册字体、解底图、纸张预览、派生提示。
+// loadInitialFiles / 下拉换选等用户路径仍会各自调用这几步，互不依赖此标记。
+void HwSimPage::deferredVisualInit()
+{
+    refreshFontFromPath();
+    refreshBackgroundFromPath();
+    syncBackgroundPreview();
+    updateDerivedHints();
 }
 
 

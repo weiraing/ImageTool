@@ -60,7 +60,7 @@ public:
                     std::vector<std::vector<float>> &outputs);
 
     // fp16 常驻图（fp16-onnx 转换后 I/O 也是 fp16）的输入口径探测：runMulti 会自动转码，
-    // runGeneric 不会 —— 多输入模型（如上色 Zhang 的 hint 两件）须按会话口径手动编码。
+    // runGeneric 不会 —— 多输入模型（如智能笔 SAM2 的四路输入）须按会话口径手动编码。
     bool inputFp16() const { return inputDtype_ == kDtypeFloat16; }
     static std::vector<uint16_t> halfEncode(const std::vector<float> &data);
 

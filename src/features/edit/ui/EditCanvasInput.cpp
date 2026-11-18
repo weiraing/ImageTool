@@ -160,6 +160,8 @@ void EditCanvas::mouseReleaseEvent(QMouseEvent *event)
             // 点了一下没拖（或拖得太扁）= 误触，恢复按下时的老框，别把裁剪框弄没。
             if (crop_.width() < 8 || crop_.height() < 8)
                 crop_ = cropStartRect_;
+            else
+                emit cropNewDrawFinished();
             emit cropRectChanged(crop_);
             update();
             return;

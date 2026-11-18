@@ -84,7 +84,9 @@ private:
     void buildTypeBar();                        // 顶部类型标签栏 + 保存印章按钮
     void buildWorkArea();                       // 左预览 + 右参数区的三区骨架
     void applyTypeUi(seal::Shape shape);        // 切 tab 的纯 UI 联动（栈页 + 标题，不触渲染）
-    void loadBundledFonts();                    // data/seal/fonts 站方篆隶书法注册进应用字体表
+    void loadBundledFonts();                    // 扫 data/seal/fonts 取家族名（不驻留字体，见 bundledFontPaths_）
+    void ensureSelectedBundledFonts();          // 把三个字体下拉当前选中的打包字体注册进应用字体表
+    void ensureBundledFontLoaded(const QString &family);
 
     // ── 连线与绑定 ──
     void wireSignals();                         // 全页 connect 集中地 + 防抖/落盘口径
@@ -251,6 +253,11 @@ private:
     QString patternDir_;                               // <data>/seal/patterns 中心贴图目录
     QString shapesDir_;                                // <data>/seal/shapes 私章印蜕模板目录
     QVector<QPair<QString, QString>> personalFonts_;   // 打包字体（显示名=文件名茎, family）
+    // 启动内存优化：站方字体共 ~86MB，构造期全部 addApplicationFont 会让进程常驻 +200MB 级
+    // （Qt freetype 把字体数据整个读进内存）。改为扫描期只取家族名，选到谁（下拉当前值 /
+    // 渲染前兜底）才注册谁；家族名 → 文件路径在扫描期记下，注册 id 记录在此防重复注册。
+    QHash<QString, QString> bundledFontPaths_;   // 家族名 → 字体文件路径
+    QHash<QString, int> bundledFontIds_;         // 家族名 → addApplicationFont 返回 id（已驻留）
     QString outDir_;
     seal::Shape shape_ = seal::Shape::Round;
 

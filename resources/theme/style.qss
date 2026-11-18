@@ -25,11 +25,8 @@ border-right: 1px solid {{border}};
 }
 #Brand { background: transparent; }
 #BrandMark {
-background: {{accent}};
-border-radius: 8px;
-color: #FFFFFF;
-font-size: 15px;
-font-weight: 700;
+background: transparent;
+border: none;
 }
 #BrandTitle {
 font-size: 13px;
