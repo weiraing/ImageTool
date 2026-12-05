@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/seam">
+        <file alias="facefinder">data/facefinder</file>
+        <file alias="face_sample.jpg">data/face_sample.jpg</file>
+    </qresource>
+</RCC>
