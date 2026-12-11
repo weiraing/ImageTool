@@ -50,34 +50,55 @@ ImageTool 是一个纯本地的 Windows 桌面图像工具，把日常零散的�
 
 ## 界面预览
 
-按左侧边栏顺序，一个模块一张实机截图；都是真实运行、本地模型推理的窗口，没有做示意图。
+按左侧边栏顺序，一个模块一行；都是真实运行、本地模型推理的窗口，没有做示意图。
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="assets/screenshots/01-edit.jpg" alt="图像编辑"><br><b>图像编辑</b>：选区框住要去的飞鸟，抹除模式列出 11 档（平铺 / 边缘 / 纹理 / 取样 / MAT / big-lama / LaMa / 动漫 / AOT-GAN / MI-GAN）</td>
-    <td width="50%" valign="top"><img src="assets/screenshots/02-improcess.jpg" alt="图像处理"><br><b>图像处理</b>：一次拖进多张图，右侧改尺寸、压缩、定位、水印、边框，底部缩略图列表可拖拽排序</td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="assets/screenshots/03-superres.jpg" alt="图像超分与增强"><br><b>图像超分与增强</b>：超分放大、抠图、人像增强、黑白上色四种模式共用一套画布，右上角显示当前推理设备</td>
-    <td valign="top"><img src="assets/screenshots/04-mosaic.jpg" alt="马赛克拼图"><br><b>马赛克拼图</b>：用两千多块小图拼出整幅大图，可调画布规格、镶元样式、块数与颜色匹配</td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="assets/screenshots/05-shape.jpg" alt="形状拼图"><br><b>形状拼图</b>：23 张照片沿蝴蝶轮廓铺开，每张带白边可拖动旋转，也能用文字轮廓</td>
-    <td valign="top"><img src="assets/screenshots/06-seam.gif" alt="内容感知缩放"><br><b>内容感知缩放</b>（动图）：宽度改到 79%，红线是正在被移除的 seam，人像与文字可标注为保护</td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="assets/screenshots/07-style-lineart.jpg" alt="图像风格化 线稿图"><br><b>图像风格化 · 线稿图</b>：XDoG 边缘检测，线条强度、阴影填充、锐度可调，一键出白线黑底 / 黑线白底</td>
-    <td valign="top"><img src="assets/screenshots/07-style-triangle.jpg" alt="图像风格化 三角画"><br><b>图像风格化 · 三角画</b>：Delaunay 三角剖分做低多边形，顶点数、边缘系数、噪点可调</td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="assets/screenshots/08-idphoto.jpg" alt="证件照制作"><br><b>证件照制作</b>：抠图换背景后按 2 寸规格裁切，排版打印一次铺 8 张，可导出排版图</td>
-    <td valign="top"><img src="assets/screenshots/09-docclean.jpg" alt="文档漂白矫正"><br><b>文档漂白矫正</b>：扫描件漂白并保留红蓝笔迹，去麻点、A4 / B5 规格化、切除与旋转，结果直接落子目录</td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="assets/screenshots/10-hwsim.jpg" alt="手写模拟"><br><b>手写模拟</b>：把文字渲染成手写稿，字体、纸张、字距行距与竖排方向都可调，支持多页导出</td>
-    <td valign="top"><img src="assets/screenshots/11-seal.jpg" alt="电子印章制作"><br><b>电子印章制作</b>：圆章 / 椭圆章 / 方章 / 私章，公司名沿弧线排布，带防伪码与做旧，导出透明 PNG</td>
-  </tr>
-</table>
+**图像编辑**：选区框住要去的飞鸟，抹除模式列出 11 档（平铺 / 边缘 / 纹理 / 取样 / MAT / big-lama / LaMa / 动漫 / AOT-GAN / MI-GAN）。
+
+<img src="assets/screenshots/01-edit.jpg" alt="图像编辑" width="100%">
+
+**图像处理**：一次拖进多张图，右侧改尺寸、压缩、定位、水印、边框，底部缩略图列表可拖拽排序。
+
+<img src="assets/screenshots/02-improcess.jpg" alt="图像处理" width="100%">
+
+**图像超分与增强**：超分放大、抠图、人像增强、黑白上色四种模式共用一套画布，右上角显示当前推理设备。
+
+<img src="assets/screenshots/03-superres.jpg" alt="图像超分与增强" width="100%">
+
+**马赛克拼图**：用两千多块小图拼出整幅大图，可调画布规格、镶元样式、块数与颜色匹配。
+
+<img src="assets/screenshots/04-mosaic.jpg" alt="马赛克拼图" width="100%">
+
+**形状拼图**：23 张照片沿蝴蝶轮廓铺开，每张带白边可拖动旋转，也能用文字轮廓。
+
+<img src="assets/screenshots/05-shape.jpg" alt="形状拼图" width="100%">
+
+**内容感知缩放**（动图）：宽度改到 79%，红线是正在被移除的 seam，人像与文字可标注为保护。
+
+<img src="assets/screenshots/06-seam.gif" alt="内容感知缩放" width="100%">
+
+**图像风格化 · 线稿图**：XDoG 边缘检测，线条强度、阴影填充、锐度可调，一键出白线黑底 / 黑线白底。
+
+<img src="assets/screenshots/07-style-lineart.jpg" alt="图像风格化 线稿图" width="100%">
+
+**图像风格化 · 三角画**：Delaunay 三角剖分做低多边形，顶点数、边缘系数、噪点可调。
+
+<img src="assets/screenshots/07-style-triangle.jpg" alt="图像风格化 三角画" width="100%">
+
+**证件照制作**：抠图换背景后按 2 寸规格裁切，排版打印一次铺 8 张，可导出排版图。
+
+<img src="assets/screenshots/08-idphoto.jpg" alt="证件照制作" width="100%">
+
+**文档漂白矫正**：扫描件漂白并保留红蓝笔迹，去麻点、A4 / B5 规格化、切除与旋转，结果直接落子目录。
+
+<img src="assets/screenshots/09-docclean.jpg" alt="文档漂白矫正" width="100%">
+
+**手写模拟**：把文字渲染成手写稿，字体、纸张、字距行距与竖排方向都可调，支持多页导出。
+
+<img src="assets/screenshots/10-hwsim.jpg" alt="手写模拟" width="100%">
+
+**电子印章制作**：圆章 / 椭圆章 / 方章 / 私章，公司名沿弧线排布，带防伪码与做旧，导出透明 PNG。
+
+<img src="assets/screenshots/11-seal.jpg" alt="电子印章制作" width="100%">
 
 ## 下载与安装
 
