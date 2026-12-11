@@ -50,24 +50,34 @@ ImageTool 是一个纯本地的 Windows 桌面图像工具，把日常零散的�
 
 ## 界面预览
 
-**图像超分与增强**：超分放大、抠图、人像增强、黑白上色四种模式共用一套画布与参数区。
-
-<img src="assets/screenshots/02-superres.jpg" alt="图像超分与增强" width="100%">
+按左侧边栏顺序，一个模块一张实机截图；都是真实运行、本地模型推理的窗口，没有做示意图。
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/screenshots/01-improcess.jpg" alt="图像处理"><br><b>图像处理</b>：批量改尺寸、压缩、水印、边框、无损优化</td>
-    <td width="50%"><img src="assets/screenshots/03-idphoto.jpg" alt="证件照制作"><br><b>证件照制作</b>：抠图换背景、磨皮、按规格裁切、排版打印</td>
+    <td width="50%" valign="top"><img src="assets/screenshots/01-edit.jpg" alt="图像编辑"><br><b>图像编辑</b>：选区框住要去的飞鸟，抹除模式列出 11 档（平铺 / 边缘 / 纹理 / 取样 / MAT / big-lama / LaMa / 动漫 / AOT-GAN / MI-GAN）</td>
+    <td width="50%" valign="top"><img src="assets/screenshots/02-improcess.jpg" alt="图像处理"><br><b>图像处理</b>：一次拖进多张图，右侧改尺寸、压缩、定位、水印、边框，底部缩略图列表可拖拽排序</td>
   </tr>
   <tr>
-    <td><img src="assets/screenshots/04-edit.jpg" alt="图像编辑"><br><b>图像编辑</b>：裁剪、文字、滤镜、AI 抹除、智能笔</td>
-    <td><img src="assets/screenshots/05-seal.jpg" alt="电子印章制作"><br><b>电子印章制作</b>：圆章、椭圆章、方章、私章，导出透明 PNG</td>
+    <td valign="top"><img src="assets/screenshots/03-superres.jpg" alt="图像超分与增强"><br><b>图像超分与增强</b>：超分放大、抠图、人像增强、黑白上色四种模式共用一套画布，右上角显示当前推理设备</td>
+    <td valign="top"><img src="assets/screenshots/04-mosaic.jpg" alt="马赛克拼图"><br><b>马赛克拼图</b>：用两千多块小图拼出整幅大图，可调画布规格、镶元样式、块数与颜色匹配</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="assets/screenshots/05-shape.jpg" alt="形状拼图"><br><b>形状拼图</b>：23 张照片沿蝴蝶轮廓铺开，每张带白边可拖动旋转，也能用文字轮廓</td>
+    <td valign="top"><img src="assets/screenshots/06-seam.gif" alt="内容感知缩放"><br><b>内容感知缩放</b>（动图）：宽度改到 79%，红线是正在被移除的 seam，人像与文字可标注为保护</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="assets/screenshots/07-style-lineart.jpg" alt="图像风格化 线稿图"><br><b>图像风格化 · 线稿图</b>：XDoG 边缘检测，线条强度、阴影填充、锐度可调，一键出白线黑底 / 黑线白底</td>
+    <td valign="top"><img src="assets/screenshots/07-style-triangle.jpg" alt="图像风格化 三角画"><br><b>图像风格化 · 三角画</b>：Delaunay 三角剖分做低多边形，顶点数、边缘系数、噪点可调</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="assets/screenshots/08-idphoto.jpg" alt="证件照制作"><br><b>证件照制作</b>：抠图换背景后按 2 寸规格裁切，排版打印一次铺 8 张，可导出排版图</td>
+    <td valign="top"><img src="assets/screenshots/09-docclean.jpg" alt="文档漂白矫正"><br><b>文档漂白矫正</b>：扫描件漂白并保留红蓝笔迹，去麻点、A4 / B5 规格化、切除与旋转，结果直接落子目录</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="assets/screenshots/10-hwsim.jpg" alt="手写模拟"><br><b>手写模拟</b>：把文字渲染成手写稿，字体、纸张、字距行距与竖排方向都可调，支持多页导出</td>
+    <td valign="top"><img src="assets/screenshots/11-seal.jpg" alt="电子印章制作"><br><b>电子印章制作</b>：圆章 / 椭圆章 / 方章 / 私章，公司名沿弧线排布，带防伪码与做旧，导出透明 PNG</td>
   </tr>
 </table>
-
-**手写模拟**：选字体与纸张底图，把文字渲染成手写稿，支持多页导出。
-
-<img src="assets/screenshots/06-hwsim.jpg" alt="手写模拟" width="100%">
 
 ## 下载与安装
 
@@ -205,6 +215,7 @@ imtool_core  →  imtool_infer  →  imtool_algo  →  imtool_ui  →  imtool_pa
 │   ├── ui/         通用控件、主题、画布、缩略图列表、撤销栈
 │   └── features/   11 个功能模块（每个分算法层与 ui 层）
 ├── resources/      图标、主题、模板素材
+├── assets/         README 用的界面截图
 ├── third_party/    第三方依赖（不入库，构建前生成）
 ├── models/         模型（不入库）
 ├── tools/          命令行门禁、模型转换与下载脚本
@@ -298,8 +309,8 @@ GitHub 单个 Release 附件上限 2 GiB，而模型总量约 4.3 GiB，`rembg` 
 
 **关于告别。** 这是我最后一个作品。写完它，就当给自己的学生生涯画一个句号——从第一次写 `Hello World` 到现在，这是我交出的最后一份作业，只是不会再有人批改。之后我就要和计算机这个行业告别了。说是告别其实有点抬举自己：水平不足，严格讲连门都还没入，顶多算在门口张望了一阵。
 
-**关于迷茫。** 我依然觉得把复杂的事情做简单是件很浪漫的事，只是这份浪漫给我的快乐在变少，而它要求我付出的东西在变多。至于以后做什么，我是真的不知道——这个时代变得比我学会它的速度还快，今天还算本事的东西，明天可能只是某个产品里的一个按钮。最坏的情况下，我大概要去流水线上拧螺丝了。如果有谁恰好知道哪家厂的螺丝比较好打、班次还算人性，欢迎在 issue 里告诉我，我会认真记下来。
+**关于迷茫。** 都说时代的尘埃落在每个人的身上都是一座大山，事实也的确如此，毕竟热爱也填不饱肚子。如果有谁恰好知道哪家厂的螺丝比较好打、请告诉我😂，我会认真记下来。
 
-**关于后续。** 这个仓库不会再有大功能更新。明显的缺陷、安全问题、依赖失效我会修，新需求基本不会再接；issue 和 PR 可能回得很慢，请见谅。代码就留在这里，谁需要谁拿去用，能改就改，不必问我。
+**关于后续。** 这个仓库不会再有大功能更新，新需求基本不会再接；issue 和 PR 可能也不会了，请见谅（可能正在打螺丝没时间）。代码就留在这里，谁需要谁拿去用，能改就改，不必问我。
 
 如果它帮你省下过一个下午，那这个项目就没有白做。
