@@ -39,8 +39,11 @@ fetch_gh() {
 fetch_gh "strukturag/libheif" "v$VER_HEIF" "third_party/_dl/libheif-$VER_HEIF.tar.gz"
 fetch_gh "strukturag/libde265" "v$VER_DE265" "third_party/_dl/libde265-$VER_DE265.tar.gz"
 
-[ -d third_party/libheif ] || tar xzf "third_party/_dl/libheif-$VER_HEIF.tar.gz" -C third_party/
-[ -d third_party/libde265 ] || tar xzf "third_party/_dl/libde265-$VER_DE265.tar.gz" -C third_party/
+mkdir -p third_party/libheif third_party/libde265
+[ -f third_party/libheif/CMakeLists.txt ] \
+    || tar xzf "third_party/_dl/libheif-$VER_HEIF.tar.gz" -C third_party/libheif --strip-components=1
+[ -f third_party/libde265/CMakeLists.txt ] \
+    || tar xzf "third_party/_dl/libde265-$VER_DE265.tar.gz" -C third_party/libde265 --strip-components=1
 
 cmake -S third_party/libde265 -B third_party/_build-de265 -G Ninja \
     -DCMAKE_MAKE_PROGRAM="$NINJA" -DCMAKE_C_COMPILER="$GCC" -DCMAKE_CXX_COMPILER="$GXX" \
