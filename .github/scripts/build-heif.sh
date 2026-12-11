@@ -7,14 +7,19 @@ cd "$SCRIPT_DIR/../.."
 VER_HEIF=1.23.7
 VER_DE265=1.1.3
 QT_ROOT="${QT_ROOT_DIR:-}"
-if [ -z "$QT_ROOT" ]; then
-    echo "QT_ROOT_DIR is required" >&2
+TOOLS_ROOT="${IQTA_TOOLS:-}"
+if [ -z "$TOOLS_ROOT" ] && [ -n "$QT_ROOT" ]; then
+    root="${QT_ROOT//\\//}"
+    TOOLS_ROOT="$(dirname "$(dirname "$root")")/Tools"
+fi
+if [ -z "$TOOLS_ROOT" ]; then
+    echo "IQTA_TOOLS (or QT_ROOT_DIR) is required" >&2
     exit 1
 fi
 
-GCC="$QT_ROOT/Tools/mingw1310_64/bin/gcc.exe"
-GXX="$QT_ROOT/Tools/mingw1310_64/bin/g++.exe"
-NINJA="$QT_ROOT/Tools/Ninja/ninja.exe"
+GCC="$TOOLS_ROOT/mingw1310_64/bin/gcc.exe"
+GXX="$TOOLS_ROOT/mingw1310_64/bin/g++.exe"
+NINJA="$TOOLS_ROOT/Ninja/ninja.exe"
 DIST="$(cygpath -m "$PWD")/third_party/heif-dist"
 
 mkdir -p third_party/_dl
