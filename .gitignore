@@ -23,6 +23,8 @@ cmake-build-*/
 tools/*
 !tools/sync_resources.cmake
 release/
+!/.github/release/
+!/.github/release/**
 tmp/
 .zcode
 .agents
