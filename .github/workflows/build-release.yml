@@ -83,12 +83,13 @@ jobs:
         shell: pwsh
         run: |
           $qt = '${{ steps.qt.outputs.qt-root-dir }}'
-          $tools = $env:IQTA_TOOLS
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue) -and $env:IQTA_TOOLS) {
+              $candidate = Join-Path $env:IQTA_TOOLS 'Ninja/ninja.exe'
+              if (Test-Path $candidate) { $env:PATH = (Split-Path $candidate) + ';' + $env:PATH }
+          }
+          Get-Command ninja, gcc, g++ | Select-Object Name, Source | Format-Table -AutoSize
           cmake -S . -B build -G Ninja `
             "-DCMAKE_PREFIX_PATH=$qt" `
-            "-DCMAKE_MAKE_PROGRAM=$tools/Ninja/ninja.exe" `
-            "-DCMAKE_C_COMPILER=$tools/mingw1310_64/bin/gcc.exe" `
-            "-DCMAKE_CXX_COMPILER=$tools/mingw1310_64/bin/g++.exe" `
             -DCMAKE_BUILD_TYPE=Release `
             -DBUILD_CORE_TEST=OFF
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

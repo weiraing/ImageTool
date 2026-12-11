@@ -17,9 +17,20 @@ if [ -z "$TOOLS_ROOT" ]; then
     exit 1
 fi
 
-GCC="$TOOLS_ROOT/mingw1310_64/bin/gcc.exe"
-GXX="$TOOLS_ROOT/mingw1310_64/bin/g++.exe"
-NINJA="$TOOLS_ROOT/Ninja/ninja.exe"
+MINGW_BIN="$TOOLS_ROOT/mingw1310_64/bin"
+if [ -d "$MINGW_BIN" ]; then
+    export PATH="$(cygpath -u "$MINGW_BIN" 2>/dev/null || echo "$MINGW_BIN"):$PATH"
+fi
+GCC=gcc
+GXX=g++
+NINJA="$(command -v ninja || true)"
+if [ -z "$NINJA" ]; then
+    NINJA="$TOOLS_ROOT/Ninja/ninja.exe"
+fi
+if [ ! -f "$NINJA" ]; then
+    echo "ninja not found" >&2
+    exit 1
+fi
 DIST="$(cygpath -m "$PWD")/third_party/heif-dist"
 
 mkdir -p third_party/_dl
