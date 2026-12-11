@@ -1,6 +1,8 @@
 #include "features/idphoto/ui/FrameCutDialog.h"
 
 #include "ui/ImageCanvas.h"
+#include "ui/widgets/DialogStyle.h"
+#include "ui/widgets/DialogSize.h"
 
 #include <QColor>
 #include <QFrame>
@@ -41,23 +43,20 @@ FrameCutDialog::FrameCutDialog(const QImage &image, double aspect,
     headRow->setSpacing(8);
     auto *tip = new QLabel(FrameCutDialog::tr("拖动裁切框，双击图像完成裁切"), this);
     tip->setObjectName(QStringLiteral("Lbl_Tip"));
-    tip->setStyleSheet(QStringLiteral("color:#5F646C;font-size:12px;"));
+    tip->setStyleSheet(ui::dialogStyle::guide());
     headRow->addWidget(tip);
     headRow->addStretch(1);
     auto *hint = new QLabel(FrameCutDialog::tr("双击完成"), this);
     hint->setObjectName(QStringLiteral("Lbl_Hint"));
-    hint->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#2F6FEB;border-radius:4px;"
-        "padding:2px 8px;font-size:11px;font-weight:600;"));
+    hint->setStyleSheet(ui::dialogStyle::badge());
     headRow->addWidget(hint);
     root->addLayout(headRow);
 
     // ⚠️ 不插裸 QWidget：容器给 objectName + 控件级 QSS，免得吃全局 QWidget{background}。
     auto *frame = new QFrame(this);
     frame->setObjectName(QStringLiteral("FrameCanvasWrap"));
-    frame->setStyleSheet(QStringLiteral(
-        "QFrame#FrameCanvasWrap{border:1px solid #D2D4D9;border-radius:6px;"
-        "background:#F0F1F3;}"));
+    frame->setStyleSheet(ui::dialogStyle::canvasFrame(
+        QStringLiteral("QFrame#FrameCanvasWrap")));
     auto *frameLay = new QHBoxLayout(frame);
     frameLay->setContentsMargins(1, 1, 1, 1);
     canvas_ = new ImageCanvas(frame);
@@ -107,8 +106,7 @@ FrameCutDialog::FrameCutDialog(const QImage &image, double aspect,
     sep->setObjectName(QStringLiteral("OpsSep"));
     sep->setFrameShape(QFrame::HLine);
     sep->setFixedHeight(1);
-    sep->setStyleSheet(QStringLiteral(
-        "QFrame#OpsSep{background:#E4E5E8;border:0;min-height:1px;max-height:1px;}"));
+    sep->setStyleSheet(ui::dialogStyle::separator());
     root->addWidget(sep);
 
     auto *bottom = new QHBoxLayout;
@@ -116,27 +114,16 @@ FrameCutDialog::FrameCutDialog(const QImage &image, double aspect,
     bottom->setSpacing(6);
     zoomLbl_ = new QLabel(this);
     zoomLbl_->setObjectName(QStringLiteral("Pnl_Zoom"));
-    zoomLbl_->setStyleSheet(QStringLiteral(
-        "QLabel#Pnl_Zoom{background:transparent;color:#5F646C;font-size:12px;border:0;}"));
+    zoomLbl_->setStyleSheet(ui::dialogStyle::guide());
     bottom->addWidget(zoomLbl_);
     bottom->addStretch(1);
 
-    const QString btnStyle = QStringLiteral(
-        "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
-        "padding:3px 12px;min-height:20px;}"
-        "QPushButton:hover{border-color:#2F6FEB;color:#1E5AD6;}"
-        "QPushButton:pressed{background:#E9F0FE;}"
-        "QPushButton:disabled{color:#9AA0A8;background:#F0F1F3;border-color:#E4E5E8;}");
     auto *cancel = new QPushButton(FrameCutDialog::tr("取  消"), this);
     cancel->setObjectName(QStringLiteral("Btn_Cancel"));
-    cancel->setStyleSheet(btnStyle);
+    cancel->setStyleSheet(ui::dialogStyle::button());
     okBtn_ = new QPushButton(FrameCutDialog::tr("确  定"), this);
     okBtn_->setObjectName(QStringLiteral("Btn_Ok"));
-    okBtn_->setStyleSheet(QStringLiteral(
-        "QPushButton#Btn_Ok{background:#2F6FEB;color:#FFFFFF;border:1px solid #2F6FEB;"
-        "border-radius:5px;padding:3px 14px;min-height:20px;font-weight:600;}"
-        "QPushButton#Btn_Ok:hover{background:#1E5AD6;border-color:#1E5AD6;}"
-        "QPushButton#Btn_Ok:pressed{background:#1747B0;border-color:#1747B0;}"));
+    okBtn_->setStyleSheet(ui::dialogStyle::primaryButton());
     okBtn_->setDefault(true);
     bottom->addWidget(cancel);
     bottom->addWidget(okBtn_);
@@ -149,7 +136,7 @@ FrameCutDialog::FrameCutDialog(const QImage &image, double aspect,
     connect(canvas_, &ImageCanvas::zoomChanged, this, &FrameCutDialog::syncZoom);
 
     syncZoom();
-    resize(484, 560);
+    ui::fixDialogSize(this, 484, 560);
 }
 
 void FrameCutDialog::syncZoom()

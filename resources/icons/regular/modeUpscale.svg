@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<defs>
+<clipPath id="photoClip"><rect x="4" y="10" width="40" height="32" rx="5"/></clipPath>
+</defs>
+<!-- 照片底板 -->
+<rect x="4" y="10" width="40" height="32" rx="5"
+fill="none" stroke="#6366f1" stroke-width="2.5"/>
+<!-- 左半：低清像素块（模糊感） -->
+<g clip-path="url(#photoClip)">
+<rect x="4" y="10" width="12" height="8" fill="#cbd5e1"/>
+<rect x="16" y="10" width="12" height="8" fill="#94a3b8"/>
+<rect x="4" y="18" width="12" height="8" fill="#94a3b8"/>
+<rect x="16" y="18" width="12" height="8" fill="#cbd5e1"/>
+<!-- 分界渐变带 -->
+<rect x="20" y="10" width="8" height="32" fill="#7dd3fc" opacity="0.25"/>
+</g>
+<!-- 右半：清晰图像（山 + 太阳） -->
+<g clip-path="url(#photoClip)">
+<circle cx="36" cy="17" r="3.5" fill="#fbbf24"/>
+<path d="M24 42l8-12 6 7 6-5v8a4 4 0 0 1-4 4H24z"
+fill="#10b981" stroke="none"/>
+</g>
+<!-- 箭头：从低清到高清的方向指示 -->
+<path d="M14 26h7m0 0l-3-3m3 3l-3 3"
+stroke="#4f46e5" stroke-width="2.5"
+stroke-linecap="rect" stroke-linejoin="round"
+transform="rotate(0 17 26)"/>
+</svg>

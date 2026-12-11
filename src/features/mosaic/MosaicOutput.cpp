@@ -5,13 +5,12 @@
 namespace algo {
 
 QString mosaicOutputPath(const QString &dir, const QString &stem, const QString &suffix,
-                         const QString &ext, bool newFileMode,
-                         const std::function<bool(const QString &)> &exists)
+                         const QString &ext, const std::function<bool(const QString &)> &exists)
 {
     QString path = dir + QLatin1Char('/') + stem + suffix
                    + QLatin1Char('.') + ext;
 
-    if (newFileMode && exists(path)) {
+    if (exists(path)) {
         for (int n = 2; n < 1000; ++n) {
             const QString cand = dir + QLatin1Char('/')
                                  + QStringLiteral("%1%2_%3.%4")

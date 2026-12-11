@@ -15,10 +15,10 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName(QStringLiteral("ImageTool"));
 
     // 配置 / 数据 / 缓存一律落在软件运行目录下（便携化，不写注册表）。
-    // 必须在 Theme::apply 之前 —— 主题的箭头位图就缓存到 cache/theme。
-    AppConfig::ensureDirs();
+    // 必须在 theme::apply 之前 —— 主题的箭头位图就缓存到 cache/theme。
+    appconfig::ensureDirs();
 
-    Theme::apply(&app);
+    theme::apply(&app);
 
     MainWindow window;
     window.show();

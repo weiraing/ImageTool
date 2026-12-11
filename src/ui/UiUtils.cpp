@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
@@ -20,6 +21,7 @@
 #include <QPrinter>
 #include <QProcess>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QDesktopServices>
 #include <QDir>
 #include <QSizePolicy>
@@ -27,6 +29,18 @@
 #include <QUrl>
 
 namespace ui {
+
+QScrollArea *wrapParamScroll(QWidget *page)
+{
+    auto *scroll = new QScrollArea;
+    scroll->setObjectName(QStringLiteral("ParamScroll"));
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(page);
+    return scroll;
+}
 
 namespace {
 
@@ -210,7 +224,7 @@ QLabel *attachUnitSuffixImpl(QWidget *host, const QString &unit)
     //    ID 选择器，会被 QGroupBox QLabel 按默认深色画；控件级样式表优先级最高，最稳。
     label->setStyleSheet(QStringLiteral("color: %1; background: transparent;"
                                         " font-size: 8pt; padding: 0px;")
-                             .arg(QLatin1String(Theme::kTextMuted)));
+                             .arg(QLatin1String(theme::kTextMuted)));
 
     // 数值水平居中；居中区域由 placeUnitSuffix 用右 text margin 收到「单位左缘前」——
     // 有单位 = 在「框左缘～单位左缘」一段内居中（宽值如 115.00 不会挤到单位），无单位 = 全框居中。
@@ -284,7 +298,7 @@ QString defaultOutputDir(const QString &picked, const QString &sourcePath,
     if (!picked.isEmpty())
         return picked;
 
-    const QString base = sourcePath.isEmpty() ? AppConfig::rootDir()
+    const QString base = sourcePath.isEmpty() ? appconfig::rootDir()
                                               : QFileInfo(sourcePath).absolutePath();
     return base + QLatin1Char('/') + subdirName;
 }
@@ -353,7 +367,7 @@ namespace {
 class IconStateFilter : public QObject
 {
 public:
-    IconStateFilter(QPushButton *btn, const QString &glyph, int px,
+    IconStateFilter(QAbstractButton *btn, const QString &glyph, int px,
                     QColor normal, QColor disabled, QColor checked)
         : QObject(btn), btn_(btn), glyph_(glyph), px_(px)
         , normal_(std::move(normal)), disabled_(std::move(disabled))
@@ -385,10 +399,10 @@ private:
             c = disabled_;
         else if (checked_.isValid() && btn_->isChecked())
             c = checked_;
-        btn_->setIcon(Theme::iconDual(glyph_, px_, c, disabled_));
+        btn_->setIcon(theme::iconDual(glyph_, px_, c, disabled_));
     }
 
-    QPointer<QPushButton> btn_;
+    QPointer<QAbstractButton> btn_;
     QString glyph_;
     int px_;
     QColor normal_;
@@ -398,7 +412,7 @@ private:
 
 } // namespace
 
-void paintIconOnState(QPushButton *btn, const QString &glyph, int px,
+void paintIconOnState(QAbstractButton *btn, const QString &glyph, int px,
                       const QColor &normal, const QColor &disabled,
                       const QColor &checked)
 {
@@ -406,6 +420,114 @@ void paintIconOnState(QPushButton *btn, const QString &glyph, int px,
         return;
     btn->setIconSize(QSize(px, px));
     new IconStateFilter(btn, glyph, px, normal, disabled, checked);
+}
+
+// 单色图标 + 三态换色：常态主文字色、悬停灰度再亮一档、按下强调色、禁用淡化。
+// QSS 接管后 QIcon 的 Mode 不生效，跟 IconStateFilter 一样靠事件主动换。
+class MonoIconStateFilter : public QObject
+{
+public:
+    MonoIconStateFilter(QPushButton *btn, const QString &glyph, int px, bool offWhenChecked,
+                        bool accentWhenChecked)
+        : QObject(btn), btn_(btn), glyph_(glyph), px_(px), offWhenChecked_(offWhenChecked),
+          accentWhenChecked_(accentWhenChecked)
+    {
+        btn_->setAttribute(Qt::WA_Hover, true);
+        btn_->installEventFilter(this);
+        connect(btn_, &QPushButton::pressed, this, [this] { press_ = true; apply(); });
+        connect(btn_, &QPushButton::released, this, [this] { press_ = false; apply(); });
+        connect(btn_, &QPushButton::toggled, this, [this] { apply(); });
+        apply();
+    }
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override
+    {
+        if (obj == btn_) {
+            if (ev->type() == QEvent::HoverEnter) {
+                hover_ = true;
+                apply();
+            } else if (ev->type() == QEvent::HoverLeave) {
+                hover_ = false;
+                press_ = false;
+                apply();
+            } else if (ev->type() == QEvent::EnabledChange) {
+                apply();
+            }
+        }
+        return QObject::eventFilter(obj, ev);
+    }
+
+private:
+    void apply()
+    {
+        if (!btn_)
+            return;
+        QColor ink;
+        if (offWhenChecked_) {
+            // checked=折叠(关闭态灰)；未 checked=展开(启用态强调色)。
+            if (!btn_->isEnabled())
+                ink = QColor(theme::kTextMuted);
+            else if (!btn_->isChecked())
+                ink = QColor(press_ ? theme::kAccentPressed
+                                    : hover_ ? theme::kAccentHover : theme::kAccent);
+            else
+                ink = QColor(press_ ? theme::kAccent
+                                    : hover_ ? theme::kTextSecondary : theme::kTextMuted);
+        } else {
+            ink = QColor(theme::kTextSecondary);
+            if (!btn_->isEnabled())
+                ink = QColor(theme::kTextMuted);
+            else if (press_)
+                ink = QColor(theme::kAccent);
+            else if (hover_)
+                ink = QColor(theme::kText);
+            else if (accentWhenChecked_ && btn_->isChecked())
+                ink = QColor(theme::kAccent);   // 「开着」的状态本身要有色，别只靠底色
+        }
+        btn_->setIcon(theme::icon(glyph_, px_, ink));
+    }
+
+public:
+    void setGlyph(const QString &glyph)
+    {
+        if (glyph_ == glyph)
+            return;
+        glyph_ = glyph;
+        apply();
+    }
+
+private:
+    QPointer<QPushButton> btn_;
+    QString glyph_;
+    int px_;
+    bool offWhenChecked_ = false;
+    bool accentWhenChecked_ = false;
+    bool hover_ = false;
+    bool press_ = false;
+};
+
+void paintMonoIconOnInteraction(QPushButton *btn, const QString &glyph, int px,
+                                bool offWhenChecked, bool accentWhenChecked)
+{
+    if (!btn)
+        return;
+    btn->setIconSize(QSize(px, px));
+    new MonoIconStateFilter(btn, glyph, px, offWhenChecked, accentWhenChecked);
+}
+
+// 过滤器是按钮的子对象（构造函数里 QObject(btn)），按类型找回来改字形。
+void setMonoIconGlyph(QPushButton *btn, const QString &glyph)
+{
+    if (!btn)
+        return;
+    const QObjectList kids = btn->children();
+    for (QObject *child : kids) {
+        if (auto *filter = dynamic_cast<MonoIconStateFilter *>(child)) {
+            filter->setGlyph(glyph);
+            return;
+        }
+    }
 }
 
 void setSwatchIcon(QPushButton *btn, const QColor &color, const QString &tip)

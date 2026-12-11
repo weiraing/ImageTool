@@ -6,7 +6,7 @@
 
 #include "features/edit/InpaintInternal.h"
 
-#include "features/superres/Onnx.h"
+#include "infer/OnnxSession.h"
 #include "features/superres/SuperRes.h"
 
 #include <QCoreApplication>
@@ -30,13 +30,15 @@ constexpr int kNet = 512;
 
 struct SessionSlot {
     QMutex mutex;
-    std::unique_ptr<superres::OnnxSession> session;
+    // 工作线程推理期间攥着一份，空闲释放只清缓存引用，不会把在途会话拆掉
+    std::shared_ptr<infer::OnnxSession> session;
 };
 
 SessionSlot &sessionSlot()
 {
-    static SessionSlot slot;
-    return slot;
+    // 进程退出不析构：DML 会话在静态析构期释放会卡住退出（见 Pipelines.cpp 的 upscalerCache）
+    static SessionSlot *slot = new SessionSlot;
+    return *slot;
 }
 
 QString findModelFile()
@@ -50,12 +52,12 @@ QString findModelFile()
     return QString();
 }
 
-bool ensureSession(superres::OnnxSession **out, QString *error)
+bool ensureSession(std::shared_ptr<infer::OnnxSession> *out, QString *error)
 {
     SessionSlot &slot = sessionSlot();
     QMutexLocker lock(&slot.mutex);
     if (slot.session && slot.session->ok()) {
-        *out = slot.session.get();
+        *out = slot.session;
         return true;
     }
     const QString path = findModelFile();
@@ -63,17 +65,17 @@ bool ensureSession(superres::OnnxSession **out, QString *error)
         *error = QStringLiteral("找不到模型 models/inpaint/photoretouch_default.onnx");
         return false;
     }
-    if (!superres::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
-        *error = superres::OnnxSession::lastError();
+    if (!infer::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
+        *error = infer::OnnxSession::lastError();
         return false;
     }
-    auto session = std::make_unique<superres::OnnxSession>();
+    auto session = std::make_shared<infer::OnnxSession>();
     if (!session->create(path, QStringLiteral("cpu"))) {
         *error = session->error();
         return false;
     }
     slot.session = std::move(session);
-    *out = slot.session.get();
+    *out = slot.session;
     return true;
 }
 
@@ -307,7 +309,7 @@ bool fillPhotoRetouch(QImage &img, const std::vector<quint8> &bits, int w, int h
     if (roi.isEmpty())
         return true;
 
-    superres::OnnxSession *session = nullptr;
+    std::shared_ptr<infer::OnnxSession> session;
     QString why;
     if (!ensureSession(&session, &why)) {
         setInpaintModelError(why);
@@ -395,4 +397,19 @@ bool fillPhotoRetouch(QImage &img, const std::vector<quint8> &bits, int w, int h
 }
 
 } // namespace detail
+
+void detail::releasePhotoRetouchSession()
+{
+    SessionSlot &slot = sessionSlot();
+    QMutexLocker lock(&slot.mutex);
+    slot.session.reset();
+}
+
+int detail::photoRetouchSessionCount()
+{
+    SessionSlot &slot = sessionSlot();
+    QMutexLocker lock(&slot.mutex);
+    return (slot.session && slot.session->ok()) ? 1 : 0;
+}
+
 } // namespace algo

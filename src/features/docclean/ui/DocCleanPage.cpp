@@ -12,7 +12,6 @@
 #include "ui/widgets/CanvasInfoBar.h"
 #include "ui/widgets/ImageListPanel.h"
 #include "ui/widgets/ParamCard.h"
-#include "ui/widgets/ParamTabs.h"
 #include "ui/widgets/OutputCard.h"
 
 #include <QApplication>
@@ -33,7 +32,6 @@
 #include <QSizePolicy>
 #include <QSlider>
 #include <QSpinBox>
-#include <QSplitter>
 #include <QTimer>
 #include <QTransform>
 #include <QVBoxLayout>
@@ -45,9 +43,9 @@ namespace {
 
 const char *statusColorName(int status)
 {
-    return status == 2 ? Theme::kSuccess
-         : status == 1 ? Theme::kWarning
-                       : Theme::kText;
+    return status == 2 ? theme::kSuccess
+         : status == 1 ? theme::kWarning
+                       : theme::kText;
 }
 
 // 橡皮笔迹贴回：遮罩 alpha 处按不透明度往结果上混白。尺寸不符（几何参数改了结果尺寸）直接原样返回 —— 调用方负责按同条件丢弃失效遮罩。
@@ -130,7 +128,7 @@ QString buildOutputPath(const QString &dir, const QString &srcPath, const algo::
 DocCleanPage::~DocCleanPage() = default;
 
 DocCleanPage::DocCleanPage(QWidget *parent)
-    : WorkbenchPage(DocCleanPage::tr("文档漂白与矫正"), parent)
+    : SidebarPage(DocCleanPage::tr("文档漂白与矫正"), parent)
 {
     setShellModule(binder_.module());
     buildWorkArea();
@@ -226,9 +224,7 @@ DocCleanPage::DocCleanPage(QWidget *parent)
     binder_.bind("gamma", gamma_);
     binder_.bind("autoQuant", autoQuant_);
     binder_.bind("sharpen", sharpen_);
-    binder_.bind("grayEnh", grayEnh_);
     binder_.bind("grayEnhStrength", grayEnhStrength_);
-    binder_.bind("reduceNoise", reduceNoise_);
     binder_.bind("reduceNoiseStrength", reduceNoiseStrength_);
     binder_.bind("bleachOn", bleachOn_);
     binder_.bind("bleachMode", bleachMode_);
@@ -248,7 +244,6 @@ DocCleanPage::DocCleanPage(QWidget *parent)
     // 输出目录属于「用户选的路径」而不是参数 → 重置时保留
     binder_.bindPath("outDir", outCard_->pickedDirPtr());
     binder_.bind("outMode", outCard_->modeCombo());
-    binder_.bind("scope", files_->scopeCombo());
 
     syncToolEnabled();
     binder_.captureDefaults();
@@ -257,453 +252,6 @@ DocCleanPage::DocCleanPage(QWidget *parent)
 
 // 参数存进软件运行目录下的 config/docclean.ini（便携、可整包拷走，不写注册表）；绑定表与出厂默认都在构造函数里交给 ParamBinder。
 
-
-void DocCleanPage::buildWorkArea()
-{
-    files_ = new ImageListPanel;
-    setFilePanel(files_);
-
-    srcCanvas_ = new ImageCanvas;
-    srcCanvas_->setObjectName(QStringLiteral("SrcCanvas"));
-    // 固定取景：滚轮 / 1:1 / 拖拽平移全部失效；换图与改窗口仍自动适应，图片始终完整可见。
-    srcCanvas_->setZoomEnabled(false);
-
-    auto *center = new QWidget;
-    auto *centerBox = new QVBoxLayout(center);
-    centerBox->setContentsMargins(0, 0, 0, 0);
-    centerBox->setSpacing(6);
-
-    auto *pane = makeCanvasPane(DocCleanPage::tr("工作区"), srcCanvas_);
-    pane->setZoomControlsVisible(false);
-
-    cropBtn_ = Theme::glyphButton(QStringLiteral("crop"), DocCleanPage::tr("裁剪"));
-    cropBtn_->setCheckable(true);
-    cropBtn_->setToolTip(DocCleanPage::tr("重新框选裁剪范围"));
-    finishCropBtn_ = Theme::glyphButton(QStringLiteral("check"), DocCleanPage::tr("确认裁剪"),
-                                        DocCleanPage::tr("把四边形拉正并只保留框内区域，工作区实时显示结果"));
-    cancelCropBtn_ = Theme::glyphButton(QStringLiteral("close"), DocCleanPage::tr("取消裁剪"),
-                                        DocCleanPage::tr("放弃本次裁剪，回到裁剪前的状态（Esc）"));
-    eraserBtn_ = Theme::glyphButton(QStringLiteral("eraser"), DocCleanPage::tr("橡皮"));
-    eraserBtn_->setCheckable(true);
-    eraserBtn_->setToolTip(DocCleanPage::tr("在漂白结果上涂白；滚轮调半径，Esc 退出"));
-
-    // ⚠️ glyphButton 造出来的按钮没有父对象，先挂到 pane 上再进布局。
-    for (QPushButton *b : {cropBtn_, finishCropBtn_, cancelCropBtn_, eraserBtn_}) {
-        b->setParent(pane);
-        b->setProperty("inHead", true);
-        b->setFixedHeight(Theme::kHeadButtonHeight);
-        b->setFocusPolicy(Qt::NoFocus);
-        b->setAccessibleName(b->text());   // 门禁按 accessibleName 定位按钮
-    }
-
-    auto *sep = new QWidget(pane);
-    sep->setObjectName(QStringLiteral("ToolSep"));
-    sep->setFixedWidth(1);
-    sep->setStyleSheet(QStringLiteral("#ToolSep{background:%1;}")
-                           .arg(QString::fromLatin1(Theme::kBorder)));
-    auto *sep2 = new QWidget(pane);
-    sep2->setObjectName(QStringLiteral("ToolSep"));
-    sep2->setFixedWidth(1);
-    sep2->setStyleSheet(sep->styleSheet());
-
-    for (QWidget *w : {static_cast<QWidget *>(cropBtn_), sep,
-                       static_cast<QWidget *>(finishCropBtn_),
-                       static_cast<QWidget *>(cancelCropBtn_), sep2,
-                       static_cast<QWidget *>(eraserBtn_)})
-        pane->addHeadWidget(w);
-
-    connect(cropBtn_, &QPushButton::toggled, this, [this](bool) { onCropToggle(); });
-    connect(finishCropBtn_, &QPushButton::clicked, this, &DocCleanPage::onFinishCrop);
-    connect(cancelCropBtn_, &QPushButton::clicked, this, &DocCleanPage::cancelCrop);
-    // 裁剪框上按 Enter = 点「确认裁剪」（画布在 QuadCrop 模式吃 Return/Enter）。
-    connect(srcCanvas_, &ImageCanvas::cropConfirmed, this, &DocCleanPage::onFinishCrop);
-    connect(eraserBtn_, &QPushButton::toggled, this, &DocCleanPage::onEraserToggled);
-    connect(srcCanvas_, &ImageCanvas::brushStroke,
-            this, &DocCleanPage::onBrushStroke);
-    connect(srcCanvas_, &ImageCanvas::brushRadiusChanged, this, [this](int r) {
-        eraserRadius_ = r;
-        if (erasing_)
-            canvasBar_->setInfo(DocCleanPage::tr("橡皮  R=%1 px（滚轮调节）").arg(r));
-    });
-
-    centerBox->addWidget(pane, 1);
-    canvasBar_ = new CanvasInfoBar(DocCleanPage::tr("在左侧照片列表中选择图片"));
-    centerBox->addWidget(canvasBar_);
-    syncToolEnabled();
-
-    workArea()->addWidget(makeSplitter({files_, center}, {0, 1}, {kFileColumnWidth, 910},
-                                       QStringLiteral("workspace")), 1);
-}
-
-void DocCleanPage::buildParamPages()
-{
-    addParamPage(DocCleanPage::tr("调整矫正"));
-    buildToneCard();
-    buildBleachCard();
-    buildCorrectionCard();
-    addParamPage(DocCleanPage::tr("输出"));
-    params()->setPageCardSlots(3);
-    buildOutputCard();
-    buildFileCard();
-    params()->selectFirst();
-}
-
-void DocCleanPage::buildToneCard()
-{
-    auto *card = params()->addCard(DocCleanPage::tr("图像调整"), 176);
-    auto *rotL = Theme::iconButton(QStringLiteral("rotateL"), DocCleanPage::tr("左旋 90°"), 24);
-    auto *rotR = Theme::iconButton(QStringLiteral("rotateR"), DocCleanPage::tr("右旋 90°"), 24);
-    auto *invBtn = Theme::iconButton(QStringLiteral("invert"), DocCleanPage::tr("反色"), 24);
-    // 一行三个动作按钮 → 三等分铺满整行（用户确认「按钮行也等分」）；iconButton 默认固定 24×24，这里放开宽度只锁高度。
-    for (auto *b : {rotL, rotR, invBtn}) {
-        b->setMinimumWidth(0);
-        b->setMaximumWidth(QWIDGETSIZE_MAX);
-        b->setFixedHeight(24);
-    }
-    card->addEvenRow({rotL, rotR, invBtn}, 5);
-
-    const auto tone = card->addSliderPair(
-        DocCleanPage::tr("对比度"), -100, 100, 0,
-        [this](int v) { params_.contrast = v; onParamChanged(); },
-        DocCleanPage::tr("伽马"), 2, 50, 10,
-        [this](int v) { params_.gamma = v / 10.0; onParamChanged(); },
-        1.0, 10.0);
-    contrast_ = tone.sliderA;
-    gamma_ = tone.sliderB;
-    contrast_->setToolTip(DocCleanPage::tr("整体对比度，负值变柔、正值变硬"));
-    gamma_->setToolTip(DocCleanPage::tr("伽马值 0.2–5.0，越大中间调越亮"));
-
-    autoQuant_ = ParamCard::makeCheck(DocCleanPage::tr("自动色阶"), DocCleanPage::tr("按百分位重新拉伸出黑白场"));
-    sharpen_ = new QCheckBox(DocCleanPage::tr("锐化"));
-    {
-        const auto halves = card->addHalfRow(8);
-        halves.first->addWidget(autoQuant_);
-        halves.second->addWidget(sharpen_);
-    }
-
-    grayEnh_ = ParamCard::makeCheck(DocCleanPage::tr("灰度增强"), DocCleanPage::tr("转灰后做 S 形对比拉伸，灰字更实"));
-    reduceNoise_ = ParamCard::makeCheck(DocCleanPage::tr("降噪"), DocCleanPage::tr("3×3 中值滤波，压掉纸张颗粒噪点"));
-
-    const auto noise = card->addSliderPairWith(
-        grayEnh_, 0, 100, 50,
-        [this](int v) { params_.grayEnhanceStrength = v; onParamChanged(); },
-        reduceNoise_, 0, 100, 30,
-        [this](int v) { params_.reduceNoiseStrength = v; onParamChanged(); });
-    grayEnhStrength_ = noise.sliderA;
-    reduceNoiseStrength_ = noise.sliderB;
-    grayEnhStrength_->setAccessibleName(DocCleanPage::tr("灰度增强强度"));
-    grayEnhStrength_->setToolTip(DocCleanPage::tr("勾选「灰度增强」后才生效"));
-    reduceNoiseStrength_->setAccessibleName(DocCleanPage::tr("降噪强度"));
-    reduceNoiseStrength_->setToolTip(DocCleanPage::tr("勾选「降噪」后才生效"));
-
-    connect(rotL, &QPushButton::clicked, this, &DocCleanPage::onRotateLeft);
-    connect(rotR, &QPushButton::clicked, this, &DocCleanPage::onRotateRight);
-    connect(invBtn, &QPushButton::clicked, this, &DocCleanPage::onInvert);
-    connect(autoQuant_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.autoQuantize = on; onParamChanged(); });
-    connect(sharpen_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.sharpenOn = on; onParamChanged(); });
-    connect(grayEnh_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.grayEnhanceOn = on; onParamChanged(); });
-    connect(reduceNoise_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.reduceNoiseOn = on; onParamChanged(); });
-}
-
-void DocCleanPage::buildBleachCard()
-{
-    auto *card = params()->addCard(DocCleanPage::tr("漂白"), 176);
-    bleachOn_ = new QCheckBox(DocCleanPage::tr("启用漂白"));
-    bleachOn_->setChecked(true);
-    bleachMode_ = new QComboBox;
-    bleachMode_->addItems({DocCleanPage::tr("黑白"), DocCleanPage::tr("彩色")});
-    bleachMode_->setAccessibleName(DocCleanPage::tr("漂白方式"));
-    bleachMode_->setToolTip(DocCleanPage::tr("彩色模式保留红蓝笔迹与公章"));
-    ParamCard::hugContents(bleachMode_);
-    // 「开关+方式+算法」压成一行（三者都是漂白模式选择）。⚠️ 下拉宽度取决于最长条目：「自适应阈值」会顶破这行（实测超约 11px），缩成「自适应」。
-    bleachAlgo_ = new QComboBox;
-    bleachAlgo_->addItems({DocCleanPage::tr("实时"), DocCleanPage::tr("快速"),
-                           DocCleanPage::tr("自适应")});
-    bleachAlgo_->setAccessibleName(DocCleanPage::tr("算法"));
-    ParamCard::hugContents(bleachAlgo_);
-    card->addEvenLabeledRow({QString(), DocCleanPage::tr("方式"), DocCleanPage::tr("算法")},
-                            {bleachOn_, bleachMode_, bleachAlgo_});
-
-    strength_ = card->addSlider(DocCleanPage::tr("强度"), 0, 100, 60,
-                                [this](int v) { params_.strength = v; onParamChanged(); }).slider;
-    strength_->setToolTip(DocCleanPage::tr("背景白化力度，越大底纹越干净"));
-
-    const auto detail = card->addSliderPair(
-        DocCleanPage::tr("深度"), 0, 100, 60,
-        [this](int v) { params_.depth = v; onParamChanged(); },
-        DocCleanPage::tr("彩色保留"), 0, 100, 35,
-        [this](int v) { params_.colorThreshold = v; onParamChanged(); });
-    depth_ = detail.sliderA;
-    colorThr_ = detail.sliderB;
-    depth_->setToolTip(DocCleanPage::tr("字迹压黑的力度：越大中间调越暗"));
-    colorThr_->setToolTip(DocCleanPage::tr("彩色方式下，饱和度高于此值的像素保留原色"));
-
-    auto *presetLabel = new QLabel(DocCleanPage::tr("强度预设"));
-    auto *presetS = new QPushButton(DocCleanPage::tr("小"));
-    auto *presetM = new QPushButton(DocCleanPage::tr("中"));
-    auto *presetL = new QPushButton(DocCleanPage::tr("大"));
-    for (auto *b : {presetS, presetM, presetL})
-        b->setCursor(Qt::PointingHandCursor);
-    presetS->setToolTip(DocCleanPage::tr("轻度漂白：强度 30 / 深度 30（浅底纹）"));
-    presetM->setToolTip(DocCleanPage::tr("中度漂白：强度 60 / 深度 60（默认）"));
-    presetL->setToolTip(DocCleanPage::tr("重度漂白：强度 90 / 深度 90（深底纹、阴影）"));
-    {
-        auto *row = card->addRowLayout(4);
-        row->addWidget(presetLabel);
-        for (auto *b : {presetS, presetM, presetL}) {
-            b->setSizePolicy(QSizePolicy::Ignored, b->sizePolicy().verticalPolicy());
-            row->addWidget(b, 1);
-        }
-    }
-    const auto applyPreset = [this](int v) {
-        if (strength_)
-            strength_->setValue(v);
-        if (depth_)
-            depth_->setValue(v);
-    };
-    connect(presetS, &QPushButton::clicked, this, [applyPreset] { applyPreset(30); });
-    connect(presetM, &QPushButton::clicked, this, [applyPreset] { applyPreset(60); });
-    connect(presetL, &QPushButton::clicked, this, [applyPreset] { applyPreset(90); });
-
-    connect(bleachOn_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.bleachOn = on; onParamChanged(); });
-    connect(bleachMode_, &QComboBox::currentIndexChanged, this, [this](int i) {
-        params_.bleachMode = i == 0 ? algo::BleachMode::BlackWhite : algo::BleachMode::Color;
-        onParamChanged();
-    });
-    connect(bleachAlgo_, &QComboBox::currentIndexChanged, this, [this](int i) {
-        params_.bleachAlgo = algo::BleachAlgo(i);
-        onParamChanged();
-    });
-}
-
-void DocCleanPage::buildCorrectionCard()
-{
-    auto *card = params()->addCard(DocCleanPage::tr("其他操作"), 176);
-
-    cropMode_ = new QComboBox;
-    cropMode_->addItems({DocCleanPage::tr("切除"), DocCleanPage::tr("留白")});
-    cropMode_->setCurrentIndex(0);
-    cropMode_->setAccessibleName(DocCleanPage::tr("裁切方式"));
-    cropMode_->setToolTip(DocCleanPage::tr("切除=只输出框内；留白=保留原尺寸"));
-    ParamCard::hugContents(cropMode_);
-    transparent_ = ParamCard::makeCheck(DocCleanPage::tr("透明 PNG"), DocCleanPage::tr("把漂白后的白底变成透明"));
-    {
-        const auto halves = card->addHalfRow(8);
-        halves.first->addWidget(new QLabel(DocCleanPage::tr("裁切方式")));
-        halves.first->addWidget(cropMode_, 1);
-        halves.second->addWidget(transparent_);
-        halves.second->addStretch(1);
-    }
-
-    despeckle_ = ParamCard::makeCheck(DocCleanPage::tr("去麻点"), DocCleanPage::tr("抹掉孤立的深色小点"));
-    despeckleRadius_ = card->addSliderWith(despeckle_, 1, 4, 2,
-                                           [this](int v) {
-                                               params_.despeckleRadius = v;
-                                               onParamChanged();
-                                           }).slider;
-    despeckleRadius_->setAccessibleName(DocCleanPage::tr("去麻点半径"));
-    despeckleRadius_->setToolTip(DocCleanPage::tr("勾选「去麻点」后才生效"));
-
-    connect(cropMode_, &QComboBox::currentIndexChanged, this, [this](int i) {
-        params_.cropMode = i == 0 ? algo::CropMode::Clip : algo::CropMode::LeaveBlank;
-        // ⚠️ bind() 只登记键↔控件，不负责保存：必须另接 onParamChanged()（防抖重算预览 + 落盘）。
-        onParamChanged();
-    });
-    connect(despeckle_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.despeckleOn = on; onParamChanged(); });
-    connect(transparent_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.transparentOn = on; onParamChanged(); });
-}
-
-void DocCleanPage::buildOutputCard()
-{
-    auto *card = params()->addCard(DocCleanPage::tr("输出规格"), 176);
-    paper_ = new QComboBox;
-    paper_->addItems({DocCleanPage::tr("按原图"), DocCleanPage::tr("A4 规格化"),
-                      DocCleanPage::tr("B5 规格化")});
-    paper_->setAccessibleName(DocCleanPage::tr("页面规格"));
-    paper_->setToolTip(DocCleanPage::tr("按原图保留原尺寸；规格化按 DPI 居中"));
-    ParamCard::hugContents(paper_);
-    landscape_ = new QCheckBox(DocCleanPage::tr("横向"));
-    landscape_->setToolTip(DocCleanPage::tr("仅 A4 / B5 规格化时生效"));
-    {
-        const auto halves = card->addHalfRow(8);
-        auto *paperLabel = new QLabel(DocCleanPage::tr("规格"));
-        halves.first->addWidget(paperLabel);
-        halves.first->addWidget(paper_);
-        halves.first->addStretch(1);
-        halves.second->addWidget(landscape_);
-    }
-
-    dpi_ = new QSpinBox;
-    dpi_->setRange(72, 1200);
-    dpi_->setValue(300);
-    dpi_->setAccessibleName(DocCleanPage::tr("输出 DPI"));
-    dpi_->setToolTip(DocCleanPage::tr("规格化输出分辨率；按原图时不生效"));
-    ParamCard::hugSpin(dpi_);
-    outFormat_ = new QComboBox;
-    outFormat_->addItems({QStringLiteral("PNG"), QStringLiteral("JPG")});
-    outFormat_->setAccessibleName(DocCleanPage::tr("输出格式"));
-    outFormat_->setToolTip(DocCleanPage::tr("规格化输出格式；按原图时沿用原格式"));
-    ParamCard::hugContents(outFormat_);
-    {
-        const auto halves = card->addHalfRow(8);
-        auto *dpiLabel = new QLabel(QStringLiteral("DPI"));
-        halves.first->addWidget(dpiLabel);
-        halves.first->addWidget(dpi_);
-        halves.first->addStretch(1);
-
-        auto *formatLabel = new QLabel(DocCleanPage::tr("格式"));
-        halves.second->addWidget(formatLabel);
-        halves.second->addWidget(outFormat_);
-        halves.second->addStretch(1);
-    }
-
-    // 无效即灰显：横向 / DPI / 格式都只作用于「规格化」输出，「按原图」时控件留着但置灰；JPG 质量不设滑块，保存一律用最好档（见 PaperOutput.h）。
-    const auto updateSpecEnabled = [this] {
-        const bool normalize = params_.paper != algo::PaperSize::Original;
-        landscape_->setEnabled(normalize);
-        dpi_->setEnabled(normalize);
-        outFormat_->setEnabled(normalize);
-    };
-    connect(paper_, &QComboBox::currentIndexChanged, this, [this, updateSpecEnabled](int i) {
-        params_.paper = algo::PaperSize(i);
-        updateSpecEnabled();
-        onParamChanged();
-    });
-    connect(landscape_, &QCheckBox::toggled, this,
-            [this](bool on) { params_.landscape = on; onParamChanged(); });
-    connect(dpi_, &QSpinBox::valueChanged, this,
-            [this](int v) { params_.dpi = v; onParamChanged(); });
-    // 输出格式只影响保存，不参与预览 → 同样走防抖，保证被强杀也不丢
-    connect(outFormat_, &QComboBox::currentIndexChanged, this, [this, updateSpecEnabled] {
-        updateSpecEnabled();
-        onParamChanged();
-    });
-    updateSpecEnabled();
-}
-
-void DocCleanPage::buildFileCard()
-{
-    // 三方式的目录口径（「子目录」档不走模块默认口径 → dirOverride 整条接管）。
-    ui::OutputSpec spec;
-    spec.cardTitle = DocCleanPage::tr("文件输出");
-    spec.cardMinWidth = 176;   // = ParamCard::kMinWidth，等价于不设下限（沿用本页历史值）
-    spec.modeLabel = DocCleanPage::tr("输出方式");
-    spec.modes = {{DocCleanPage::tr("子目录"), false},
-                  {DocCleanPage::tr("原路径重命名"), false},
-                  {DocCleanPage::tr("指定路径"), true}};
-    spec.suffixLabel = DocCleanPage::tr("后缀");
-    spec.suffixDefault = DocCleanPage::tr("_漂白");
-    spec.suffixAccessibleName = DocCleanPage::tr("文件名后缀");
-    spec.dirAccessibleName = DocCleanPage::tr("输出目录");
-    spec.dirFallbackName = DocCleanPage::tr("漂白输出");
-    spec.syncDirButton = [](QPushButton *btn, bool pick, const QString &dir) {
-        // 非「指定路径」档固定显示「源目录」—— 免得灰按钮上写着「输出目录：漂白输出」让人以为结果真会落到那儿。
-        if (pick)
-            ui::syncDirButton(btn, dir, DocCleanPage::tr("输出目录"),
-                              DocCleanPage::tr("输出目录：漂白输出"));
-        else
-            ui::syncDirButton(btn, QString(), DocCleanPage::tr("输出目录"),
-                              DocCleanPage::tr("源目录"));
-    };
-    // 三种方式用具体文件名写清差别（≤16 汉字不折行，口径同批量压缩页）；「原路径重命名」后缀为空 = 输出就是源文件本身，必须把危险写在脸上。
-    spec.hintText = [](int mode, const QString &sfx, bool dirSet) {
-        switch (mode) {
-        case DocCleanPage::OutModeRenameInPlace:
-            return sfx.isEmpty() ? DocCleanPage::tr("后缀为空 → 会覆盖源文件")
-                                 : DocCleanPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx);
-        case DocCleanPage::OutModePickDir:
-            return dirSet
-                       ? DocCleanPage::tr("写到上面选的目录，原图不动")
-                       : DocCleanPage::tr("先用下面的按钮选择输出目录（未选时写到「漂白输出」）");
-        default:
-            return DocCleanPage::tr("写在源图旁子目录：a.jpg → 漂白输出/a%1.jpg").arg(sfx);
-        }
-    };
-    // ⚠️ modeRowLayout 分支里 OutputCard 不再设下拉的无障碍名 → 这里必须补（自动化按它定位）。
-    spec.modeRowLayout = [](ParamCard *card, QComboBox *mode, QLineEdit *suffix) {
-        mode->setAccessibleName(DocCleanPage::tr("输出方式"));
-        const auto halves = card->addHalfRow(8);
-        halves.first->addWidget(new QLabel(DocCleanPage::tr("输出方式")));
-        halves.first->addWidget(mode, 1);
-        halves.second->addWidget(new QLabel(DocCleanPage::tr("后缀")));
-        halves.second->addWidget(suffix, 1);
-    };
-    // 目录口径：三档里有两档不是模块默认口径（「子目录」档建源图旁子目录、「指定路径」档未选目录也回退该子目录）→ 整条覆盖掉。
-    spec.dirOverride = [this](const QString &sourcePath) {
-        switch (outMode()) {
-        case DocCleanPage::OutModeRenameInPlace: {   // 原路径重命名：源图所在目录（批处理的是同一个目录的图）
-            return sourcePath.isEmpty() ? QDir::currentPath()
-                                        : QFileInfo(sourcePath).absolutePath();
-        }
-        case DocCleanPage::OutModePickDir:     // 指定路径：没选过目录时回退到「子目录」档（口径同批量压缩页）
-            if (!outCard_->pickedDir().isEmpty())
-                return outCard_->pickedDir();
-            return ui::defaultOutputDir(QString(), curPath_, DocCleanPage::tr("漂白输出"));
-        default:    // 子目录（出厂）：源图目录 / 运行目录下的「漂白输出」，不再受所选目录影响
-            return ui::defaultOutputDir(QString(), curPath_, DocCleanPage::tr("漂白输出"));
-        }
-    };
-
-    outCard_ = std::make_unique<ui::OutputCard>(params(), spec);
-
-    outCard_->modeCombo()->setToolTip(DocCleanPage::tr("决定写到源图旁、原位加后缀或所选目录"));
-    outCard_->dirButton()->setToolTip(
-        DocCleanPage::tr("仅「指定路径」可用，未选时写到「漂白输出」"));
-
-    outCard_->setOnChanged([this] { onParamChanged(); });
-
-    connect(outCard_->dirButton(), &QPushButton::clicked, this, &DocCleanPage::onPickOutDir);
-}
-
-
-void DocCleanPage::buildActions()
-{
-    // 「范围」下拉在左栏「图片列表」标题行右端（ImageListPanel 共享控件，四模块同一套）；这里只是取回 range_。
-    range_ = files_->scopeCombo();
-    range_->setToolTip(DocCleanPage::tr("决定「批处理」处理当前图还是列表全部"));
-
-    saveBtn_ = addAction(DocCleanPage::tr("保存"), QStringLiteral("save"),
-                         DocCleanPage::tr("把当前图片按当前参数写入输出目录（工作区结果实时刷新，不需要先点处理）"),
-                         true);
-    auto *printBtn = addAction(DocCleanPage::tr("打印"), QStringLiteral("print"),
-                               DocCleanPage::tr("居中打印当前漂白结果"));
-    batchBtn_ = addAction(DocCleanPage::tr("批处理"), QStringLiteral("run"), QString(), false);
-    // ⚠️ 必须在 addResetAction 之前：两者先从竖列摘出、再塞进同一个 ActionRow 行容器。
-    addActionRow(printBtn, batchBtn_);
-
-    addResetAction(DocCleanPage::tr("把处理范围与「调整矫正 / 输出」两页的参数恢复为软件初始值。\n"
-                                    "输出目录会保留。"));
-
-    // 单张动作：批量运行期间必须一起禁用，否则会与后台线程写同一个输出文件。
-    setBatchTargets(nullptr, {saveBtn_, printBtn, batchBtn_, resetAction()}, files_);
-    requireImagesFor({saveBtn_, printBtn, batchBtn_});
-
-    connect(batchBtn_, &QPushButton::clicked, this, &DocCleanPage::onBatchRun);
-    // 「范围」变了 → 按钮提示换口径 + 立刻落盘：scope 也是 binder 的键。
-    connect(files_, &ImageListPanel::scopeChanged, this, [this] {
-        refreshActionTips();
-        saveSettings();
-    });
-
-    refreshActionTips();
-    connect(saveBtn_, &QPushButton::clicked, this, &DocCleanPage::onSaveOne);
-    connect(printBtn, &QPushButton::clicked, this, &DocCleanPage::onPrint);
-}
-
-// ⚠️ files_ 由 buildWorkArea() 建（构造里最先跑），在 buildActions() 里调是安全的。
-void DocCleanPage::refreshActionTips()
-{
-    batchBtn_->setToolTip(files_->scopeAll()
-                              ? DocCleanPage::tr("逐张处理并保存列表全部图片")
-                              : DocCleanPage::tr("只处理并保存当前选中的图片"));
-}
 
 void DocCleanPage::applyState(const QHash<QString, QVariant> &state)
 {
@@ -720,7 +268,7 @@ void DocCleanPage::loadSettings()
     // 旧配置迁移（仅服务 outMode 还没进 ini 的老配置）：outMode 出现前 outDir 非空 = 「指定路径」语义，别让升级把
     // 老用户输出悄悄改到「漂白输出」子目录。⚠️ 必须放在 applyState() 之后，否则会被回填的出厂默认（子目录）盖掉。
     {
-        QSettings s = AppConfig::settings(binder_.module());
+        QSettings s = appconfig::settings(binder_.module());
         if (!s.contains(QStringLiteral("outMode")) && !outCard_->pickedDir().isEmpty())
             outCard_->modeCombo()->setCurrentIndex(2);
     }
@@ -735,12 +283,8 @@ void DocCleanPage::saveSettings()
 // 参数重置：确认后把参数恢复为出厂默认值（只有输出目录保留）
 void DocCleanPage::onResetParams()
 {
-    // ⚠️ 「处理范围」已登记进 binder_，重置一并退回出厂「当前图片」（否则重置后还留批量口径，下次「批处理」会突然批量写盘）。
-    if (!binder_.reset(this, DocCleanPage::tr("文档漂白矫正"),
-                       DocCleanPage::tr("处理范围与「调整矫正」与「输出」两页的参数"),
-                       DocCleanPage::tr("输出目录")))
+    if (!binder_.reset(this, DocCleanPage::tr("文档漂白矫正")))
         return;
-    refreshActionTips();
 }
 
 
@@ -846,8 +390,6 @@ void DocCleanPage::syncToolEnabled()
         cropBtn_->setEnabled(hasBase);
     if (finishCropBtn_)
         finishCropBtn_->setEnabled(cropEditing_ && hasBase);
-    if (cancelCropBtn_)
-        cancelCropBtn_->setEnabled(cropEditing_ && hasBase);
     if (eraserBtn_)
         eraserBtn_->setEnabled(hasBase && resultShown_ && !cropEditing_);
 }
@@ -906,22 +448,22 @@ void DocCleanPage::setCropEditActive(bool editing)
 
 void DocCleanPage::cancelCrop()
 {
+    // 2026-11-28 起取消入口只有两处：再点一次「裁剪」（开关钮回弹）或 Esc —— 都汇到
+    // setChecked(false)，onCropToggle 的回弹分支负责「不写回 + 回退进裁剪时的快照」。
     if (!cropBtn_ || !cropBtn_->isChecked())
         return;
-    // setChecked(false) 会发 toggled → onCropToggle；cancelingCrop_ 让那条分支走「只退出编辑、不写回 item」（即不覆盖 it.quad / it.crop）。
-    cancelingCrop_ = true;
     cropBtn_->setChecked(false);
-    cancelingCrop_ = false;
-    if (!undoStack_.isEmpty())
-        undoEdit();
 }
 
 void DocCleanPage::onFinishCrop()
 {
     if (!cropBtn_ || !cropBtn_->isChecked())
         return;
-    // 与再次点「裁剪」等价：退出编辑态并保存当前四边形
+    // 确认裁剪：savingCrop_ 让回弹分支走「写回四边形」——2026-11-28 起再次点「裁剪」= 取消，
+    // 写回只能走这里（按钮或画布上的 Enter）。
+    savingCrop_ = true;
     cropBtn_->setChecked(false);
+    savingCrop_ = false;
 }
 
 void DocCleanPage::schedulePreview()
@@ -980,9 +522,14 @@ void DocCleanPage::onImageChanged(const QString &path)
         applyCurrentToCanvas();
         return;
     }
-    // 后台解码：全分辨率原图同步解码要 0.5~2s，点一下图就冻住不可接受；解码期间画布先空着，完成后回主线程摆图 + 预览。
+    if (path.isEmpty()) {
+        srcCanvas_->setImage({});
+        syncToolEnabled();
+        return;
+    }
+    // 后台解码：全分辨率原图同步解码要 0.5~2s，点一下图就冻住不可接受；
+    // 解码期间保留上一张画面，别摆出「点击或拖入图片」空态；完成后回主线程换图 + 预览。
     baseLoading_ = path;
-    srcCanvas_->setImage({});
     syncToolEnabled();
     canvasBar_->setInfo(DocCleanPage::tr("正在读取 %1 …").arg(QFileInfo(path).fileName()));
     const QPointer<DocCleanPage> self(this);
@@ -1159,9 +706,9 @@ void DocCleanPage::onCropToggle()
         ensureBaseView();
         const QImage src = it.base.isNull() ? QImage() : buildUncropped(it);
         if (src.isNull()) {
-            cancelingCrop_ = true;
+            // 还没 pushUndo / setCropEditActive(true)，回弹分支的 cropEditing_ 守卫
+            // 会保证它不吃掉上一步快照。
             cropBtn_->setChecked(false);
-            cancelingCrop_ = false;
             return;
         }
         pushUndo();
@@ -1178,7 +725,12 @@ void DocCleanPage::onCropToggle()
                                 .arg(src.width()).arg(src.height()));
         setCropEditActive(true);
     } else {
-        if (!cancelingCrop_) {
+        // 回弹分支（2026-11-28 合并语义）：savingCrop_ =「确认裁剪」写回；其余（再点「裁剪」
+        // / Esc）= 取消 —— 不写回 item，并回退进裁剪时 pushUndo 的那份快照。
+        // cropEditing_ 保证只有真正进过编辑态（pushUndo 过）才回退：ensureBaseView 后
+        // src 为空的早退路径没 pushUndo，不能吃掉上一步。
+        if (savingCrop_) {
+            savingCrop_ = false;
             const QPolygonF q = srcCanvas_->quad();
             const QRectF bb = q.boundingRect();
             if (q.size() == 4 && bb.width() > 8 && bb.height() > 8) {
@@ -1187,6 +739,8 @@ void DocCleanPage::onCropToggle()
                 it.eraseMask = {};    // 结果几何变了 ⇒ 结果坐标系的橡皮笔迹失效
                 setStatus(curPath_, 1);
             }
+        } else if (cropEditing_) {
+            undoEdit();
         }
         setCropEditActive(false);
         srcCanvas_->setQuad({});
@@ -1344,7 +898,6 @@ void DocCleanPage::onPrint()
 void DocCleanPage::setBusy(bool running)
 {
     batchRunning_ = running;
-    range_->setEnabled(!running);   // 批量跑起来后不允许再切范围（面板整体也会被 setInteractionEnabled 冻结）
     setBatchRunning(running);
 }
 
@@ -1352,14 +905,7 @@ void DocCleanPage::onBatchRun()
 {
     if (!ensureRenameSuffix())
         return;
-    QStringList targets;
-    if (files_->scopeAll()) {
-        targets = collectWorkSet();
-    } else {
-        const QString cur = files_->currentImage();
-        if (!cur.isEmpty())
-            targets << cur;
-    }
+    const QStringList targets = collectWorkSet();
     if (targets.isEmpty() || batchRunning_)
         return;
     QDir().mkpath(outputDir());

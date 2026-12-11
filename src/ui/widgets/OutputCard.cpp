@@ -3,7 +3,6 @@
 #include "core/config/AppConfig.h"
 #include "ui/Theme.h"
 #include "ui/UiUtils.h"
-#include "ui/widgets/ParamTabs.h"
 
 #include <QComboBox>
 #include <QDir>
@@ -16,11 +15,16 @@
 
 namespace ui {
 
-OutputCard::OutputCard(ParamTabs *tabs, const OutputSpec &spec)
+OutputCard::OutputCard(ParamCard *card, const OutputSpec &spec)
     : spec_(spec)
 {
-    Q_ASSERT(tabs);
-    card_ = tabs->addCard(spec_.cardTitle, spec_.cardMinWidth);
+    Q_ASSERT(card);
+    init(card);
+}
+
+void OutputCard::init(ParamCard *card)
+{
+    card_ = card;
 
     QStringList modeTexts;
     modeTexts.reserve(spec_.modes.size());
@@ -53,7 +57,7 @@ OutputCard::OutputCard(ParamTabs *tabs, const OutputSpec &spec)
     if (spec_.extraRows)
         spec_.extraRows(card_);
 
-    dirBtn_ = Theme::glyphButton(QStringLiteral("folder"), QString());
+    dirBtn_ = theme::glyphButton(QStringLiteral("folder"), QString());
     dirBtn_->setAccessibleName(spec_.dirAccessibleName);
     if (spec_.dirRowLabel.isEmpty())
         card_->addWidget(dirBtn_);
@@ -117,7 +121,7 @@ void OutputCard::refresh()
 
 void OutputCard::migrateLegacyOutMode(const QString &module)
 {
-    QSettings st = AppConfig::settings(module);
+    QSettings st = appconfig::settings(module);
     if (!st.contains(QStringLiteral("outMode")) && !pickedDir_.isEmpty())
         mode_->setCurrentIndex(1);
 }

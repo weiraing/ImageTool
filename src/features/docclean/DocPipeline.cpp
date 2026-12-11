@@ -16,9 +16,9 @@ QImage runDocPipeline(const QImage &src, const DocParams &p)
         img = adjustGamma(img, p.gamma);
     if (p.sharpenOn)
         img = sharpen(img, 1.0);
-    if (p.grayEnhanceOn)
+    if (p.grayEnhanceStrength > 0)
         img = grayEnhance(img, p.grayEnhanceStrength);
-    if (p.reduceNoiseOn)
+    if (p.reduceNoiseStrength > 0)
         img = reduceNoise(img, p.reduceNoiseStrength);
 
     if (p.bleachOn)

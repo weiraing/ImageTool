@@ -1,16 +1,19 @@
 #include "features/idphoto/ui/StainDialog.h"
 
+#include "ui/widgets/DialogFooter.h"
+#include "ui/widgets/DialogStyle.h"
+#include "ui/widgets/OpsUndoBar.h"
+
 #include "core/config/AppConfig.h"
 #include "features/idphoto/ui/DetailCanvas.h"
+#include "ui/widgets/DialogSize.h"
 
-#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
-#include <QShortcut>
 #include <QVBoxLayout>
 
 namespace idui {
@@ -30,18 +33,16 @@ StainDialog::StainDialog(const QImage &image, QWidget *parent)
     headRow->setSpacing(8);
     auto *tip = new QLabel(StainDialog::tr("点击斑点即可去除，滚动滚轮调节笔刷大小"), this);
     tip->setObjectName(QStringLiteral("Lbl_Tip"));
-    tip->setStyleSheet(QStringLiteral("color:#5F646C;font-size:12px;"));
+    tip->setStyleSheet(ui::dialogStyle::guide());
     headRow->addWidget(tip);
     headRow->addStretch(1);
     statusLbl_ = new QLabel(this);
     statusLbl_->setObjectName(QStringLiteral("Lbl_Status"));
-    statusLbl_->setStyleSheet(QStringLiteral("color:#9AA0A8;font-size:11px;"));
+    statusLbl_->setStyleSheet(ui::dialogStyle::status());
     headRow->addWidget(statusLbl_);
     radiusLbl_ = new QLabel(this);
     radiusLbl_->setObjectName(QStringLiteral("Lbl_Radius"));
-    radiusLbl_->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#2F6FEB;border-radius:4px;"
-        "padding:2px 8px;font-size:11px;font-weight:600;"));
+    radiusLbl_->setStyleSheet(ui::dialogStyle::badge());
     headRow->addWidget(radiusLbl_);
     root->addLayout(headRow);
 
@@ -50,17 +51,17 @@ StainDialog::StainDialog(const QImage &image, QWidget *parent)
     scroll->setObjectName(QStringLiteral("ScrollArea_Detail"));
     scroll->setWidgetResizable(true);
     scroll->setAlignment(Qt::AlignCenter);
-    scroll->setStyleSheet(QStringLiteral(
-        "QScrollArea#ScrollArea_Detail{border:1px solid #D2D4D9;border-radius:6px;"
-        "background:#F0F1F3;}"));
-    scroll->viewport()->setStyleSheet(QStringLiteral("background:#F0F1F3;"));
+    scroll->setStyleSheet(ui::dialogStyle::canvasFrame(
+        QStringLiteral("QScrollArea#ScrollArea_Detail")));
+    scroll->viewport()->setStyleSheet(ui::dialogStyle::canvasBackdrop());
     canvas_ = new BrushCanvas;
     canvas_->setObjectName(QStringLiteral("StainRubber"));
-    canvas_->setStyleSheet(QStringLiteral("QWidget#StainRubber{background:#F0F1F3;}"));
+    canvas_->setStyleSheet(QStringLiteral("QWidget#StainRubber{%1}")
+                               .arg(ui::dialogStyle::canvasBackdrop()));
     canvas_->setImage(src_);
     canvas_->setRadius(5);
     {
-        QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
+        QSettings cfg = appconfig::settings(QStringLiteral("idphoto"));
         const int saved = cfg.value(QStringLiteral("stainBrushRadius"), 5).toInt();
         if (saved >= 2 && saved <= 50)
             canvas_->setRadius(saved);
@@ -68,93 +69,35 @@ StainDialog::StainDialog(const QImage &image, QWidget *parent)
     canvas_->onPick = [this](const QPointF &p) { onPick(p); };
     canvas_->onRadiusChanged = [this](int) {
         syncRadius();
-        QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
+        QSettings cfg = appconfig::settings(QStringLiteral("idphoto"));
         cfg.setValue(QStringLiteral("stainBrushRadius"), radius());
     };
     scroll->setWidget(canvas_);
     root->addWidget(scroll, 1);
 
-    auto *sep = new QFrame(this);
-    sep->setObjectName(QStringLiteral("OpsSep"));
-    sep->setFrameShape(QFrame::HLine);
-    sep->setFixedHeight(1);
-    sep->setStyleSheet(QStringLiteral(
-        "QFrame#OpsSep{background:#E4E5E8;border:0;min-height:1px;max-height:1px;}"));
-    root->addWidget(sep);
-
-    auto *opsRow = new QHBoxLayout;
-    opsRow->setObjectName(QStringLiteral("StainOpsRow"));
-    opsRow->setSpacing(6);
-    auto *gb = new QGroupBox(this);
-    gb->setObjectName(QStringLiteral("GB_Operate"));
-    gb->setStyleSheet(QStringLiteral(
-        "QGroupBox#GB_Operate{border:0;background:transparent;margin:0;padding:0;}"));
-    auto *ops = new QHBoxLayout(gb);
-    ops->setContentsMargins(0, 0, 0, 0);
-    ops->setSpacing(4);
-    // 与 RubberDialog 同款扁平按钮；控件级 QSS 把 :hover/:pressed/:disabled 写全，
-    // 免得被全局规则反超。
-    const QString btnStyle = QStringLiteral(
-        "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
-        "padding:3px 6px;min-height:20px;}"
-        "QPushButton:hover{border-color:#2F6FEB;color:#1E5AD6;}"
-        "QPushButton:pressed{background:#E9F0FE;}"
-        "QPushButton:disabled{color:#9AA0A8;background:#F0F1F3;border-color:#E4E5E8;}");
-    undoBtn_ = new QPushButton(StainDialog::tr("撤  销"), gb);
-    undoBtn_->setObjectName(QStringLiteral("Btn_Undo"));
-    undoBtn_->setToolTip(StainDialog::tr("撤销（Ctrl+Z）"));
-    undoBtn_->setEnabled(false);
-    undoBtn_->setStyleSheet(btnStyle);
-    redoBtn_ = new QPushButton(StainDialog::tr("恢  复"), gb);
-    redoBtn_->setObjectName(QStringLiteral("Btn_Redo"));
-    redoBtn_->setToolTip(StainDialog::tr("恢复（Ctrl+Y）"));
-    redoBtn_->setEnabled(false);
-    redoBtn_->setStyleSheet(btnStyle);
-    auto *reloadBtn = new QPushButton(StainDialog::tr("重  载"), gb);
-    reloadBtn->setObjectName(QStringLiteral("Btn_Reload"));
-    reloadBtn->setToolTip(StainDialog::tr("清空所有斑点，回到原图"));
-    reloadBtn->setStyleSheet(btnStyle + QStringLiteral(
-        "QPushButton#Btn_Reload{border-color:transparent;background:transparent;color:#5F646C;}"
-        "QPushButton#Btn_Reload:hover{border-color:#D2D4D9;background:#FFFFFF;color:#1E5AD6;}"
-        "QPushButton#Btn_Reload:pressed{background:#E9F0FE;}"
-        "QPushButton#Btn_Reload:disabled{color:#9AA0A8;background:transparent;"
-        "border-color:transparent;}"));
-    ops->addWidget(undoBtn_);
-    ops->addWidget(redoBtn_);
-    ops->addWidget(reloadBtn);
-    opsRow->addWidget(gb);
-    opsRow->addStretch(1);
-    auto *cancel = new QPushButton(StainDialog::tr("取  消"), this);
-    cancel->setObjectName(QStringLiteral("Btn_Cancel"));
-    cancel->setStyleSheet(btnStyle);
-    okBtn_ = new QPushButton(StainDialog::tr("确  定"), this);
-    okBtn_->setObjectName(QStringLiteral("Btn_Ok"));
-    okBtn_->setStyleSheet(QStringLiteral(
-        "QPushButton#Btn_Ok{background:#2F6FEB;color:#FFFFFF;border:1px solid #2F6FEB;"
-        "border-radius:5px;padding:3px 12px;min-height:20px;font-weight:600;}"
-        "QPushButton#Btn_Ok:hover{background:#1E5AD6;border-color:#1E5AD6;}"
-        "QPushButton#Btn_Ok:pressed{background:#1747B0;border-color:#1747B0;}"
-        "QPushButton#Btn_Ok:disabled{background:#E4E5E8;color:#9AA0A8;"
-        "border-color:#E4E5E8;}"));
+    // 底部操作排（OpsSep + 撤销/恢复/重载 + 取消/确定）：公共件 ui::DialogFooter / OpsUndoBar
+    //（原手抄 ~77 行，与 Rubber/SkinRegion 同款；样式串唯一拷贝在公共件里）。
+    auto *undoBar = new ui::OpsUndoBar(StainDialog::tr("重  载"),
+                                       StainDialog::tr("清空所有斑点，回到原图"), this);
+    const ui::DialogFooter footer =
+        ui::makeDialogFooter(QStringLiteral("StainOpsRow"), undoBar, QString(), true, this);
+    // 撤销/恢复按钮的使能态仍走页面成员（syncButtons 等处引用），指回公共件里的按钮。
+    undoBtn_ = undoBar->undoBtn();
+    redoBtn_ = undoBar->redoBtn();
+    okBtn_ = footer.ok;
     okBtn_->setEnabled(false);
-    okBtn_->setDefault(true);
-    opsRow->addWidget(cancel);
-    opsRow->addWidget(okBtn_);
-    root->addLayout(opsRow);
+    root->addWidget(footer.sep);
+    root->addLayout(footer.row);
 
-    connect(okBtn_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-    connect(undoBtn_, &QPushButton::clicked, this, &StainDialog::onUndo);
-    connect(redoBtn_, &QPushButton::clicked, this, &StainDialog::onRedo);
-    connect(reloadBtn, &QPushButton::clicked, this, &StainDialog::onReload);
-    auto *undoShortcut = new QShortcut(QKeySequence::Undo, this);
-    connect(undoShortcut, &QShortcut::activated, this, &StainDialog::onUndo);
-    auto *redoShortcut = new QShortcut(QKeySequence::Redo, this);
-    connect(redoShortcut, &QShortcut::activated, this, &StainDialog::onRedo);
+    connect(footer.ok, &QPushButton::clicked, this, &QDialog::accept);
+    connect(footer.cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(undoBar, &ui::OpsUndoBar::undoRequested, this, &StainDialog::onUndo);
+    connect(undoBar, &ui::OpsUndoBar::redoRequested, this, &StainDialog::onRedo);
+    connect(undoBar, &ui::OpsUndoBar::reloadRequested, this, &StainDialog::onReload);
 
     syncRadius();
     syncButtons();
-    resize(480, 640);
+    ui::fixDialogSize(this, 480, 640);
 }
 
 int StainDialog::radius() const

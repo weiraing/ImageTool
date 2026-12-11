@@ -1,5 +1,9 @@
 #include "features/idphoto/ui/SkinRegionDialog.h"
 
+#include "ui/widgets/DialogFooter.h"
+#include "ui/widgets/DialogSize.h"
+#include "ui/widgets/DialogStyle.h"
+
 #include <QLabel>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -7,7 +11,6 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
-#include <QFrame>
 #include <QScrollArea>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -373,18 +376,16 @@ SkinRegionDialog::SkinRegionDialog(const QImage &image, const algo::SkinParams &
     headRow->setSpacing(8);
     auto *tip = new QLabel(SkinRegionDialog::tr("按住左键圈出脸部肤色区域，松开即预览优化效果"), this);
     tip->setObjectName(QStringLiteral("Lbl_Tip"));
-    tip->setStyleSheet(QStringLiteral("color:#5F646C;font-size:12px;"));
+    tip->setStyleSheet(ui::dialogStyle::guide());
     headRow->addWidget(tip);
     headRow->addStretch(1);
     statusLbl_ = new QLabel(this);
     statusLbl_->setObjectName(QStringLiteral("Lbl_Status"));
-    statusLbl_->setStyleSheet(QStringLiteral("color:#9AA0A8;font-size:11px;"));
+    statusLbl_->setStyleSheet(ui::dialogStyle::status());
     headRow->addWidget(statusLbl_);
     auto *tool = new QLabel(SkinRegionDialog::tr("套索工具"), this);
     tool->setObjectName(QStringLiteral("Lbl_Tool"));
-    tool->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#2F6FEB;border-radius:4px;"
-        "padding:2px 8px;font-size:11px;font-weight:600;"));
+    tool->setStyleSheet(ui::dialogStyle::badge());
     headRow->addWidget(tool);
     root->addLayout(headRow);
 
@@ -392,61 +393,30 @@ SkinRegionDialog::SkinRegionDialog(const QImage &image, const algo::SkinParams &
     scroll->setObjectName(QStringLiteral("ScrollArea_Detail"));
     scroll->setWidgetResizable(true);
     scroll->setAlignment(Qt::AlignCenter);
-    scroll->setStyleSheet(QStringLiteral(
-        "QScrollArea#ScrollArea_Detail{border:1px solid #D2D4D9;border-radius:6px;"
-        "background:#F0F1F3;}"));
-    scroll->viewport()->setStyleSheet(QStringLiteral("background:#F0F1F3;"));
+    scroll->setStyleSheet(ui::dialogStyle::canvasFrame(
+        QStringLiteral("QScrollArea#ScrollArea_Detail")));
+    scroll->viewport()->setStyleSheet(ui::dialogStyle::canvasBackdrop());
     view_ = new LassoView(image_);
     view_->setObjectName(QStringLiteral("Img_SkinRegion"));
     scroll->setWidget(view_);
     root->addWidget(scroll, 1);
 
-    auto *sep = new QFrame(this);
-    sep->setObjectName(QStringLiteral("OpsSep"));
-    sep->setFrameShape(QFrame::HLine);
-    sep->setFixedHeight(1);
-    sep->setStyleSheet(QStringLiteral(
-        "QFrame#OpsSep{background:#E4E5E8;border:0;min-height:1px;max-height:1px;}"));
-    root->addWidget(sep);
-
-    auto *btnRow = new QHBoxLayout;
-    btnRow->setObjectName(QStringLiteral("SkinRegionOpsRow"));
-    btnRow->setSpacing(6);
-    const QString btnStyle = QStringLiteral(
-        "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
-        "padding:3px 8px;min-height:20px;}"
-        "QPushButton:hover{border-color:#2F6FEB;color:#1E5AD6;}"
-        "QPushButton:pressed{background:#E9F0FE;}"
-        "QPushButton:disabled{color:#9AA0A8;background:#F0F1F3;border-color:#E4E5E8;}");
+    // 底部操作排（OpsSep + 清除区域 + 取消/确定）：分割线与按钮样式走公共件
+    // ui::makeDialogFooter（原手抄 ~43 行，与 Stain/Rubber 同款）。
     auto *clearBtn = new QPushButton(SkinRegionDialog::tr("清除区域"), this);
     clearBtn->setObjectName(QStringLiteral("Btn_Clear"));
-    clearBtn->setToolTip(SkinRegionDialog::tr("清掉已圈的肤色测量区"));
-    clearBtn->setStyleSheet(btnStyle + QStringLiteral(
-        "QPushButton#Btn_Clear{border-color:transparent;background:transparent;color:#5F646C;}"
-        "QPushButton#Btn_Clear:hover{border-color:#D2D4D9;background:#FFFFFF;color:#1E5AD6;}"
-        "QPushButton#Btn_Clear:pressed{background:#E9F0FE;}"));
-    btnRow->addWidget(clearBtn);
-    btnRow->addStretch(1);
-    auto *cancel = new QPushButton(SkinRegionDialog::tr("取  消"), this);
-    cancel->setObjectName(QStringLiteral("Btn_Cancel"));
-    cancel->setStyleSheet(btnStyle);
-    okBtn_ = new QPushButton(SkinRegionDialog::tr("确  定"), this);
-    okBtn_->setObjectName(QStringLiteral("Btn_Ok"));
-    okBtn_->setStyleSheet(QStringLiteral(
-        "QPushButton#Btn_Ok{background:#2F6FEB;color:#FFFFFF;border:1px solid #2F6FEB;"
-        "border-radius:5px;padding:3px 12px;min-height:20px;font-weight:600;}"
-        "QPushButton#Btn_Ok:hover{background:#1E5AD6;border-color:#1E5AD6;}"
-        "QPushButton#Btn_Ok:pressed{background:#1747B0;border-color:#1747B0;}"
-        "QPushButton#Btn_Ok:disabled{background:#E4E5E8;color:#9AA0A8;"
-        "border-color:#E4E5E8;}"));
+    clearBtn->setToolTip(SkinRegionDialog::tr("清掉测量区"));
+    clearBtn->setStyleSheet(ui::dialogStyle::button()
+                            + ui::dialogStyle::flatButton(QStringLiteral("Btn_Clear")));
+    const ui::DialogFooter footer =
+        ui::makeDialogFooter(QStringLiteral("SkinRegionOpsRow"), clearBtn, QString(), true, this);
+    okBtn_ = footer.ok;
     okBtn_->setEnabled(false);
-    okBtn_->setDefault(true);
-    btnRow->addWidget(cancel);
-    btnRow->addWidget(okBtn_);
-    root->addLayout(btnRow);
+    root->addWidget(footer.sep);
+    root->addLayout(footer.row);
 
-    connect(okBtn_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(footer.ok, &QPushButton::clicked, this, &QDialog::accept);
+    connect(footer.cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(clearBtn, &QPushButton::clicked, this, [this] {
         view_->setRegion({});
         emit regionCleared();
@@ -456,7 +426,7 @@ SkinRegionDialog::SkinRegionDialog(const QImage &image, const algo::SkinParams &
     connect(this, &QDialog::finished, this, [this] { view_->stopAnts(); });
 
     syncStatus();
-    resize(480, 640);
+    ui::fixDialogSize(this, 480, 640);
 }
 
 void SkinRegionDialog::setRegion(const QPolygonF &r)

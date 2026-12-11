@@ -1,5 +1,7 @@
 #include "features/idphoto/ui/AdjustDialog.h"
 
+#include "ui/widgets/DialogSize.h"
+
 #include <QCheckBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -66,14 +68,14 @@ void AdjustDialog::buildUi()
     gbLight->setObjectName(QStringLiteral("GB_Light"));
     new QVBoxLayout(gbLight);
     light_ = addSliderRow(gbLight, QStringLiteral("TB_Light"), -64, 64, p_.midtone, true);
-    light_->setToolTip(AdjustDialog::tr("中间调明暗，正提亮负压暗"));
+    light_->setToolTip(AdjustDialog::tr("正提亮负压暗"));
     root->addWidget(gbLight);
 
     auto *gbContrast = new QGroupBox(AdjustDialog::tr("对比度"));
     gbContrast->setObjectName(QStringLiteral("Gb_Contrast"));
     new QVBoxLayout(gbContrast);
     contrast_ = addSliderRow(gbContrast, QStringLiteral("TB_Contrast"), -50, 50, p_.contrast, true);
-    contrast_->setToolTip(AdjustDialog::tr("正数增强层次，负数变柔和"));
+    contrast_->setToolTip(AdjustDialog::tr("正增强负柔和"));
     {
         auto *gbParam = new QGroupBox(AdjustDialog::tr("选项"));
         gbParam->setObjectName(QStringLiteral("GB_Param"));
@@ -82,11 +84,11 @@ void AdjustDialog::buildUi()
         dark_ = new QCheckBox(AdjustDialog::tr("暗部调节"));
         dark_->setObjectName(QStringLiteral("CheckBox_Dark"));
         dark_->setChecked(p_.darkAdjust);
-        dark_->setToolTip(AdjustDialog::tr("对比度同时作用到暗部"));
+        dark_->setToolTip(AdjustDialog::tr("作用于暗部"));
         lightChk_ = new QCheckBox(AdjustDialog::tr("亮部调节"));
         lightChk_->setObjectName(QStringLiteral("CheckBox_Light"));
         lightChk_->setChecked(p_.lightAdjust);
-        lightChk_->setToolTip(AdjustDialog::tr("对比度同时作用到亮部"));
+        lightChk_->setToolTip(AdjustDialog::tr("作用于亮部"));
         row->addWidget(dark_);
         row->addWidget(lightChk_);
         row->addStretch(1);
@@ -100,7 +102,7 @@ void AdjustDialog::buildUi()
     gbSat->setObjectName(QStringLiteral("GB_Saturation"));
     new QVBoxLayout(gbSat);
     saturation_ = addSliderRow(gbSat, QStringLiteral("TB_Saturation"), -50, 50, p_.saturation, true);
-    saturation_->setToolTip(AdjustDialog::tr("色彩浓淡，正更艳负更淡"));
+    saturation_->setToolTip(AdjustDialog::tr("正艳负淡"));
     root->addWidget(gbSat);
 
     auto *gbBal = new QGroupBox(AdjustDialog::tr("色彩平衡"));
@@ -161,7 +163,6 @@ void AdjustDialog::buildUi()
     gbSharp->setObjectName(QStringLiteral("GB_Sharp"));
     new QVBoxLayout(gbSharp);
     sharp_ = addSliderRow(gbSharp, QStringLiteral("TB_Sharp"), 0, 200, p_.sharpen, true);
-    sharp_->setToolTip(AdjustDialog::tr("锐化强度（0..200）"));
     root->addWidget(gbSharp);
 
     root->addStretch(1);
@@ -184,7 +185,7 @@ void AdjustDialog::buildUi()
     connect(okBtn_, &QPushButton::clicked, this, &QDialog::accept);
     connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
 
-    resize(270, 462);
+    ui::fixDialogSize(this, 270, 462);
 }
 
 void AdjustDialog::syncValues()

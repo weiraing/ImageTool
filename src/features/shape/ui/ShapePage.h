@@ -6,7 +6,7 @@
 #include "features/shape/ui/ShapeAnimPlayback.h"
 #include "features/shape/ui/ShapeAssets.h"
 #include "ui/BackgroundJob.h"
-#include "ui/WorkbenchPage.h"
+#include "ui/SidebarPage.h"
 
 #include <QHash>
 #include <QImage>
@@ -26,6 +26,7 @@ class QLabel;
 class QLineEdit;
 class QPixmap;
 class QPushButton;
+class QToolButton;
 class QRadioButton;
 class QSlider;
 class QSpinBox;
@@ -33,9 +34,8 @@ class QSpinBox;
 class RunOverlay;
 
 // 形状拼图：把图片列表里的照片自动铺进一个形状（长方形 / 格 / 心形 / 圆形 / 文字 / 定制）。
-// 复刻参考软件 Shape Collage Pro；界面按项目四区骨架重排（上参数 + 右上操作 / 下左图片列表 / 下右预览）。
-// ⚠️ 每个 Tab **3 张卡**（4 张时每张 ~224，「标签 + 自动按钮 + 数字框 + 单位」的行必然溢出）。
-class ShapePage : public WorkbenchPage
+// 复刻参考软件 Shape Collage Pro；界面按 SidebarPage 通用版式（左列上预览下列表 + 右参数区）。
+class ShapePage : public SidebarPage
 {
     Q_OBJECT
 
@@ -128,9 +128,7 @@ private:
     QPushButton *autoSpacingBtn_ = nullptr;
     QDoubleSpinBox *collageW_ = nullptr;
     QDoubleSpinBox *collageH_ = nullptr;
-    QComboBox *collageUnit_ = nullptr;
     QDoubleSpinBox *photoSize_ = nullptr;
-    QComboBox *photoUnit_ = nullptr;
     QComboBox *countMode_ = nullptr;   // 「全部 / 手动」——原两颗单选收成下拉（0=全部，1=手动）
     QSpinBox *countSpin_ = nullptr;
     QSlider *spacingSlider_ = nullptr;
@@ -195,7 +193,7 @@ private:
     bool hasResult_ = false;
 
     shapeui::ShapeTileEditor tileEditor_;
-    QPushButton *editBtn_ = nullptr;
+    QToolButton *editBtn_ = nullptr;
 
     ui::BackgroundJob<shapecollage::Result> buildJob_;
     bool building_ = false;

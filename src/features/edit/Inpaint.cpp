@@ -148,9 +148,14 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
     case RemoveMode::AiAnime:
     case RemoveMode::AiAot:
     case RemoveMode::AiMat:
+    case RemoveMode::AiBigLama:
         // ⚠️ 模型修补也不用 bounds（自己裁洞+邻域框）；失败时错误串留在 lastInpaintModelError，
         //    work 保持原样，由调用方决定是否提示用户。
         detail::fillModel(work, fillBits, w, h, opt.mode, opt.auxHole);
+        break;
+    case RemoveMode::PhotoRetouch:
+        // ⚠️ 目标软件默认档不认辅助洞（原版管线没有这个概念），失败原因同走模型错误串。
+        detail::fillPhotoRetouch(work, fillBits, w, h);
         break;
     case RemoveMode::Count:
         Q_UNREACHABLE();   // 哨兵（见 Inpaint.h），非真实模式；保证 switch 对枚举穷尽（-Wswitch，C2）
@@ -175,6 +180,17 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
         }
     }
     return work;
+}
+
+void releaseInpaintSessions()
+{
+    detail::releaseModelSessions();
+    detail::releasePhotoRetouchSession();
+}
+
+int inpaintSessionCountForGate()
+{
+    return detail::modelSessionCount() + detail::photoRetouchSessionCount();
 }
 
 } // namespace algo

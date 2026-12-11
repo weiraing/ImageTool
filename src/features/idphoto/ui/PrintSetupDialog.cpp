@@ -2,6 +2,7 @@
 
 #include "features/idphoto/PrintStore.h"
 #include "ui/Theme.h"
+#include "ui/widgets/DialogSize.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -120,10 +121,7 @@ PrintSetupDialog::PrintSetupDialog(const QString &moduleDataDir, const QString &
     okBtn_->setEnabled(false);
     syncButtons();
     updatePreview();
-    setFixedWidth(890);
-    resize(890, 654);
-    setFixedWidth(890);
-    resize(890, 654);
+    ui::fixDialogSize(this, 890, 654);
 }
 
 void PrintSetupDialog::buildUi()
@@ -421,8 +419,8 @@ void PrintSetupDialog::buildUi()
     paperFrame->setObjectName(QStringLiteral("SP_Paper"));
     paperFrame->setFixedSize(590, 590);
     paperFrame->setStyleSheet(QStringLiteral("QFrame#SP_Paper{background:%1;border:1px solid %2;}")
-                                 .arg(QString::fromLatin1(Theme::kCanvasBg),
-                                      QString::fromLatin1(Theme::kBorderStrong)));
+                                 .arg(QString::fromLatin1(theme::kCanvasBg),
+                                      QString::fromLatin1(theme::kBorderStrong)));
     auto *fLay = new QVBoxLayout(paperFrame);
     fLay->setContentsMargins(4, 4, 4, 4);
     preview_ = new QLabel;
@@ -435,7 +433,7 @@ void PrintSetupDialog::buildUi()
     auto *pnl = new QFrame;
     pnl->setObjectName(QStringLiteral("Pnl_Button"));
     pnl->setStyleSheet(QStringLiteral("QFrame#Pnl_Button{border:1px solid %1;}")
-                           .arg(QString::fromLatin1(Theme::kBorderStrong)));
+                           .arg(QString::fromLatin1(theme::kBorderStrong)));
     auto *pLay2 = new QHBoxLayout(pnl);
     pLay2->setContentsMargins(8, 6, 8, 6);
     reNameBtn_ = new QPushButton(tr("重命名"));

@@ -8,13 +8,19 @@
 
 #include <functional>
 
+class QAbstractButton;
 class QAbstractSpinBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
+class QScrollArea;
 class QWidget;
 
 namespace ui {
+
+// 参数页竖排卡片 → 统一滚动容器：内容没超高时不出现滚动条，超高时纵向可滚到底。
+// 调用方把返回的 QScrollArea 交给 QTabWidget/QStackedWidget，原 page 会变成它的子控件。
+QScrollArea *wrapParamScroll(QWidget *page);
 
 // 悬浮提示两行形态：第一行加粗极短名，第二行功能说明（如 tipNamed("多边形选区", "…")）。
 // 两个参数都按纯文本处理（内部转义），不要传 HTML。简单控件仍用一行式 setToolTip("…")。
@@ -52,9 +58,19 @@ QLabel *attachUnitSuffix(QAbstractSpinBox *spin, const QString &unit);
 
 void setUnitSuffix(QLabel *label, const QString &unit);
 
-void paintIconOnState(QPushButton *btn, const QString &glyph, int px,
+void paintIconOnState(QAbstractButton *btn, const QString &glyph, int px,
                       const QColor &normal, const QColor &disabled,
                       const QColor &checked = QColor());
+
+// 单色交互图标：常态灰、悬停加深、按下强调色、禁用淡化。QSS 接管绘制后 QIcon 各 Mode 不生效，
+// 只能在状态事件里主动换图标。用于图片列表紧凑标题行的功能钮。
+// offWhenChecked=true 时按钮 checked 表达关闭态：未选中=强调色启用态，选中=淡灰关闭态，悬停/按下仍有反馈。
+// accentWhenChecked=true 时 checked 本身就用强调色（开关类钮：开着得有颜色，别只靠底色）。
+void paintMonoIconOnInteraction(QPushButton *btn, const QString &glyph, int px,
+                                bool offWhenChecked = false, bool accentWhenChecked = false);
+// 换掉上面那套单色图标的字形（同一个按钮在两种语义间来回切，例如「切换视图」的 grid/list）。
+// 颜色/交互状态仍由原过滤器接管；按钮没挂过滤器时什么都不做。
+void setMonoIconGlyph(QPushButton *btn, const QString &glyph);
 
 // 纯图标按钮的当前颜色色块：14×14 填充 + 淡描边，按 devicePixelRatioF() 出图（1.5× 屏描边不发虚）。
 // hwsim 墨色 / mosaic 边框色 / seal 颜色行共用。⚠️ 按钮绝不能 setText —— setFixedSize(24,24) 会把文字裁成一条缝。

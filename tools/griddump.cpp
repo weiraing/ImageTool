@@ -1,6 +1,5 @@
 // 网格诊断工具：把「花式」的格子规划结果直接打出来（不经界面/截图），用来对齐参考软件的画布尺寸、镶元尺寸、列/行数、以及竖线的实际间距分布。
 // 用法：./build/griddump.exe [pattern下标] [--tile <px>] [--aspect <w/h>] [模式]：--rects 逐块打印格子矩形（对 docs/_layoutcmp.py）；--map...
-#include <QDir>
 #include <QGuiApplication>
 #include <QImage>
 #include <QElapsedTimer>
@@ -14,6 +13,7 @@
 #include <algorithm>
 #include <map>
 
+#include "GateKit.h"
 #include "core/io/ImageIO.h"
 #include "features/mosaic/Mosaic.h"
 
@@ -22,10 +22,7 @@ using namespace algo;
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
-    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
-        + QString::number(QCoreApplication::applicationPid());
-    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
-    QDir().mkpath(gateCfgDir);
+    const gatekit::ConfigSandbox gateConfig;
     QTextStream out(stdout);
 
     MosaicParams p;

@@ -54,7 +54,6 @@ inline constexpr int kSpacingMin = 0;
 inline constexpr int kSpacingBaseMin = 25;
 inline constexpr int kSpacingBaseMax = 200;
 inline constexpr int kSpacingMax = 500;
-inline constexpr int kBorderMaxX10 = 1000;     // 边界尺寸 0..100（%），滑块 ×10
 inline constexpr int kRandomnessMax = 100;
 inline constexpr int kAvgAngleMax = 180;
 inline constexpr int kMaxAngleMax = 180;
@@ -77,8 +76,8 @@ struct Params {
     // ⚠️ 出厂 = **照片尺寸自动**（参考软件出厂是拼贴尺寸自动，此处是**有意偏离**：用户更常从
     //    「我要多大一张照片」出发）。改这里要连 ShapePage.h 的 autoParam_ 一起看（两处都是出厂口径）。
     AutoParam autoParam = AutoParam::PhotoSize;
-    double collageW = 1280.0;                    // 拼贴尺寸（collageUnit 单位），原版出厂 1280×800 px
-    double collageH = 800.0;
+    double collageW = 2560.0;                    // 拼贴尺寸（collageUnit 单位），出厂 2560×1600 px
+    double collageH = 1600.0;
     Unit collageUnit = Unit::Px;
     double photoSize = 200.0;
     Unit photoUnit = Unit::Px;

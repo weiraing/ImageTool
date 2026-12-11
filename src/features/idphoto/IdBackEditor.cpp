@@ -3,8 +3,6 @@
 #include "core/io/ImageIO.h"
 #include "features/idphoto/IdMatting.h"
 
-#include <QDir>
-#include <QFileInfo>
 
 #include <cmath>
 
@@ -49,36 +47,6 @@ void stampDisc(QImage &img, const QPointF &c, double r, int value)
     }
 }
 
-// 显示用合成（后到优先）：clear 层非 0 ⇒ 0x80（已擦除/恢复人像），否则 paint 层非 0 ⇒ 0xFF。
-void composeEraserMaskInto(QImage &out, const QImage &paintLayer, const QImage &clearLayer,
-                           const QRect &region)
-{
-    const QRect rc = region.isEmpty() ? out.rect() : region.intersected(out.rect());
-    for (int y = rc.top(); y <= rc.bottom(); ++y) {
-        const uchar *pr = paintLayer.constScanLine(y);
-        const uchar *cr = clearLayer.constScanLine(y);
-        uchar *orow = out.scanLine(y);
-        for (int x = rc.left(); x <= rc.right(); ++x) {
-            if (cr[x] != 0)
-                orow[x] = uchar(kMaskSoft);
-            else if (pr[x] != 0)
-                orow[x] = uchar(kMaskBg);
-            else
-                orow[x] = uchar(kMaskFg);
-        }
-    }
-}
-
-int stepRubberRadius(int radius, int delta)
-{
-    if (delta == 0)
-        return radius;
-    const int r = radius + delta;
-    if (r < 2 || r > 100)
-        return radius;   // 到边界原地不动（原码 Min/Max 夹取到边界值 = 同样不越界）
-    return r;
-}
-
 QImage paintEraserMask(const QSize &size, const QVector<BackEraserStroke> &strokes,
                        const QImage &seedPaint)
 {
@@ -106,8 +74,16 @@ QImage matteEdgeBand(const QImage &matte, int radius)
         return {};
     const QImage a32 = matte.convertToFormat(QImage::Format_ARGB32);
     const int w = a32.width(), h = a32.height();
-    auto isContent = [&a32](int x, int y) {
-        return qAlpha(a32.pixel(x, y)) >= 8;
+    // 内容标记一次算成位图：边界判定每像素最多查 5 次，走 pixel() 的边界检查开销是 O(5·w·h)
+    QImage content(w, h, QImage::Format_Grayscale8);
+    for (int y = 0; y < h; ++y) {
+        const QRgb *arow = reinterpret_cast<const QRgb *>(a32.constScanLine(y));
+        uchar *crow = content.scanLine(y);
+        for (int x = 0; x < w; ++x)
+            crow[x] = qAlpha(arow[x]) >= 8;
+    }
+    auto isContent = [&content](int x, int y) {
+        return content.constScanLine(y)[x] != 0;
     };
     QImage band(w, h, QImage::Format_Grayscale8);
     band.fill(0);
@@ -125,9 +101,9 @@ QImage matteEdgeBand(const QImage &matte, int radius)
     // 兜底：内容像素一律不标记（圆盘内侧溢出清 0）
     for (int y = 0; y < h; ++y) {
         uchar *brow = band.scanLine(y);
-        const QRgb *arow = reinterpret_cast<const QRgb *>(a32.constScanLine(y));
+        const uchar *crow = content.constScanLine(y);
         for (int x = 0; x < w; ++x)
-            if (qAlpha(arow[x]) >= 8)
+            if (crow[x])
                 brow[x] = 0;
     }
     return band;
@@ -168,59 +144,6 @@ QImage processMask(const QImage &mask)
             }
             if (n == 0)
                 dst[x] = 0;
-        }
-    }
-    return out;
-}
-
-QImage cutoutFromMask(const QImage &src, const QImage &mask)
-{
-    if (src.isNull() || mask.isNull() || src.size() != mask.size())
-        return {};
-    const QImage s = src.convertToFormat(QImage::Format_ARGB32);
-    const QImage m = mask.format() == QImage::Format_Grayscale8
-                         ? mask
-                         : mask.convertToFormat(QImage::Format_Grayscale8);
-    // 原版处理尾部（0x541958 → FUN_00540fc8）：涂沫区（0xFF=确定背景）的原图色就是原背景，
-    // 取均值估 B；过渡带（0x80）像素先 unmix 还原前景 F=(I−(1−a)B)/a 再出 RGBA ——
-    // 否则半透明像素贴新底时把旧底色带出来形成光晕（与 IdPipeline 的 AI 路径同法）。
-    int cnt = 0;
-    int rs = 0, gs = 0, bs = 0;
-    for (int y = 0; y < m.height(); ++y) {
-        const uchar *mrow = m.constScanLine(y);
-        const QRgb *srow = reinterpret_cast<const QRgb *>(s.constScanLine(y));
-        for (int x = 0; x < m.width(); ++x) {
-            if (mrow[x] == 0xFF) {
-                rs += qRed(srow[x]);
-                gs += qGreen(srow[x]);
-                bs += qBlue(srow[x]);
-                ++cnt;
-            }
-        }
-    }
-    const float br = cnt > 0 ? float(rs) / cnt : 0.f;
-    const float bgc = cnt > 0 ? float(gs) / cnt : 0.f;
-    const float bb = cnt > 0 ? float(bs) / cnt : 0.f;
-    QImage out(s.size(), QImage::Format_ARGB32);
-    for (int y = 0; y < s.height(); ++y) {
-        const QRgb *srow = reinterpret_cast<const QRgb *>(s.constScanLine(y));
-        const uchar *mrow = m.constScanLine(y);
-        QRgb *orow = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < s.width(); ++x) {
-            const int mv = mrow[x];
-            const int a = 255 - int(mv);
-            int r = qRed(srow[x]), g = qGreen(srow[x]), b = qBlue(srow[x]);
-            if (cnt > 0 && a > 0 && a < 255) {
-                const float af = a / 255.0f;
-                const float nf = 1.0f - af;
-                r = int((qRed(srow[x]) - nf * br) / af + 0.5f);
-                g = int((qGreen(srow[x]) - nf * bgc) / af + 0.5f);
-                b = int((qBlue(srow[x]) - nf * bb) / af + 0.5f);
-                r = std::clamp(r, 0, 255);
-                g = std::clamp(g, 0, 255);
-                b = std::clamp(b, 0, 255);
-            }
-            orow[x] = qRgba(r, g, b, a);
         }
     }
     return out;
@@ -285,24 +208,6 @@ QImage composeAdjustedCutout(const QImage &src, const QImage &baseMatte, const Q
             }
             orow[x] = qRgba(r, g, b, a);
         }
-    }
-    return out;
-}
-
-QImage zoomNearest(const QImage &src, int zoom)
-{
-    if (src.isNull())
-        return {};
-    const int z = zoom < 1 ? 1 : (zoom > 4 ? 4 : zoom);
-    if (z == 1)
-        return src;
-    const QImage s = src.convertToFormat(QImage::Format_ARGB32);
-    QImage out(s.width() * z, s.height() * z, QImage::Format_ARGB32);
-    for (int y = 0; y < out.height(); ++y) {
-        const QRgb *srow = reinterpret_cast<const QRgb *>(s.constScanLine(y / z));
-        QRgb *orow = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < out.width(); ++x)
-            orow[x] = srow[x / z];
     }
     return out;
 }

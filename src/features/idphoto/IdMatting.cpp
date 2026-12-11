@@ -1,6 +1,6 @@
 #include "features/idphoto/IdMatting.h"
 
-#include "features/superres/Onnx.h"
+#include "infer/OnnxSession.h"
 #include "features/superres/Pipelines.h"
 #include "features/superres/SuperRes.h"
 
@@ -449,7 +449,7 @@ QStringList aiMatteMissing()
     static const char *kMissingRuntime =
         "缺少 AI 抠图运行时（onnxruntime.dll / DirectML.dll，应在程序目录内）";
     static const char *kMissingModel =
-        "缺少 AI 抠图模型（models/rembg/isnet-general-use.onnx）";
+        "缺少 AI 抠图模型（models/rembg/modnet_photographic_portrait_matting.onnx）";
     QStringList missing;
     const QString exeDir = QCoreApplication::applicationDirPath();
     if (!QFileInfo::exists(exeDir + QStringLiteral("/onnxruntime.dll"))
@@ -457,7 +457,8 @@ QStringList aiMatteMissing()
         missing << kMissingRuntime;
     bool haveModel = false;
     for (const QString &root : superres::defaultModelRoots()) {
-        if (QFileInfo::exists(root + QStringLiteral("/rembg/isnet-general-use.onnx"))) {
+        if (QFileInfo::exists(root + QStringLiteral(
+                                  "/rembg/modnet_photographic_portrait_matting.onnx"))) {
             haveModel = true;
             break;
         }
@@ -475,14 +476,15 @@ QImage aiMatteFor(const QImage &src, QString *err)
             *err = missing.join(QLatin1Char('\n'));
         return {};
     }
-    if (!superres::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
+    if (!infer::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
         if (err)
-            *err = superres::OnnxSession::lastError();
+            *err = infer::OnnxSession::lastError();
         return {};
     }
     QString model;
     for (const QString &root : superres::defaultModelRoots()) {
-        const QString cand = root + QStringLiteral("/rembg/isnet-general-use.onnx");
+        const QString cand =
+            root + QStringLiteral("/rembg/modnet_photographic_portrait_matting.onnx");
         if (QFileInfo::exists(cand)) {
             model = cand;
             break;
@@ -491,7 +493,7 @@ QImage aiMatteFor(const QImage &src, QString *err)
     QImage out;
     QString e;
     // threshold=0 保留软 alpha（原版输出 RGBA png 同语义）；设备 "dml"，会话内建失败自动回退 CPU
-    if (!superres::removeBackground(model, superres::MattingKind::IsnetGeneral, src, out, 0,
+    if (!superres::removeBackground(model, superres::MattingKind::Modnet, src, out, 0,
                                     QStringLiteral("dml"), e)) {
         if (err)
             *err = e;

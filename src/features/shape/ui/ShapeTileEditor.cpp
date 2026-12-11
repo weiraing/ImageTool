@@ -209,7 +209,7 @@ void ShapeTileEditor::drawDecoration(QPainter &p, qreal viewScale) const
     const qreal k = 1.0 / qMax(0.05, viewScale);
 
     p.setRenderHint(QPainter::Antialiasing);
-    const QColor accent(Theme::kAccent);
+    const QColor accent(theme::kAccent);
     QPen pen(accent);
     pen.setWidthF(qMax(1.0, 1.5 * k));
     p.setPen(pen);

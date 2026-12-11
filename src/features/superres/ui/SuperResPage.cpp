@@ -1,30 +1,31 @@
 #include "features/superres/ui/SuperResPage.h"
 
-#include "features/superres/ui/CompareCanvas.h"
-#include "features/superres/Onnx.h"
-#include "features/superres/GpuAdapters.h"
+#include "features/edit/Sam.h"   // 智能笔引擎（析构要完整类型）
+#include "ui/widgets/CompareCanvas.h"
 #include "ui/widgets/RunOverlay.h"
 
-#include "core/io/FileScan.h"
+#include <QPointer>
+#include <QThreadPool>
+
 #include "core/io/ImageIO.h"
 #include "core/config/AppConfig.h"
 #include "ui/Theme.h"
-#include "ui/UiUtils.h"
 #include "ui/widgets/ImageListPanel.h"
-#include "ui/widgets/CanvasInfoBar.h"
 #include "ui/widgets/CanvasPane.h"
 #include "ui/widgets/ParamCard.h"
-#include "ui/widgets/ParamTabs.h"
-#include "ui/widgets/OutputCard.h"
 #include "ui/ImageCanvas.h"
+#include "ui/widgets/ColorPickerDialog.h"
+#include "ui/SwatchStyle.h"
 
-#include <cstdio>
-
+#include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QDir>
 #include <QFile>
 #include <QComboBox>
+#include <QCursor>
+#include <QDateTime>
 #include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFileDialog>
@@ -34,111 +35,76 @@
 #include <QFutureWatcher>
 #include <QHBoxLayout>
 #include <QHelpEvent>
+#include <QIcon>
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMainWindow>
 #include <QPainter>
 #include <QPalette>
 #include <QApplication>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QResizeEvent>
+#include <QShowEvent>
+#include <QShortcut>
+#include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
+#include <QStatusBar>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QSplitter>
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QToolTip>
+#include <QToolButton>
 #include <QVBoxLayout>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
+
+#include <mutex>
 
 using namespace superres;
 
 namespace {
 
-QWidget *makeParamRow(ParamCard *card, const QString &name, QWidget *widget)
-{
-    auto *holder = new QWidget;
-    // ⚠️ 裸 QWidget 会命中全局 QWidget{background}，在白卡片上刷出灰横带；
-    //    行容器一律标 ActionRow（样式表刷成透明底）。ParamCard::addRow() 无中间容器，没这问题。
-    holder->setObjectName(QStringLiteral("ActionRow"));
-    auto *row = new QHBoxLayout(holder);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(4);
-    auto *label = new QLabel(name);
-    row->addWidget(label);
-    if (ParamCard::canGrowHorizontally(widget)) {
-        row->addWidget(widget, 1);
-    } else {
-        row->addWidget(widget);
-        row->addStretch(1);
-    }
-    card->addWidget(holder);
-    return holder;
-}
-
-// 「推理设备」下拉里不可用的项：置灰 + 悬停给出原因。
-class DeviceItemDelegate : public QStyledItemDelegate
-{
-public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-
-    void paint(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &idx) const override
-    {
-        QStyleOptionViewItem o = opt;
-        initStyleOption(&o, idx);
-        if (!(idx.flags() & Qt::ItemIsEnabled)) {
-            // 清掉 Enabled：否则鼠标划过时样式还会画高亮，看着像「能选」
-            o.state &= ~QStyle::State_Enabled;
-            const QColor muted(Theme::kTextMuted);
-            o.palette.setColor(QPalette::Disabled, QPalette::Text, muted);
-            o.palette.setColor(QPalette::Disabled, QPalette::HighlightedText, muted);
-        }
-        QStyle *st = o.widget ? o.widget->style() : QApplication::style();
-        st->drawControl(QStyle::CE_ItemViewItem, &o, p, o.widget);
-    }
-
-    // 禁用项的原因写在 Qt::ToolTipRole 里（见 refreshDeviceUi）
-    bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &opt,
-                   const QModelIndex &idx) override
-    {
-        const QString tip = idx.data(Qt::ToolTipRole).toString();
-        if (!tip.isEmpty()) {
-            QToolTip::showText(event->globalPos(), tip, view);
-            return true;
-        }
-        return QStyledItemDelegate::helpEvent(event, view, opt, idx);
-    }
-};
-
-// 「推理设备」下拉里存「点名设备串」的角色。
-// ⚠️ 不能用 Qt::UserRole：addItem(text, data) 存的就是它，再存一份会覆盖设备串（findData/回填失效）。
-constexpr int kDeviceProbeRole = Qt::UserRole + 1;
-
-constexpr int kDeviceLabelPx = 225;
-
-// 「抠图模型」「上色模型」下拉末尾的动作项（打开模型文件夹）：userData 存这个角色标记。
-// ⚠️ 同 DeviceItemDelegate 的坑：不能占 Qt::UserRole（addItem(data) 存的就是它）。
-constexpr int kMattingOpenDirRole = Qt::UserRole + 1;
-constexpr int kColorOpenDirRole = Qt::UserRole + 1;
-
 // 本地（用户自下载）抠图模型项的口径提示 —— 文件名白名单分类出来的口径写进 tooltip。
 QString mattingKindTip(superres::MattingKind kind)
 {
     switch (kind) {
-    case MattingKind::U2Net:        return SuperResPage::tr("本地模型 · 320² ImageNet 归一（u2net 系）");
-    case MattingKind::IsnetAnime:   return SuperResPage::tr("本地模型 · 1024² 动漫口径（仅 /255）");
-    case MattingKind::IsnetGeneral: return SuperResPage::tr("本地模型 · 1024² 通用口径（(x-0.5) 归一）");
-    case MattingKind::BiRefNet:     return SuperResPage::tr("本地模型 · 1024² ImageNet 口径（BiRefNet/bria 系）");
+    case MattingKind::U2Net:        return SuperResPage::tr("320² ImageNet");
+    case MattingKind::IsnetAnime:   return SuperResPage::tr("1024²，仅 /255");
+    case MattingKind::IsnetGeneral: return SuperResPage::tr("1024²，(x-0.5) 归一");
+    case MattingKind::BiRefNet:     return SuperResPage::tr("1024² ImageNet");
+    case MattingKind::Rmbg2:        return SuperResPage::tr("1024² ImageNet");
+    case MattingKind::Toonout:      return SuperResPage::tr("1024² ImageNet");
+    case MattingKind::Modnet:       return SuperResPage::tr("512 长边保比，[-1,1]");
+    case MattingKind::Ben2:         return SuperResPage::tr("1024² ImageNet");
     }
     return {};
 }
 
+// 形状三钮里选中的那枚 → 画布形状（三钮恒一选中；圆形 / 都没选中时都按圆形）。
+CompareCanvas::EditShape shapeFromButtons(const QAbstractButton *square, const QAbstractButton *smart)
+{
+    if (square && square->isChecked())
+        return CompareCanvas::EditShape::Square;
+    if (smart && smart->isChecked())
+        return CompareCanvas::EditShape::SmartPen;
+    return CompareCanvas::EditShape::Circle;
+}
+
 } // namespace
+
 
 QString SuperResPage::modelLabel(const QString &key)
 {
     if (key == QLatin1String("x4plus"))  return SuperResPage::tr("照片 4x（x4plus）");
     if (key == QLatin1String("x2plus"))  return SuperResPage::tr("照片 2x（x2plus）");
     if (key == QLatin1String("anime6b")) return SuperResPage::tr("动漫 4x（x4plus-anime）");
+    if (key == QLatin1String("hatgan"))  return SuperResPage::tr("细节增强 4x（HAT·慢）");
     return SuperResPage::tr("通用 4x（general·快）");
 }
 
@@ -148,25 +114,40 @@ QString SuperResPage::mattingModelLabel(const QString &key)
     if (key == QLatin1String("light"))           return SuperResPage::tr("轻量快速（u2netp）");
     if (key == QLatin1String("birefnet"))        return SuperResPage::tr("通用高质量（BiRefNet）");
     if (key == QLatin1String("birefnet-tiny"))   return SuperResPage::tr("通用轻量（BiRefNet-tiny）");
+    if (key == QLatin1String("birefnet-lite-matting")) return SuperResPage::tr("发丝精修（BiRefNet-lite Matting）");
+    if (key == QLatin1String("birefnet-toonout")) return SuperResPage::tr("动画专精（BiRefNet-ToonOut）");
+    if (key == QLatin1String("rmbg2-fp16"))      return SuperResPage::tr("商用抠图（Bria RMBG-2.0 FP16）");
+    if (key == QLatin1String("modnet"))          return SuperResPage::tr("人像精修（MODNet 照片）");
+    if (key == QLatin1String("ben2"))            return SuperResPage::tr("万物抠图（BEN2 Base）");
     return SuperResPage::tr("二次元（isnet-anime）");
 }
 
 QString SuperResPage::mattingModelTip(const QString &key)
 {
     if (key == QLatin1String("general"))
-        return SuperResPage::tr("1024² 通用高质量，照片/实物优先选它");
+        return SuperResPage::tr("1024²，照片优先");
     if (key == QLatin1String("light"))
         return SuperResPage::tr("320² 最快，精度有限");
     if (key == QLatin1String("birefnet"))
-        return SuperResPage::tr("第三代 SOTA，人像发丝边缘最佳");
+        return SuperResPage::tr("发丝边缘最佳");
     if (key == QLatin1String("birefnet-tiny"))
-        return SuperResPage::tr("BiRefNet 轻量版，1/4 体积");
+        return SuperResPage::tr("1/4 体积轻量版");
+    if (key == QLatin1String("birefnet-lite-matting"))
+        return SuperResPage::tr("官方 matting 微调，发丝/半透明边缘更准");
+    if (key == QLatin1String("birefnet-toonout"))
+        return SuperResPage::tr("动画/插画背景去除，470MB");
+    if (key == QLatin1String("rmbg2-fp16"))
+        return SuperResPage::tr("514MB，显存更省（非商用）");
+    if (key == QLatin1String("modnet"))
+        return SuperResPage::tr("人像照片精修，512 长边保比");
+    if (key == QLatin1String("ben2"))
+        return SuperResPage::tr("万物分割，物体/发丝边缘佳");
     if (key.startsWith(QLatin1String("u:"))) {
         MattingKind kind;
         if (mattingKindForFile(key.mid(2), kind))
             return mattingKindTip(kind);
     }
-    return SuperResPage::tr("动漫/插画特化：白底白发等难例不丢主体");
+    return SuperResPage::tr("白底白发不丢主体");
 }
 
 QString SuperResPage::colorizeModelLabel(const QString &key)
@@ -183,23 +164,23 @@ QString SuperResPage::colorizeModelLabel(const QString &key)
 QString SuperResPage::colorizeModelTip(const QString &key)
 {
     if (key == QLatin1String("ddcolor-tiny"))
-        return SuperResPage::tr("DDColor 轻量版，速度快得多，效果略逊默认档");
+        return SuperResPage::tr("快，效果略逊默认");
     if (key == QLatin1String("ddcolor-qcom"))
-        return SuperResPage::tr("Qualcomm 官方导出：256² 输入比默认档快得多，效果接近默认档（约 216MB）");
+        return SuperResPage::tr("256² 快档，效果接近");
     if (key == QLatin1String("deoldify"))
-        return SuperResPage::tr("DeOldify artistic：老照片色彩浓郁有质感，约 128MB");
+        return SuperResPage::tr("老照片色彩浓郁");
     if (key.startsWith(QLatin1String("u:"))) {
         ColorizeKind kind;
         if (colorizeKindForFile(key.mid(2), kind)) {
             if (kind == ColorizeKind::Deoldify)
-                return SuperResPage::tr("DeOldify 口径（灰度 RGB 直喂）");
-            return SuperResPage::tr("DDColor 口径（512² 灰度 RGB）");
+                return SuperResPage::tr("灰度 RGB 直喂");
+            return SuperResPage::tr("512² 灰度 RGB");
         }
     }
-    return SuperResPage::tr("DDColor 默认档：效果细腻，色彩自然");
+    return SuperResPage::tr("细腻自然");
 }
 
-// 抠图下拉重建：静态常驻档 + modelsRoot/rembg/ 扫描出的本地模型（严格白名单）+ 末尾动作项。
+// 抠图下拉重建：静态常驻档 + modelsRoot/rembg/ 扫描出的本地模型（严格白名单）。
 // 每次弹出下拉前都会重跑（见 eventFilter）—— 用户把新下载的 .onnx 丢进 rembg/ 后重开下拉即见，无需重启。
 // 重建全程 QSignalBlocker，选中项按 key 尽量保持（模型被删等丢失时回落到第 0 项，与 ini 未知 key 同语义）。
 void SuperResPage::repopulateMattingCombo()
@@ -221,14 +202,11 @@ void SuperResPage::repopulateMattingCombo()
                                        Qt::ToolTipRole);
         }
     }
-    mattingModel_->insertSeparator(mattingModel_->count());
-    mattingModel_->addItem(SuperResPage::tr("打开模型文件夹…"),
-                           QVariant(int(kMattingOpenDirRole)));
     const int idx = mattingModel_->findData(keep);
     mattingModel_->setCurrentIndex(idx >= 0 ? idx : 0);
 }
 
-// 上色下拉重建：与 repopulateMattingCombo 同构 —— 静态常驻档 + colorize/ 本地模型白名单扫描 + 动作项，
+// 上色下拉重建：与 repopulateMattingCombo 同构 —— 静态常驻档 + colorize/ 本地模型白名单扫描，
 // 每次弹出前经 eventFilter 重跑（用户把新下载的 .onnx 丢进 colorize/ 后重开下拉即见，无需重启）。
 void SuperResPage::repopulateColorizeCombo()
 {
@@ -249,9 +227,6 @@ void SuperResPage::repopulateColorizeCombo()
                                      Qt::ToolTipRole);
         }
     }
-    colorModel_->insertSeparator(colorModel_->count());
-    colorModel_->addItem(SuperResPage::tr("打开模型文件夹…"),
-                         QVariant(int(kColorOpenDirRole)));
     const int idx = colorModel_->findData(keep);
     colorModel_->setCurrentIndex(idx >= 0 ? idx : 0);
 }
@@ -265,11 +240,11 @@ bool SuperResPage::eventFilter(QObject *watched, QEvent *event)
         else if (watched == colorModel_)
             repopulateColorizeCombo();
     }
-    return WorkbenchPage::eventFilter(watched, event);
+    return SidebarPage::eventFilter(watched, event);
 }
 
 SuperResPage::SuperResPage(QWidget *parent)
-    : WorkbenchPage(SuperResPage::tr("图像超分与增强"), parent)
+    : SidebarPage(SuperResPage::tr("图像超分与增强"), parent)
     , binder_(QStringLiteral("superres"))
 {
     setShellModule(binder_.module());
@@ -280,27 +255,33 @@ SuperResPage::SuperResPage(QWidget *parent)
     buildWorkArea();
     wireSignals();
 
-    binder_.bind("mode", mode_);
+    binder_.bindValue("mode",
+                      [this]() -> QVariant { return modeKeyFromUi(); },
+                      [this](const QVariant &v) { setModeKey(v.toString()); });
     binder_.bind("model", model_);
     binder_.bind("matModel", mattingModel_);
     binder_.bind("bgUpscale", bgUpscale_);
     binder_.bind("x16", x16_);
-    binder_.bind("edgeMode", edgeMode_);
+    binder_.bindValue("edgeMode",
+                      [this]() -> QVariant {
+                          return edgeSoft_->isChecked() ? QStringLiteral("soft")
+                                                        : QStringLiteral("bin");
+                      },
+                      [this](const QVariant &v) {
+                          const bool soft = v.toString() == QLatin1String("soft");
+                          const QSignalBlocker b1(edgeBin_), b2(edgeSoft_);
+                          edgeBin_->setChecked(!soft);
+                          edgeSoft_->setChecked(soft);
+                      });
     binder_.bind("colorModel", colorModel_);
-    binder_.bind("suffix", outCard_->suffixEdit());
-    binder_.bind("outMode", outCard_->modeCombo());
+    binder_.bind("quality", quality_);
     binder_.bind("device", device_);
     binder_.bind("tile", tile_);
     binder_.bind("padding", padding_);
-    binder_.bindPath("outDir", outCard_->pickedDirPtr());
     binder_.bindPath("engineRoot", &engineDir_);
-    // 「处理范围」控件在左栏图片列表的标题行上（全项目共用一份，见 ImageListPanel）
-    binder_.bind("scope", files_->scopeCombo());
 
     binder_.captureDefaults();
     binder_.apply(binder_.load());
-    outCard_->migrateLegacyOutMode(binder_.module());
-    outCard_->refresh();   // 目录按钮文字 + 实时说明行（口径同批量压缩页）
     const auto modelsOk = [](const QString &dir) {
         return QFileInfo::exists(dir + QStringLiteral("/rembg/isnet-anime.onnx"));
     };
@@ -316,8 +297,8 @@ SuperResPage::SuperResPage(QWidget *parent)
     // engineDir_ 定位后再扫一遍本地模型 —— ini 里存的 "u:<文件名>" key 此时才可能命中。
     // 不再走 binder_.load()（会把 fallback 修正过的 engineDir_ 冲回 ini 原值）；键在 [module] 组下，带组名直读。
     repopulateMattingCombo();
-    const QString savedMat = AppConfig::settings(binder_.module())
-                                 .value(binder_.module() + QStringLiteral("/matModel")).toString();
+    const QString savedMat = mattingModelByKey(appconfig::settings(binder_.module())
+        .value(binder_.module() + QStringLiteral("/matModel")).toString()).key;
     const int savedIdx = mattingModel_->findData(savedMat);
     if (savedIdx >= 0)
         mattingModel_->setCurrentIndex(savedIdx);
@@ -326,244 +307,32 @@ SuperResPage::SuperResPage(QWidget *parent)
     //（引擎侧同走此映射，UI 不迁会出现「界面显示默认档、实际跑 tiny」的口径分裂）。
     repopulateColorizeCombo();
     const QString savedColor = colorizeModelByKey(
-        AppConfig::settings(binder_.module())
+        appconfig::settings(binder_.module())
             .value(binder_.module() + QStringLiteral("/colorModel")).toString()).key;
     const int savedColorIdx = colorModel_->findData(savedColor);
     if (savedColorIdx >= 0)
         colorModel_->setCurrentIndex(savedColorIdx);
     syncEngineButton();
-    updateModeUi();
+    syncModeVisibility();
     refreshEnv();
-    refreshRunTip();
 }
 
 SuperResPage::~SuperResPage() = default;
 
-void SuperResPage::buildParamPages()
+void SuperResPage::onPageDeactivated()
 {
-    addParamPage(SuperResPage::tr("处理设置"));
-
-    {
-        auto *card = params()->addCard(SuperResPage::tr("模式与模型"));
-
-        mode_ = new QComboBox;
-        mode_->addItem(SuperResPage::tr("AI 超分放大"), QStringLiteral("upscale"));
-        mode_->addItem(SuperResPage::tr("背景移除（抠图）"), QStringLiteral("matting"));
-        mode_->addItem(SuperResPage::tr("人像增强"), QStringLiteral("face"));
-        mode_->addItem(SuperResPage::tr("黑白照上色"), QStringLiteral("color"));
-        card->addRow(SuperResPage::tr("模式"), mode_);
-
-        model_ = new QComboBox;
-        const auto models = upscaleModels();
-        for (const ModelSpec &m : models)
-            model_->addItem(modelLabel(QLatin1String(m.key)), QLatin1String(m.key));
-        modelRow_ = makeParamRow(card, SuperResPage::tr("超分模型"), model_);
-
-        x16_ = new QCheckBox(SuperResPage::tr("二次放大至 16x"));
-        x16_->setToolTip(SuperResPage::tr("连续两次 4x 放大，较慢"));
-        x16Row_ = makeParamRow(card, QString(), x16_);
-
-        bgUpscale_ = new QCheckBox(SuperResPage::tr("背景同步 2x 超分"));
-        bgRow_ = makeParamRow(card, QString(), bgUpscale_);
-
-        mattingModel_ = new QComboBox;
-        repopulateMattingCombo();   // 初次填充（此时 engineDir_ 未定位，只填静态常驻档 + 动作项）
-        mattingModel_->installEventFilter(this);   // 每次弹出前重扫本地模型目录
-        mattingModelRow_ = makeParamRow(card, SuperResPage::tr("抠图模型"), mattingModel_);
-
-        edgeMode_ = new QComboBox;
-        edgeMode_->addItem(SuperResPage::tr("二值边缘"), QStringLiteral("bin"));
-        edgeMode_->addItem(SuperResPage::tr("软边缘（保留发丝）"), QStringLiteral("soft"));
-        edgeRow_ = makeParamRow(card, SuperResPage::tr("边缘"), edgeMode_);
-
-        colorModel_ = new QComboBox;
-        repopulateColorizeCombo();   // 初次填充（此时 engineDir_ 未定位，只填静态常驻档 + 动作项）
-        colorModel_->installEventFilter(this);   // 每次弹出前重扫本地模型目录
-        colorRow_ = makeParamRow(card, SuperResPage::tr("上色模型"), colorModel_);
+    // 在途分割正攥着 samLock_ 时别动引擎；下一轮编辑会因 gen 不符重建原图与特征。
+    std::unique_lock<std::mutex> lock(*samLock_, std::try_to_lock);
+    if (lock.owns_lock()) {
+        samImage_ = QImage();
+        samImageGen_ = -1;
+        if (sam_)
+            sam_->releaseCache();
     }
-
-    {
-        auto *card = params()->addCard(SuperResPage::tr("引擎与性能"));
-
-        // 「模型目录」= 一个全宽目录按钮（文字 = 目录名末段，tooltip = 完整路径），
-        // 口径见 syncEngineButton()。
-        engineBtn_ = Theme::glyphButton(QStringLiteral("folder"),
-                                        SuperResPage::tr("选择模型目录"));
-        engineBtn_->setAccessibleName(SuperResPage::tr("模型目录"));
-        card->addWidget(engineBtn_);
-
-        envLabel_ = new QLabel;
-        envLabel_->setObjectName(QStringLiteral("Hint"));
-        envLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        card->addWidget(envLabel_);
-
-        device_ = new QComboBox;
-        buildDeviceCombo();
-        device_->setItemDelegate(new DeviceItemDelegate(device_));
-        device_->setAccessibleName(SuperResPage::tr("推理设备"));
-        card->addRow(SuperResPage::tr("推理设备"), device_);
-
-        tile_ = new QSpinBox;
-        tile_->setRange(64, 1024);
-        tile_->setSingleStep(32);
-        tile_->setValue(256);
-        tile_->setToolTip(SuperResPage::tr("切片大=快但占显存"));
-        padding_ = new QSpinBox;
-        padding_->setRange(0, 128);
-        padding_->setValue(32);
-        padding_->setToolTip(SuperResPage::tr("切片间重叠像素，拼接更无缝"));
-        // 切片 / 重叠：一行两组，左右严格各占 50%。
-        // ⚠️ 别自己拼 QWidget+QHBoxLayout（按 sizeHint 分宽一宽一窄、裸 QWidget 刷灰底）；addHalfRow 是 RowHalf 透明容器 + Ignored → 严格对半。
-        const QPair<QHBoxLayout *, QHBoxLayout *> halves = card->addHalfRow(6);
-        const auto putSpin = [](QHBoxLayout *half, const QString &name, QSpinBox *spin) {
-            half->addWidget(new QLabel(name));
-            half->addWidget(spin, 1);
-        };
-        putSpin(halves.first, SuperResPage::tr("切片"), tile_);
-        putSpin(halves.second, SuperResPage::tr("重叠"), padding_);
-        tileRow_ = halves.first->parentWidget();
-        paddingRow_ = halves.second->parentWidget();
-    }
-
-    // 整张卡交给五页共用的 ui::OutputCard，这里只填本页特有配置（档位表/按钮摆法/生效后缀）。
-    {
-        ui::OutputSpec spec;
-        spec.cardTitle = SuperResPage::tr("输出");
-        spec.modeLabel = SuperResPage::tr("输出方式");
-        // 出厂默认「源目录重命名」：结果落在源图旁边，不要求先选目录。
-        spec.modes = {{SuperResPage::tr("源目录重命名"), false},
-                      {SuperResPage::tr("指定路径"), true}};
-        spec.suffixLabel = SuperResPage::tr("后缀");
-        spec.suffixDefault = defaultSuffix(Mode::Upscale);
-        spec.suffixAccessibleName = SuperResPage::tr("文件名后缀");
-        spec.dirAccessibleName = SuperResPage::tr("输出目录");
-        spec.dirRowLabel = SuperResPage::tr("输出目录");
-        // ⚠️ 超分页是五页里唯一**不走** ui::syncDirButton 的：它把全路径直接写在按钮上。
-        spec.syncDirButton = [](QPushButton *btn, bool pick, const QString &dir) {
-            btn->setText(pick && !dir.isEmpty() ? dir : SuperResPage::tr("源目录"));
-        };
-        // 示例行里的后缀是按当前超分模式算出的生效后缀（_x4/_x16/_cut…），非后缀框文字。
-        // ⚠️ 只读 mode_ / x16_，不能走 currentParams()：回调在 OutputCard 构造期间被调，outCard_ 还没赋值。
-        spec.suffixText = [this](const QString &) {
-            Params p;
-            p.mode = modeFromKey(mode_->currentData().toString());
-            p.passes = passesFromUi();
-            return effectiveSuffix(p);
-        };
-        spec.hintText = [](int mode, const QString &sfx, bool dirSet) {
-            if (mode == 1)
-                return dirSet ? SuperResPage::tr("写到上面选的目录，原图不动")
-                              : SuperResPage::tr("先用下面的按钮选择输出目录（未选时写到源图旁）");
-            return SuperResPage::tr("写在源图旁：a.png → a%1.png").arg(sfx);
-        };
-        // 「自动保存」勾选框搬进输出卡（原在动作列当滑动开关）：摆在输出方式右侧，落盘口径不变。
-        // ⚠️ modeRowLayout 分支里 OutputCard 不再设下拉的无障碍名 → 这里必须补（自动化按它定位）。
-        // ⚠️ 回调在 OutputCard 构造期间被调，outCard_ 还没赋值 —— 只能写 autoSave_ 这类裸成员。
-        spec.modeRowLayout = [this](ParamCard *card, QComboBox *mode, QLineEdit *suffix) {
-            mode->setAccessibleName(SuperResPage::tr("输出方式"));
-            auto *row = card->addRowLayout(4);
-            row->addWidget(new QLabel(SuperResPage::tr("输出方式")));
-            row->addWidget(mode);
-            row->addStretch(1);
-            autoSave_ = new QCheckBox(SuperResPage::tr("自动保存"));
-            autoSave_->setChecked(false);   // 默认不勾：产物只在预览对比视图里，不写任何文件
-            autoSave_->setToolTip(SuperResPage::tr("勾选后，处理完成的结果写入输出目录；不勾则只预览不写文件"));
-            autoSave_->setAccessibleName(SuperResPage::tr("自动保存"));
-            row->addWidget(autoSave_);
-            card->addRow(SuperResPage::tr("后缀"), suffix);
-        };
-
-        outCard_ = std::make_unique<ui::OutputCard>(params(), spec);
-
-        outCard_->modeCombo()->setToolTip(SuperResPage::tr("选结果写到源图旁还是指定目录"));
-        outCard_->suffixEdit()->setToolTip(
-            SuperResPage::tr("加在输出文件名后，输出一律 PNG"));
-        outCard_->dirButton()->setToolTip(
-            SuperResPage::tr("仅「指定路径」可用；未指定时输出到源目录"));
-
-        outCard_->setOnChanged([this] { binder_.save(); });
-    }
+    if (engine_ && !engine_->running())
+        superres::releaseIdleSessions();
 }
 
-void SuperResPage::buildActions()
-{
-    // 不提供「停止」：本地纯推理任务，中断价值低；取消能力留在 Engine::cancel()（tile 边界检查）。
-    runBtn_ = addAction(SuperResPage::tr("开始处理"), QStringLiteral("run"),
-                        QString(),
-                        /*accent=*/true);
-    // 「保存结果」：「自动保存」不勾时产物只停在预览对比视图里，这颗钮把当前预览的
-    // 产物按输出设置落盘（路径口径与引擎保存一致 = outputPathFor(当前输出设置, 当前图)）。
-    saveBtn_ = addAction(SuperResPage::tr("保存结果"), QStringLiteral("save"),
-                         SuperResPage::tr("把当前预览的处理结果写入输出位置\n口径同「自动保存」：按输出方式/后缀落盘，一律 PNG"));
-    saveBtn_->setEnabled(false);   // 没有产物可存；有产物后在 fileFinished 里点亮
-
-    addResetAction(SuperResPage::tr("把除输出目录与引擎目录外的全部参数恢复为软件初始值。"));
-    requireImagesFor({runBtn_});
-}
-
-// 主操作的悬停提示随「范围」变 —— 只处理一张和跑整列表是两件完全不同的事。
-// ⚠️ 必须在 buildWorkArea()（建 files_）之后调；buildActions() 里调会空指针。
-void SuperResPage::refreshRunTip()
-{
-    runBtn_->setToolTip(files_->scopeAll()
-                            ? SuperResPage::tr("按当前模式处理照片列表里的所有图片")
-                            : SuperResPage::tr("按当前模式只处理当前选中的那张图片"));
-}
-
-void SuperResPage::buildWorkArea()
-{
-    files_ = new ImageListPanel;
-    setFilePanel(files_);
-
-    auto *center = new QWidget;
-    auto *centerBox = new QVBoxLayout(center);
-    centerBox->setContentsMargins(0, 0, 0, 0);
-    centerBox->setSpacing(8);
-
-    canvas_ = new CompareCanvas;
-    // 预览只看结果：关掉鼠标缩放/拖拽和「适应窗口 / 1:1」按钮，图片贴合预览边缘。
-    canvas_->setZoomEnabled(false);
-    canvas_->setFitMargin(0);
-    pane_ = makeCanvasPane(SuperResPage::tr("预览"), canvas_);
-    pane_->setZoomControlsVisible(false);
-
-    // 「透镜视图 [开关] 滑块视图」：复刻 Upscayl 的对比视图切换（checked = 滑块视图）。
-    // 开关恒可用：空画布下切换只改视图模式，提前选好的状态等产物出来直接生效。
-    viewRow_ = new QWidget;
-    viewRow_->setObjectName(QStringLiteral("ActionRow"));   // 透明底（同 makeParamRow 口径）
-    auto *viewBox = new QHBoxLayout(viewRow_);
-    viewBox->setContentsMargins(0, 0, 0, 0);
-    viewBox->setSpacing(4);
-    viewBox->addWidget(new QLabel(SuperResPage::tr("透镜视图")));
-    viewSwitch_ = new ModeSwitch;
-    viewSwitch_->setAccessibleName(SuperResPage::tr("对比视图切换"));
-    viewBox->addWidget(viewSwitch_);
-    viewBox->addWidget(new QLabel(SuperResPage::tr("滑块视图")));
-    pane_->addHeadWidget(viewRow_);
-    connect(viewSwitch_, &QAbstractButton::toggled, this, [this](bool checked) {
-        canvas_->setView(checked ? CompareCanvas::View::Slider : CompareCanvas::View::Lens);
-    });
-
-    centerBox->addWidget(pane_, 1);   // 结果表已删：预览占满工作区，跑批状态只走页脚
-
-    // 处理中遮罩盖在预览上（Upscayl 口径）：进度条不再摆到页头。
-    runOverlay_ = new RunOverlay(canvas_);
-
-    totalLabel_ = new QLabel(SuperResPage::tr("尚未处理"));
-    totalLabel_->setObjectName(QStringLiteral("Hint"));
-
-    auto *footer = new QHBoxLayout;
-    footer->setSpacing(8);
-    footer->addStretch(1);
-    footer->addWidget(totalLabel_);
-    centerBox->addLayout(footer);
-
-    workArea()->addWidget(makeSplitter({files_, center}, {0, 1}, {kFileColumnWidth, 910},
-                                       QStringLiteral("workspace")), 1);
-}
-
-// 参数落盘（覆盖基类 WorkbenchPage::saveSettings）：统一入口 → config/superres.ini。
-// 由基类在「停手 300ms」与「退出兜底」两个时机调用，本页不自己喊保存。
 void SuperResPage::saveSettings()
 {
     binder_.save();
@@ -571,86 +340,66 @@ void SuperResPage::saveSettings()
 
 void SuperResPage::wireSignals()
 {
-    setBatchTargets(nullptr, {runBtn_, saveBtn_, resetAction()}, files_);
+    setBatchTargets({runBtn_, saveBtn_, resetAction()}, files_);
 
     // 参数落盘：统一 300ms 防抖 + 退出兜底（本页没有预览防抖，控件回调只 touchParams()）
     setupParamSaving();
+
+    // 会话预热：参数停手 400ms 后在后台建当前模式的会话，点运行时零等待。
+    warmupTimer_ = new QTimer(this);
+    warmupTimer_->setSingleShot(true);
+    connect(warmupTimer_, &QTimer::timeout, this, &SuperResPage::doWarmup);
 
     connect(runBtn_, &QPushButton::clicked, this, &SuperResPage::onRun);
     connect(saveBtn_, &QPushButton::clicked, this, &SuperResPage::onSaveResult);
     // 遮罩上的「停止」→ 引擎取消（tile 边界检查后落 allFinished(cancelled)，页脚照常汇总）。
     connect(runOverlay_, &RunOverlay::stopRequested, this, [this] { engine_->cancel(); });
 
-    // 「范围」变了就换主操作提示并立刻落盘（"scope" 是 binder 的键，本页无析构保存）。
-    connect(files_, &ImageListPanel::scopeChanged, this, [this] {
-        refreshRunTip();
-        binder_.save();
-    });
 
-
-    connect(mode_, &QComboBox::currentIndexChanged, this, [this] {
+    connect(modeGroup_, &QButtonGroup::buttonClicked, this, [this] {
         touchParams();
-        updateModeUi();
+        syncModeVisibility();
+        scheduleWarmup();
     });
-    connect(model_, &QComboBox::currentIndexChanged, this, [this] { touchParams(); });
-    // 抠图/上色下拉：普通模型项照常记参；末尾的「打开模型文件夹」动作项只是入口 —— 打开资源
-    // 管理器后把选中项弹回上一个真实模型（动作项本身不该成为当前模型，也不写 ini）。
+    connect(model_, &QComboBox::currentIndexChanged, this, [this] {
+        touchParams();
+        syncOutputHint();   // 倍率随模型变（_x2/_x4），示例行跟着换
+        // 固定输入档（HAT）的说明挂在项上，收起状态只能靠下拉自己的提示露出
+        model_->setToolTip(model_->itemData(model_->currentIndex(), Qt::ToolTipRole).toString());
+        scheduleWarmup();
+    });
+    // 抠图/上色下拉：换档记参并预热会话（本地模型项经 eventFilter 重扫并入）
     connect(mattingModel_, &QComboBox::currentIndexChanged, this, [this] {
-        if (mattingModel_->currentData() == QVariant(int(kMattingOpenDirRole))) {
-            const QString dir = engineDir_ + QStringLiteral("/rembg");
-            QDir().mkpath(dir);
-            ui::revealInExplorer(dir);
-            QMetaObject::invokeMethod(
-                this,
-                [this] {
-                    const int back = mattingModel_->findData(mattingActiveKey_);
-                    mattingModel_->setCurrentIndex(back >= 0 ? back : 0);
-                },
-                Qt::QueuedConnection);
-            return;
-        }
-        mattingActiveKey_ = mattingModel_->currentData().toString();
         touchParams();
+        scheduleWarmup();
     });
     connect(colorModel_, &QComboBox::currentIndexChanged, this, [this] {
-        if (colorModel_->currentData() == QVariant(int(kColorOpenDirRole))) {
-            const QString dir = engineDir_ + QStringLiteral("/colorize");
-            QDir().mkpath(dir);
-            ui::revealInExplorer(dir);
-            QMetaObject::invokeMethod(
-                this,
-                [this] {
-                    const int back = colorModel_->findData(colorizeActiveKey_);
-                    colorModel_->setCurrentIndex(back >= 0 ? back : 0);
-                },
-                Qt::QueuedConnection);
-            return;
-        }
-        colorizeActiveKey_ = colorModel_->currentData().toString();
         touchParams();
+        scheduleWarmup();
     });
     connect(device_, &QComboBox::currentIndexChanged, this, [this] {
         // deviceSync_：探测结果回写选中项时不要存 ini，否则「暂时没探到 GPU」
-        if (!deviceSync_)
+        if (!deviceSync_) {
             touchParams();
+            scheduleWarmup();
+        }
         updateEnvLabel();
     });
-    connect(tile_, &QSpinBox::valueChanged, this, [this] { touchParams(); });
-    connect(padding_, &QSpinBox::valueChanged, this, [this] { touchParams(); });
-    connect(bgUpscale_, &QCheckBox::toggled, this, [this] { touchParams(); });
-    connect(x16_, &QCheckBox::toggled, this, [this] { touchParams(); });
-    connect(edgeMode_, &QComboBox::currentIndexChanged, this, [this] { touchParams(); });
-    connect(outCard_->dirButton(), &QPushButton::clicked, this, [this] {
-        const QString start = outCard_->pickedDir().isEmpty() ? files_->currentFolder()
-                                                              : outCard_->pickedDir();
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, SuperResPage::tr("选择输出目录"), start);
-        if (dir.isEmpty())
-            return;
-        outCard_->setPickedDir(dir);
-        binder_.save();
+    connect(tile_, &QSpinBox::valueChanged, this, [this] {
+        touchParams();
+        scheduleWarmup();
     });
-    connect(engineBtn_, &QPushButton::clicked, this, [this] {
+    connect(padding_, &QSpinBox::valueChanged, this, [this] {
+        touchParams();
+        scheduleWarmup();
+    });
+    connect(bgUpscale_, &QCheckBox::toggled, this, [this] { touchParams(); });
+    connect(x16_, &QCheckBox::toggled, this, [this] {
+        touchParams();
+        syncOutputHint();   // 二次放大 → 倍率平方（_x4/_x16），示例行跟着换
+    });
+    connect(edgeModeGroup_, &QButtonGroup::idClicked, this, [this] { touchParams(); });
+    connect(engineDirBtn_, &QPushButton::clicked, this, [this] {
         const QString dir = QFileDialog::getExistingDirectory(
             this, SuperResPage::tr("选择模型目录"), engineDir_);
         if (dir.isEmpty())
@@ -670,34 +419,40 @@ void SuperResPage::wireSignals()
             showPreview(path);
     });
 
-    // 处理进度只进预览遮罩（Upscayl progress-bar.tsx 口径）：批量时给计数标题，单张只给百分数。
+    // 处理进度只进预览遮罩（Upscayl progress-bar.tsx 口径）：单张只给百分数。
     connect(engine_, &Engine::fileStarted, this, [this](int index, int total, const QString &path) {
-        runInputPath_ = path;   // 完成后与产物配对进对比视图
-        if (files_->scopeAll() && total > 1)
-            runOverlay_->setTitle(SuperResPage::tr("批量处理进行中：%1").arg(index));
+        Q_UNUSED(index);
+        Q_UNUSED(total);
+        inputPath_ = path;   // 完成后与产物配对进对比态
         runOverlay_->setText(SuperResPage::tr("%1%").arg(0));
+    });
+    // 会话冷启动可能要好几秒：这段把遮罩文案换成「正在加载模型」，就绪后回到进度。
+    // 命中进程级缓存时不发这个信号，文案不会闪（onRun 已先给了加载提示，随后 fileStarted 覆盖）。
+    connect(engine_, &Engine::modelLoading, this, [this](bool loading) {
+        if (loading)
+            runOverlay_->setText(SuperResPage::tr("正在加载模型与引擎…"));
+        else
+            runOverlay_->setText(SuperResPage::tr("%1%").arg(0));
     });
     connect(engine_, &Engine::fileProgress, this, [this](int percent) {
         runOverlay_->setText(SuperResPage::tr("%1%").arg(percent));
     });
     connect(engine_, &Engine::fileFinished, this,
-            [this](int index, bool ok, const QString &message, const QString &outPath,
-                   double seconds, const QImage &image) {
+            [this](int index, bool ok, const QString &message, double seconds, const QImage &image,
+                   const QImage &original) {
         Q_UNUSED(index);
         Q_UNUSED(seconds);
-        Q_UNUSED(outPath);   // 产物图随信号带来，对比视图不再从盘上重读
         if (ok) {
-            lastInput_ = runInputPath_;
-            lastOutput_ = outPath;
             lastResultImage_ = image;   // 产物留一手，给「保存结果」按钮落盘用
-            saveBtn_->setEnabled(true);   // ok 的产物图必非空（引擎侧已按保存成败记账）
-            // 每张完成即进对比视图（Upscayl 口径：原图 + 产物，透镜/滑块随开关）。
-            const QImage inImg = algo::loadImage(lastInput_);
+            lastOriginal_ = original;   // 退出编辑回对比态要用同一张原图
+            saveBtn_->setEnabled(true);
+            // 每张完成即进对比态（Upscayl 口径：原图 + 产物，透镜/滑块随开关）。
+            // 原图由引擎共享传出（processOne 里本就驻留），不再重新解码一遍原图。
             if (!image.isNull())
-                canvas_->showCompare(inImg, image);
+                canvas_->showCompare(original, image);
+            syncEditButtons();   // 产物就位：编辑方法钮解锁
         } else {
-            totalLabel_->setText(SuperResPage::tr("失败：%1").arg(message));
-            totalLabel_->setToolTip(message);
+            setStatusText(SuperResPage::tr("失败：%1").arg(message), message);
         }
     });
     connect(engine_, &Engine::allFinished, this,
@@ -706,65 +461,570 @@ void SuperResPage::wireSignals()
         runOverlay_->end();
         // setBatchRunning(false) 会把一次性按钮无脑点亮，这里按「还有没有可存的产物」校正回来。
         saveBtn_->setEnabled(!lastResultImage_.isNull());
-        totalLabel_->setText(SuperResPage::tr("%1：成功 %2 · 失败 %3")
-                                 .arg(cancelled ? SuperResPage::tr("已取消") : SuperResPage::tr("完成"))
-                                 .arg(okCount).arg(failCount));
+        // 跑完把「模型实际跑在哪块卡上」写进状态行：多显卡机器上用户最想确认的就是这一条。
+        QString devInfo;
+        const QString used = infer::lastUsedDevice();
+        if (!used.isEmpty())
+            devInfo = QStringLiteral(" · ") + used + QStringLiteral(" · ")
+                      + infer::lastUsedEp();
+        setStatusText(SuperResPage::tr("%1：成功 %2 · 失败 %3")
+                          .arg(cancelled ? SuperResPage::tr("已取消") : SuperResPage::tr("完成"))
+                          .arg(okCount).arg(failCount) + devInfo);
         // 一张都没成功（全失败 / 刚开始就取消）：回退到输入图预览，别留着旧产物。
-        if (!canvas_->comparing() && !lastInput_.isEmpty())
-            showPreview(lastInput_);
+        if (!canvas_->comparing() && !inputPath_.isEmpty())
+            showPreview(inputPath_);
+        // 一轮跑完就把模型会话放掉；下一轮再建，空闲窗口内也可由定时清扫回收。
+        superres::releaseIdleSessions();
+        updateEnvLabel();   // 「上次推理」那行跟着刷新（模型实际跑在哪块卡上）
     });
     connect(engine_, &Engine::logLine, this, [this](const QString &line) {
-        totalLabel_->setText(line);
-        totalLabel_->setToolTip(line);
+        setStatusText(line);
     });
+
+    // 编辑画笔：基类只发笔段（图像自然坐标），alpha 改写在画布自己的编辑态里
+    // （笔色透明 → 内建白笔不落痕，落点全部走 applyEditStroke）。
+    connect(canvas_, &ImageCanvas::brushStroke, canvas_, &CompareCanvas::applyEditStroke);
+    connect(brushSizeSlider_, &QSlider::valueChanged, this, [this](int v) {
+        brushSizeValueLabel_->setText(SuperResPage::tr("%1 px").arg(v));
+        canvas_->setEditBrushRadius(v);
+    });
+    // 画布滚轮调笔刷半径 → 反馈到尺寸滑杆（屏幕像素口径，同滑杆一个量）。
+    connect(canvas_, &CompareCanvas::editScreenRadiusChanged, brushSizeSlider_, &QSlider::setValue);
+    connect(maskViewCheck_, &QCheckBox::toggled, canvas_, &CompareCanvas::setEditMaskView);
+    // 撤销 / 重做（bgsub 同款 8 步历史）：可用性跟着画布的历史栈走。
+    connect(undoBtn_, &QAbstractButton::clicked, this, [this] { canvas_->undoEdit(); });
+    connect(redoBtn_, &QAbstractButton::clicked, this, [this] { canvas_->redoEdit(); });
+    // 「确定」= 完成编辑：退掉方法钮（toggled 信号走 onEditMethodToggled → exitCanvasEdit，
+    // editedResult 提交进 lastResultImage_ 并回对比态）。没进编辑态时按钮置灰点不到。
+    connect(confirmEditBtn_, &QAbstractButton::clicked, this, [this] {
+        if (eraseBtn_ && eraseBtn_->isChecked())
+            eraseBtn_->setChecked(false);
+        else if (restoreBtn_ && restoreBtn_->isChecked())
+            restoreBtn_->setChecked(false);
+    });
+    connect(canvas_, &CompareCanvas::editHistoryChanged, this, &SuperResPage::syncEditButtons);
+    // 方法钮接线（互斥/进编辑态/E·R 快捷键响应全在 onEditMethodToggled——曾漏 connect
+    // 导致编辑进不去、画布停在对比态抢鼠标）。
+    connect(eraseBtn_, &QAbstractButton::toggled, this, &SuperResPage::onEditMethodToggled);
+    connect(restoreBtn_, &QAbstractButton::toggled, this, &SuperResPage::onEditMethodToggled);
+    // 形状三钮（圆 / 方 / 智能笔）的互斥与画布同步全在 onEditShapeToggled。
+    for (QAbstractButton *b : {circleBtn_, squareBtn_, smartPenBtn_})
+        connect(b, &QAbstractButton::toggled, this, &SuperResPage::onEditShapeToggled);
+    // 智能笔：画布落点 → 后台分割；没有可减结果的负点只在状态栏提一句。
+    connect(canvas_, &CompareCanvas::smartPenTriggered, this, &SuperResPage::onSmartPenTriggered);
+    connect(canvas_, &CompareCanvas::smartPenOrphanNegative, this, [this] {
+        setStatusText(SuperResPage::tr("右键用来减掉上一次智能笔结果里多余的部分，先左键点一个主体"));
+    });
+    // E / R 快捷键切擦除/复原（bgsub 网站同款键位）。
+    auto *scE = new QShortcut(QKeySequence(Qt::Key_E), this);
+    scE->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scE, &QShortcut::activated, this, [this] {
+        if (eraseBtn_->isEnabled())
+            eraseBtn_->setChecked(true);
+    });
+    auto *scR = new QShortcut(QKeySequence(Qt::Key_R), this);
+    scR->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scR, &QShortcut::activated, this, [this] {
+        if (restoreBtn_->isEnabled())
+            restoreBtn_->setChecked(true);
+    });
+    // Ctrl+Z / Ctrl+Y：编辑态的撤销/重做（bgsub 网站同款键位）。
+    auto *scUndo = new QShortcut(QKeySequence(QKeySequence::Undo), this);
+    scUndo->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scUndo, &QShortcut::activated, this, [this] {
+        if (canvas_->editing())
+            canvas_->undoEdit();
+    });
+    auto *scRedo = new QShortcut(QKeySequence(QKeySequence::Redo), this);
+    scRedo->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scRedo, &QShortcut::activated, this, [this] {
+        if (canvas_->editing())
+            canvas_->redoEdit();
+    });
+    syncEditButtons();
 }
 
-void SuperResPage::updateModeUi()
+QString SuperResPage::modeKeyFromUi() const
 {
-    const Mode mode = modeFromKey(mode_->currentData().toString());
+    const QAbstractButton *b = modeGroup_ ? modeGroup_->checkedButton() : nullptr;
+    return b ? b->property("modeKey").toString() : QStringLiteral("upscale");
+}
+
+void SuperResPage::setModeKey(const QString &key)
+{
+    const QList<QAbstractButton *> buttons = modeGroup_->buttons();
+    for (QAbstractButton *b : buttons) {
+        if (b->property("modeKey").toString() == key) {
+            if (!b->isChecked())
+                b->setChecked(true);
+            return;
+        }
+    }
+    buttons.first()->setChecked(true);
+}
+
+void SuperResPage::syncModeVisibility()
+{
+    const Mode mode = modeFromKey(modeKeyFromUi());
     const bool isUpscale = (mode == Mode::Upscale);
-    modelRow_->setVisible(isUpscale);
+    upscaleModelRow_->setVisible(isUpscale);
     x16Row_->setVisible(isUpscale);
-    bgRow_->setVisible(mode == Mode::FaceEnhance);
-    colorRow_->setVisible(mode == Mode::Colorize);
+    bgUpscaleRow_->setVisible(mode == Mode::FaceEnhance);
+    colorModelRow_->setVisible(mode == Mode::Colorize);
     mattingModelRow_->setVisible(mode == Mode::Matting);
-    edgeRow_->setVisible(mode == Mode::Matting);
+    edgeModeRow_->setVisible(mode == Mode::Matting);
+    if (bgRow_)
+        bgRow_->setVisible(mode == Mode::Matting);
+    if (bgLabel_)                       // 标签是同布局里的独立 QLabel，得跟着一起藏
+        bgLabel_->setVisible(mode == Mode::Matting);
+    editCard_->setVisible(mode == Mode::Matting);
+    if (editHeadRow_)
+        editHeadRow_->setVisible(mode == Mode::Matting);   // 撤销/重做/确定随编辑卡同显隐
     tileRow_->setVisible(isUpscale);
     paddingRow_->setVisible(isUpscale);
 
-    // 后缀仍是空的（或还是别的模式的默认值）时，跟着模式/倍数换成默认后缀
-    const QString cur = outCard_->suffixEdit()->text();
-    QString def = effectiveSuffix(currentParams());
-    if (cur.isEmpty() || cur == defaultSuffix(Mode::Upscale) || cur == defaultSuffix(Mode::Matting)
-        || cur == defaultSuffix(Mode::FaceEnhance) || cur == defaultSuffix(Mode::Colorize)
-        || cur == QStringLiteral("_x16")) {
-        outCard_->suffixEdit()->setText(def);
-        binder_.save();
+    // 离开抠图模式退掉编辑态（钮回弹、画布回对比态）；背景保留。回弹不看画布是否在编辑：两者可能已脱节。
+    if (mode != Mode::Matting) {
+        if (eraseBtn_)
+            eraseBtn_->setChecked(false);
+        if (restoreBtn_)
+            restoreBtn_->setChecked(false);
+        exitCanvasEdit();
     }
-    outCard_->refresh();
+
+    syncOutputHint();
 }
 
-int SuperResPage::outMode() const
+// 输出卡示例行：命名真源与 outputPathFor 同一套（productSuffix/productExt），两处共用才不会各说各话。
+void SuperResPage::syncOutputHint()
 {
-    return outCard_ ? outCard_->modeIndex() : 0;
+    const Params p = currentParams();
+    const QString example = SuperResPage::tr("a.png → a%1%2")
+                                .arg(productSuffix(p), productExt(p));
+    outHint_->setText(example);
+    outHint_->setToolTip(
+        SuperResPage::tr("保存时默认建议：%1（可另选位置与文件名）").arg(example));
 }
 
+void SuperResPage::setStatusText(const QString &text, const QString &tip)
+{
+    auto *mw = qobject_cast<QMainWindow *>(window());
+    if (!mw || text.isEmpty())
+        return;
+    mw->statusBar()->showMessage(tip.isEmpty() ? text : text + QStringLiteral("  ") + tip, 8000);
+}
+
+// ---- 编辑卡（bgsub 网站同款）------------------------------------------------
+
+// 视图切换三钮：勾选态换白图标（accent 底上保持可读）。
+void SuperResPage::syncViewModeIcons()
+{
+    if (lensBtn_)
+        lensBtn_->setIcon(theme::icon(QStringLiteral("lens"), 20,
+                                      lensBtn_->isChecked() ? QColor(Qt::white)
+                                                            : QColor(theme::kText)));
+    if (sliderBtn_)
+        sliderBtn_->setIcon(theme::icon(QStringLiteral("slider"), 20,
+                                        sliderBtn_->isChecked() ? QColor(Qt::white)
+                                                                : QColor(theme::kText)));
+    if (sideBtn_)
+        sideBtn_->setIcon(theme::icon(QStringLiteral("sideView"), 20,
+                                      sideBtn_->isChecked() ? QColor(Qt::white)
+                                                            : QColor(theme::kText)));
+}
+
+void SuperResPage::syncEditButtons()
+{
+    const bool hasResult = !lastResultImage_.isNull();
+    // 无产物就没有编辑态：方法钮不许残留勾选，否则再点它只是取消勾选、编辑进不去。
+    if (!hasResult) {
+        for (QAbstractButton *b : {eraseBtn_, restoreBtn_}) {
+            if (!b || !b->isChecked())
+                continue;
+            const QSignalBlocker block(b);
+            b->setChecked(false);
+        }
+    }
+    if (eraseBtn_) {
+        eraseBtn_->setEnabled(hasResult);
+        eraseBtn_->setIcon(theme::icon(QStringLiteral("eraser"), 28,
+                                       eraseBtn_->isChecked() ? QColor(Qt::white)
+                                                              : QColor(theme::kText)));
+    }
+    if (restoreBtn_) {
+        restoreBtn_->setEnabled(hasResult);
+        restoreBtn_->setIcon(theme::icon(QStringLiteral("brush"), 28,
+                                         restoreBtn_->isChecked() ? QColor(Qt::white)
+                                                                  : QColor(theme::kText)));
+    }
+    const auto shapeIcon = [](bool circle, const QColor &c) {
+        QPixmap pm(18, 18);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c);
+        if (circle)
+            p.drawEllipse(2, 2, 14, 14);
+        else
+            p.drawRect(2, 2, 14, 14);
+        p.end();
+        return QIcon(pm);
+    };
+    if (circleBtn_)
+        circleBtn_->setIcon(shapeIcon(true, circleBtn_->isChecked() ? QColor(Qt::white)
+                                                                    : QColor(theme::kText)));
+    if (squareBtn_)
+        squareBtn_->setIcon(shapeIcon(false, squareBtn_->isChecked() ? QColor(Qt::white)
+                                                                     : QColor(theme::kText)));
+    if (smartPenBtn_)
+        smartPenBtn_->setIcon(theme::icon(QStringLiteral("selSmartPen"), 18,
+                                          smartPenBtn_->isChecked() ? QColor(Qt::white)
+                                                                    : QColor(theme::kText)));
+    // 历史按钮：可用性跟画布的历史栈走（没进编辑态就都不可用）。
+    const bool canUndo = canvas_ && canvas_->canUndoEdit();
+    const bool canRedo = canvas_ && canvas_->canRedoEdit();
+    if (undoBtn_) {
+        undoBtn_->setEnabled(canUndo);
+        undoBtn_->setToolTip(canUndo ? SuperResPage::tr("Ctrl+Z")
+                                     : SuperResPage::tr("无可撤销"));
+    }
+    if (redoBtn_) {
+        redoBtn_->setEnabled(canRedo);
+        redoBtn_->setToolTip(canRedo ? SuperResPage::tr("Ctrl+Y")
+                                     : SuperResPage::tr("无可重做"));
+    }
+    const bool editing = canvas_ && canvas_->editing();
+    if (confirmEditBtn_) {
+        confirmEditBtn_->setEnabled(editing);
+        confirmEditBtn_->setToolTip(editing ? SuperResPage::tr("完成编辑，回到对比预览")
+                                            : SuperResPage::tr("未进入编辑"));
+    }
+    // 进/出编辑的所有路径都会经画布的 editHistoryChanged 走到这里：换一轮就把上一轮迟到的分割结果
+    // 作废（editGeneration_），退出时放掉喂 SAM 的原图副本（12MP 的 RGB888 有 36MB）。
+    if (editing != editActive_) {
+        editActive_ = editing;
+        ++editGeneration_;
+        if (!editing)
+            samImage_ = QImage();
+    }
+    syncEditParamsEnabled();
+}
+
+// 形状/尺寸/掩膜仅在选中擦除或复原后可设置——未选方法时画布不接笔刷，放这些参数无意义。
+// 背景已移到「处理设置」卡，是抠图通用参数，不随编辑方法置灰。
+void SuperResPage::syncEditParamsEnabled()
+{
+    const bool methodOn = (eraseBtn_ && eraseBtn_->isChecked())
+                       || (restoreBtn_ && restoreBtn_->isChecked());
+    if (circleBtn_)
+        circleBtn_->setEnabled(methodOn);
+    if (squareBtn_)
+        squareBtn_->setEnabled(methodOn);
+    // 智能笔另要 models/sam/ 的模型：没装就置灰，原因写在 tooltip 里。
+    if (smartPenBtn_) {
+        smartPenBtn_->setEnabled(methodOn && !samDir_.isEmpty());
+        smartPenBtn_->setToolTip(samDir_.isEmpty()
+                                     ? SuperResPage::tr("缺少 models/sam/ 下的智能笔模型")
+                                     : SuperResPage::tr("点主体整块处理，右键减选区"));
+    }
+    // 尺寸 = 笔刷半径，智能笔用不上：选中智能笔时置灰。
+    const bool brushOn = methodOn && !(smartPenBtn_ && smartPenBtn_->isChecked());
+    if (brushSizeSlider_)
+        brushSizeSlider_->setEnabled(brushOn);
+    if (brushSizeValueLabel_)
+        brushSizeValueLabel_->setEnabled(brushOn);
+    if (maskViewCheck_)
+        maskViewCheck_->setEnabled(methodOn);
+    if (maskAlphaSlider_)
+        maskAlphaSlider_->setEnabled(methodOn);
+    if (maskAlphaValueLabel_)
+        maskAlphaValueLabel_->setEnabled(methodOn);
+}
+
+void SuperResPage::onEditMethodToggled()
+{
+    auto *b = qobject_cast<QAbstractButton *>(sender());
+    if (b && b->isChecked()) {
+        // 互斥：另一枚退下（点击已勾选的那枚 = 退出编辑）。
+        QAbstractButton *other = (b == eraseBtn_) ? restoreBtn_ : eraseBtn_;
+        if (other && other->isChecked()) {
+            other->blockSignals(true);
+            other->setChecked(false);
+            other->blockSignals(false);
+        }
+    }
+    syncEditButtons();
+    if ((eraseBtn_ && eraseBtn_->isChecked()) || (restoreBtn_ && restoreBtn_->isChecked())) {
+        // 编辑态视图切换钮暂时不生效（退出编辑恢复）：画布鼠标专供笔刷，
+        // 视图模式下分割线拖动/透镜跟随会跟涂改抢事件。
+        setViewSwitchEnabled(false);
+        if (!canvas_->editing())
+            enterCanvasEdit();
+        canvas_->setEditMethod(eraseBtn_->isChecked()
+                                   ? CompareCanvas::EditMethod::Erase
+                                   : CompareCanvas::EditMethod::Restore);
+        setStatusText(eraseBtn_->isChecked() ? SuperResPage::tr("编辑：擦除（E）")
+                                             : SuperResPage::tr("编辑：复原（R）"));
+    } else {
+        setViewSwitchEnabled(true);
+        exitCanvasEdit();
+    }
+}
+
+// 编辑态把视图切换三钮（透镜 / 滑块 / 分屏）按住：画布鼠标专供笔刷。
+void SuperResPage::setViewSwitchEnabled(bool on)
+{
+    for (QAbstractButton *vb : {static_cast<QAbstractButton *>(lensBtn_),
+                                static_cast<QAbstractButton *>(sliderBtn_),
+                                static_cast<QAbstractButton *>(sideBtn_)}) {
+        if (vb)
+            vb->setEnabled(on);
+    }
+}
+
+// 形状三钮（圆 / 方 / 智能笔）：互斥 + 同步画布；sender 的 editShape 属性给出形状值。
+void SuperResPage::onEditShapeToggled()
+{
+    auto *b = qobject_cast<QAbstractButton *>(sender());
+    if (!b)
+        return;
+    // 三者恒一选中：点已选中的那枚只是回弹，不许全灭（画布始终得有一个当前形状）。
+    if (!b->isChecked()) {
+        const QSignalBlocker block(b);
+        b->setChecked(true);
+        return;
+    }
+    for (QAbstractButton *other : {circleBtn_, squareBtn_, smartPenBtn_}) {
+        if (other && other != b && other->isChecked()) {
+            const QSignalBlocker block(other);
+            other->setChecked(false);
+        }
+    }
+    if (canvas_) {
+        const auto shape = static_cast<CompareCanvas::EditShape>(b->property("editShape").toInt());
+        canvas_->setEditShape(shape);
+        if (shape == CompareCanvas::EditShape::SmartPen && canvas_->editing())
+            setStatusText(SuperResPage::tr("智能笔：左键点主体，右键减去多余的部分"));
+    }
+    syncEditButtons();
+}
+
+// 背景色块选中态回填：无效色高亮浅/深棋盘格、命中预设高亮该块、其余高亮自定义。
+void SuperResPage::syncBgSwatches()
+{
+    using namespace superresBackdrop;
+    int hit = bgColor_.isValid() ? kPresetCount : -1 - (bgDarkChecker_ ? 1 : 0);
+    if (bgColor_.isValid() && bgColor_.alpha() == 255) {
+        for (int i = 0; i < kPresetCount; ++i)
+            if ((bgColor_.rgb() & 0xFFFFFF) == (QRgb(kPresets[i].rgb) & 0xFFFFFF)) {
+                hit = i;
+                break;
+            }
+    }
+    for (int i = 0; i < bgSwatches_.size(); ++i) {
+        const bool on = i < kCheckerCount ? hit == -1 - i
+                      : i == kCustomIndex ? hit == kPresetCount
+                                          : hit == i - kCheckerCount;
+        QPushButton *sw = bgSwatches_.at(i);
+        sw->setChecked(on);
+        if (i < kCheckerCount) {
+            const QColor base = i == 0 ? QColor(theme::kCheckerLight)
+                                       : QColor(theme::kCheckerDeepLight);
+            sw->setStyleSheet(
+                QStringLiteral("QPushButton{background:%1;border:%2px solid %3;border-radius:4px;}")
+                    .arg(base.name(), QString::number(on ? 2 : 1),
+                         QColor(on ? theme::kAccent : theme::kBorderStrong).name()));
+        } else if (i == kCustomIndex) {
+            sw->setStyleSheet(cardSwatchStyle(QRgb(0), false, on));
+        } else {
+            sw->setStyleSheet(cardSwatchStyle(QRgb(kPresets[i - kCheckerCount].rgb), true, on));
+        }
+    }
+}
+
+// 背景色块点击：0/1 = 浅/深透明棋盘格 / 2..6 = 预设 / 7 = 自定义取色器。
+void SuperResPage::onBgClicked(int idx)
+{
+    using namespace superresBackdrop;
+    if (idx < kCheckerCount) {
+        bgColor_ = QColor();
+        bgDarkChecker_ = idx == 1;
+    } else if (idx < kCustomIndex) {
+        bgColor_ = QColor(QRgb(kPresets[idx - kCheckerCount].rgb));
+        bgColor_.setAlpha(255);
+        bgDarkChecker_ = false;
+    } else {
+        const QColor picked = ColorPickerDialog::getColor(
+            bgColor_.isValid() ? bgColor_ : QColor(Qt::white), this,
+            SuperResPage::tr("选择抠图背景色"));
+        if (!picked.isValid())
+            return;   // 取消不赋值，回填选中态恢复高亮
+        bgColor_ = picked;
+        bgDarkChecker_ = false;
+    }
+    syncBgSwatches();
+    if (canvas_)
+        canvas_->setMattingBackdrop(bgColor_, bgDarkChecker_);   // 对比态/编辑态共用
+}
+
+void SuperResPage::enterCanvasEdit()
+{
+    if (lastResultImage_.isNull() || !canvas_)
+        return;
+    // 原图一起给画布：复原的像素源 + 掩膜红色叠加的底图（bgsub 的 srcImage）。
+    canvas_->enterEdit(lastResultImage_, lastOriginal_);
+    canvas_->setMattingBackdrop(bgColor_, bgDarkChecker_);
+    canvas_->setBrushMode(true);
+    // 笔色透明：内建白笔不落痕，真正改 alpha 的落点全在 applyEditStroke。
+    canvas_->setBrushColor(Qt::transparent);
+    canvas_->setEditBrushRadius(brushSizeSlider_ ? brushSizeSlider_->value()
+                                          : CompareCanvas::kEditRadiusDefault);
+    canvas_->setEditShape(shapeFromButtons(squareBtn_, smartPenBtn_));
+    canvas_->setEditMaskTransparency(maskAlpha_);
+    // 掩膜视图是卡上的会话态：画布退出编辑会清掉，重进按勾选框回填。
+    canvas_->setEditMaskView(maskViewCheck_ && maskViewCheck_->isChecked());
+    syncEditButtons();   // 「确定」可用性跟编辑态走；onEditMethodToggled 里那次同步发生在进编辑前
+}
+
+void SuperResPage::exitCanvasEdit()
+{
+    if (!canvas_ || !canvas_->editing())
+        return;
+    lastResultImage_ = canvas_->editedResult();
+    canvas_->setBrushMode(false);
+    canvas_->exitEdit();
+    canvas_->showCompare(lastOriginal_, lastResultImage_);
+    saveBtn_->setEnabled(true);
+    syncEditButtons();   // 同上：退出编辑后「确定」要立刻置灰
+}
+
+// 换图/重跑：旧产物作废，编辑态连同涂改一起丢掉（不提交），方法钮必须回弹。
+void SuperResPage::dropCanvasEdit()
+{
+    for (QAbstractButton *b : {eraseBtn_, restoreBtn_}) {
+        if (!b)
+            continue;
+        const QSignalBlocker block(b);   // 挡掉 onEditMethodToggled：这里不提交涂改
+        b->setChecked(false);
+    }
+    if (canvas_ && canvas_->editing()) {
+        canvas_->setBrushMode(false);
+        canvas_->exitEdit();
+    }
+    setViewSwitchEnabled(true);
+    syncEditButtons();
+}
+
+// 智能笔模型目录：本页模型目录（engineDir_）下的 sam/ 优先，再扫默认候选根。
+// SAM2 两件（sam2_encoder/sam2_decoder）与 MobileSAM 两件（mobile_sam/mobile_sam_preprocess）
+// 任一组齐全即可用，口径同编辑页 EditPage::samModelDir；都不齐全返回空（智能笔钮置灰）。
+QString SuperResPage::samModelDir() const
+{
+    QStringList roots;
+    if (!engineDir_.isEmpty())
+        roots << engineDir_;
+    for (const QString &r : superres::defaultModelRoots())
+        if (!roots.contains(r))
+            roots << r;
+    for (const QString &r : roots) {
+        const QString dir = r + QStringLiteral("/sam");
+        const QFileInfo sam2(dir + QStringLiteral("/sam2_encoder.onnx"));
+        const QFileInfo sam2Dec(dir + QStringLiteral("/sam2_decoder.onnx"));
+        const QFileInfo mobile(dir + QStringLiteral("/mobile_sam.onnx"));
+        const QFileInfo mobilePre(dir + QStringLiteral("/mobile_sam_preprocess.onnx"));
+        if ((sam2.exists() && sam2Dec.exists()) || (mobile.exists() && mobilePre.exists()))
+            return dir;
+    }
+    return {};
+}
+
+// 智能笔落点 → 后台跑一次分割。口径同编辑页：引擎用 shared_ptr 捕获（页面可能先析构），工作线程里
+// 一次都不碰页面成员；回到主线程先核对还在同一轮编辑里（editGeneration_），迟到的结果直接丢。
+void SuperResPage::onSmartPenTriggered(const QVector<QPoint> &pts, const QVector<int> &labels)
+{
+    if (samDir_.isEmpty()) {
+        canvas_->cancelSmartPrompt();
+        setStatusText(SuperResPage::tr("找不到智能笔模型：把 sam2_encoder.onnx 与 sam2_decoder.onnx "
+                                       "（或 mobile_sam.onnx 与 mobile_sam_preprocess.onnx）放进 models/sam/"));
+        return;
+    }
+    if (!sam_)
+        sam_ = std::make_shared<edit::SamEngine>();
+    // 本轮编辑第一次用到才转一份 RGB888 原图，之后反复传同一张 QImage：引擎按 cacheKey 认出同一张图，
+    // 就不重复编码（每次现转都会得到新 cacheKey，缓存永远不命中）。
+    if (samImage_.isNull() || samImageGen_ != editGeneration_) {
+        samImage_ = canvas_->editSource().convertToFormat(QImage::Format_RGB888);
+        samImageGen_ = editGeneration_;
+    }
+
+    const std::shared_ptr<edit::SamEngine> engine = sam_;
+    const std::shared_ptr<std::mutex> lock = samLock_;
+    const QImage base = samImage_;
+    const QString dir = samDir_;
+    QPointer<SuperResPage> guard(this);
+    const int gen = editGeneration_;
+    const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
+    setStatusText(SuperResPage::tr("智能笔分割中…"));
+    (void)QtConcurrent::run([guard, engine, lock, dir, base, pts, labels, gen, t0] {
+        QString why;
+        QImage mask;
+        {
+            const std::lock_guard<std::mutex> held(*lock);   // 引擎串行用，理由见头文件 samLock_
+            // 引擎第一次用才读模型，之后复用；setImage 在同一张图上复用 embedding。
+            if (!engine->ready() && !engine->load(dir))
+                why = engine->error();
+            if (why.isEmpty() && !engine->setImage(base))
+                why = engine->error();
+            if (why.isEmpty()) {
+                mask = engine->segment(pts, labels);
+                if (mask.isNull())
+                    why = engine->error();
+            }
+        }
+        if (!guard)
+            return;
+        const qint64 ms = QDateTime::currentMSecsSinceEpoch() - t0;
+        // 投递给 qApp 而不是 guard：页面没了这份结果也就没人接。
+        QMetaObject::invokeMethod(qApp, [guard, mask, why, gen, ms] {
+            if (!guard)
+                return;
+            if (guard->editGeneration_ != gen)
+                return;   // 已经不是那一轮编辑了，画布早就不在等这个结果
+            if (mask.isNull()) {
+                guard->canvas_->cancelSmartPrompt();
+                guard->setStatusText(SuperResPage::tr("智能笔没算出来：%1").arg(why));
+                return;
+            }
+            switch (guard->canvas_->applyEditRegion(mask)) {
+            case CompareCanvas::RegionResult::Applied:
+                guard->setStatusText(SuperResPage::tr("智能笔已更新  ·  用时 %1 ms").arg(ms));
+                break;
+            case CompareCanvas::RegionResult::Empty:
+                guard->setStatusText(SuperResPage::tr("这里没圈出东西，换个位置点"));
+                break;
+            case CompareCanvas::RegionResult::Stale:
+                guard->setStatusText(SuperResPage::tr("等结果时编辑动过，这一下作废"));
+                break;
+            }
+        }, Qt::QueuedConnection);
+    });
+}
 
 // 「模型目录」按钮：文字 = 目录名末段（窄卡片放不下整条路径），tooltip = 完整路径 + 目录里该有什么。
 // 空目录时退化成一句引导语 —— 按钮上写着一串斜杠比「没选」更难懂。
 void SuperResPage::syncEngineButton()
 {
-    if (!engineBtn_)
+    if (!engineDirBtn_)
         return;
     const QString name = QFileInfo(engineDir_).fileName();
     if (name.isEmpty()) {
-        engineBtn_->setText(SuperResPage::tr("选择模型目录"));
-        engineBtn_->setToolTip(SuperResPage::tr("存放模型文件的目录（含 upscale/ rembg/ face/ colorize/）"));
+        engineDirBtn_->setText(SuperResPage::tr("选择模型目录"));
+        engineDirBtn_->setToolTip(SuperResPage::tr("选择模型根目录"));
         return;
     }
-    engineBtn_->setText(SuperResPage::tr("模型目录：%1").arg(name));
-    engineBtn_->setToolTip(SuperResPage::tr("存放模型文件的目录（含 upscale/ rembg/ face/ colorize/）\n%1")
-                               .arg(QDir::toNativeSeparators(engineDir_)));
+    engineDirBtn_->setText(SuperResPage::tr("模型目录：%1").arg(name));
+    engineDirBtn_->setToolTip(QDir::toNativeSeparators(engineDir_));
 }
 
 
@@ -772,340 +1032,60 @@ void SuperResPage::onImagesChanged()
 {
     if (engine_->running())
         return;
-    if (hasResultSummary_)
-        return;   // 跑完一批后页脚是结果汇总，别被「列表内 N 张」覆盖
     const int count = files_->currentImages().size();
-    totalLabel_->setText(count > 0
-                             ? SuperResPage::tr("列表内 %1 张图片，可开始处理").arg(count)
-                             : SuperResPage::tr("列表里还没有图片"));
-}
-
-void SuperResPage::refreshEnv()
-{
-    // engineDir_ 是模型目录的唯一真源（按钮只显示它，bindPath 只读写它），不从别处回读。
-    // ⚠️ 这里不 loadRuntime：构造期会调 refreshEnv，把 onnxruntime.dll 拉进进程（+17MB 模块
-    //    + 运行时堆）只是为了让「引擎就绪」标签查模型目录。dll 的加载挪到真正要建会话的
-    //    startDeviceProbe / onRun（loadRuntime 幂等，哪里要用哪里补）。
-    const EngineEnv env = detectEngine(engineDir_);
-    envReady_ = env.ready();
-    envMissingCount_ = env.missing.size();
-    envTip_ = envReady_ ? QDir::toNativeSeparators(env.modelsRoot)
-                        : env.missing.join(QStringLiteral("；"));
-    updateEnvLabel();
-}
-
-// 设备探测会为每块显卡建 ORT 会话、拉入 DirectML/D3D12 依赖链（启动时约 +114MB 映射、
-// +266MB 峰值），所以推迟到用户首次真正切到本页时才做；启动不碰 DML。
-void SuperResPage::showEvent(QShowEvent *event)
-{
-    WorkbenchPage::showEvent(event);
-    if (!dmlProbeStarted_) {
-        dmlProbeStarted_ = true;
-        startDeviceProbe();
-    }
-}
-
-// 探测用的模型：优先最小的抠图模型（纯卷积，DML 一定吃得下）；
-// 建会话成败即「能否跑 DirectML」，比查 dll 导出靠谱（有 dll 不等于有 DX12 显卡）。
-QString SuperResPage::probeModelPath(const EngineEnv &env) const
-{
-    const QStringList candidates = {
-        env.modelsRoot + QStringLiteral("/rembg/u2netp.onnx"),
-        modelFileFor(env, model_->currentData().toString()),
-    };
-    for (const QString &path : candidates) {
-        if (QFileInfo::exists(path))
-            return path;
-    }
-    return {};
-}
-
-// 枚举本机显卡 → 下拉项。**必须在 binder_.apply() 之前**建好：ParamBinder 靠 findData()
-// 回填上次的选择，表里没有那一项就只能回落到第 0 项（用户的选择会静默丢失）。
-void SuperResPage::buildDeviceCombo()
-{
-    QVector<GpuAdapter> hw;
-    for (const GpuAdapter &a : gpuAdapters()) {
-        if (!a.software)
-            hw.append(a);
-    }
-    const int recommended = preferredAdapterIndex(hw);
-
-    // 文案口径：GPU（显卡名）/ CPU（型号）；收起态省略显示，弹层按未省略的完整文案撑开。
-    const QFontMetrics fm(device_->font());
-    QStringList fullLabels;
-    const auto label = [&fm, &fullLabels](const QString &full) {
-        fullLabels << full;
-        return fm.elidedText(full, Qt::ElideRight, kDeviceLabelPx);
-    };
-
-    if (hw.isEmpty()) {
-        // 一块显卡都没枚举到：保留「GPU（DirectML）」项交给探测置灰，比整档消失好解释。
-        device_->addItem(label(SuperResPage::tr("GPU（DirectML）")), QStringLiteral("dml"));
-        deviceTips_.insert(QStringLiteral("dml"), QString());
-    } else {
-        for (int i = 0; i < hw.size(); ++i) {
-            const GpuAdapter &a = hw.at(i);
-            const QString key = deviceKeyFor(a, i == recommended);
-            device_->addItem(label(SuperResPage::tr("GPU（%1）").arg(displayName(a.name))), key);
-            // 身份（设备串）永远是完整显卡名：显示名会被截短，键不能跟着变
-            device_->setItemData(device_->count() - 1, QStringLiteral("dml:") + a.name,
-                                 kDeviceProbeRole);
-            const QString tip = a.name + QLatin1Char('\n')
-                                + SuperResPage::tr("DirectML · 专用显存 %1 MB")
-                                      .arg(a.dedicatedVram / (1024 * 1024));
-            deviceTips_.insert(key, tip);
-            device_->setItemData(device_->count() - 1, tip, Qt::ToolTipRole);
-        }
-    }
-    // CPU 这一档也带型号（括号里就是型号，不再写「型号：」）：多卡机器上「CPU」单独一个词看不出是哪颗处理器。
-    const QString cpu = cpuDisplayName();
-    device_->addItem(label(cpu.isEmpty() ? QStringLiteral("CPU")
-                                        : SuperResPage::tr("CPU（%1）").arg(cpu)),
-                     QStringLiteral("cpu"));
-    device_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    device_->setMinimumWidth(120);
-    // 默认选中推荐那块（DXGI 0 号常是核显）；推荐项的值恒为 "dml"，
-    // 出厂默认仍是机器无关的 "dml"（paramgate 基线不变）。
-    const int recommendedItem = device_->findData(QStringLiteral("dml"));
-    if (recommendedItem > 0)
-        device_->setCurrentIndex(recommendedItem);
-
-    // 弹层宽度贴合未省略的完整文案（同 ParamCard::hugContents 口径，36 = 箭头+内边距+边框）。
-    if (QAbstractItemView *view = device_->view()) {
-        int w = 0;
-        for (const QString &s : fullLabels)
-            w = qMax(w, fm.horizontalAdvance(s));
-        view->setMinimumWidth(w + 36);
-    }
-}
-
-// 设备串可用吗：没探过 = 未知（当可用，别在启动那两秒把 GPU 显示成灰的）
-bool SuperResPage::deviceUsable(const QString &device) const
-{
-    return !dmlProbed_ || !deviceBlocked_.contains(device);
-}
-
-void SuperResPage::startDeviceProbe()
-{
-    if (probeWatcher_) {
-        probePending_ = true;
-        return;
-    }
-    if (engine_->running())
-        return;                  // 跑批中别抢显存，等下一次刷新（换目录 / 参数重置）
-
-    // 探测要在工作线程里建 ORT 会话：进页即装运行时（幂等）。启动不进本页就不加载。
-    OnnxSession::loadRuntime(QCoreApplication::applicationDirPath());
-    const EngineEnv env = detectEngine(engineDir_);
-    const QString model = probeModelPath(env);
-    if (probeRoot_ != env.modelsRoot) {
-        probeRoot_ = env.modelsRoot;
-        probeDone_.clear();
-        deviceBlocked_.clear();
-        dmlProbed_ = false;
-    }
-    if (model.isEmpty()) {
-        // 连模型都没有 → 无法验证，不置灰（没验过≠不可用），只把原因放进提示。
-        dmlProbed_ = false;
-        deviceBlocked_.clear();
-        probeNote_ = SuperResPage::tr("模型文件不存在，无法检测 GPU");
-        refreshDeviceUi();
-        return;
-    }
-    probeNote_.clear();
-
-    // 只探还没探过的设备串：每块卡建一次会话即可，不必每次进页面重来。
-    // ⚠️ 探测用点名的设备串（存 kDeviceProbeRole）：推荐项值 "dml" 会兜底到别的卡，「可用」≠「这块卡可用」。
-    QVector<QPair<QString, QString>> pending;
-    for (int i = 0; i < device_->count(); ++i) {
-        const QString key = device_->itemData(i).toString();
-        if (!key.startsWith(QLatin1String("dml")) || probeDone_.contains(key))
-            continue;
-        QString probe = device_->itemData(i, kDeviceProbeRole).toString();
-        if (probe.isEmpty())
-            probe = key;
-        pending.append(qMakePair(key, probe));
-    }
-    if (pending.isEmpty()) {
-        refreshDeviceUi();
-        return;
-    }
-
-    dmlProbed_ = false;
-    refreshDeviceUi();
-
-    probe_ = QSharedPointer<DeviceProbe>::create();
-    const QSharedPointer<DeviceProbe> result = probe_;
-    auto *watcher = new QFutureWatcher<void>(this);
-    probeWatcher_ = watcher;
-    connect(watcher, &QFutureWatcher<void>::finished, this,
-            [this, watcher] { onDeviceProbeDone(watcher); });
-    watcher->setFuture(QtConcurrent::run([model, pending, result] {
-        for (const QPair<QString, QString> &p : pending) {
-            OnnxSession session;                       // 只在工作线程里活着，探完即销毁
-            DeviceProbeItem item;
-            item.key = p.first;
-            item.probe = p.second;
-            const bool created = session.create(model, item.probe);
-            item.ok = created && session.dmlActive();
-            if (!created) {
-                item.detail = session.error();
-            } else if (!item.ok) {
-                item.detail = session.dmlError().isEmpty()
-                                  ? "DirectML 会话创建后回退到了 CPU（显卡不支持或显存不足）"
-                                  : session.dmlError();
-            }
-            result->items.append(item);
-        }
-    }));
-}
-
-void SuperResPage::onDeviceProbeDone(QFutureWatcher<void> *watcher)
-{
-    if (!watcher || watcher != probeWatcher_)
-        return;                  // 旧任务迟到的 finished（同一时刻只留一个探测，理论上不会）
-    probeWatcher_ = nullptr;
-    watcher->deleteLater();
-    if (probe_) {
-        for (const DeviceProbeItem &item : probe_->items) {
-            probeDone_.insert(item.key);
-            if (item.ok) {
-                deviceBlocked_.remove(item.key);
-            } else {
-                deviceBlocked_.insert(item.key, item.detail);
-            }
-        }
-        probe_.clear();
-    }
-    dmlProbed_ = true;
-    refreshDeviceUi();
-    if (probePending_) {
-        probePending_ = false;
-        startDeviceProbe();
-    }
-}
-
-void SuperResPage::refreshDeviceUi()
-{
-    if (auto *model = qobject_cast<QStandardItemModel *>(device_->model())) {
-        for (int i = 0; i < device_->count(); ++i) {
-            const QString dev = device_->itemData(i).toString();
-            if (!dev.startsWith(QLatin1String("dml")))
-                continue;
-            QStandardItem *item = model->item(i);
-            if (!item)
-                continue;
-            const bool blocked = dmlProbed_ && deviceBlocked_.contains(dev);
-            Qt::ItemFlags flags = item->flags();
-            if (blocked)
-                flags &= ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-            else
-                flags |= Qt::ItemIsEnabled | Qt::ItemIsSelectable;
-            item->setFlags(flags);
-            // 悬停说明：不可用给原因；还在探测就说在探测（此时不禁用）
-            if (blocked)
-                item->setData(SuperResPage::tr("不可用：%1").arg(deviceBlocked_.value(dev)),
-                              Qt::ToolTipRole);
-            else if (!dmlProbed_)
-                item->setData(probeNote_.isEmpty() ? SuperResPage::tr("正在检测 GPU 可用性…")
-                                                   : probeNote_,
-                              Qt::ToolTipRole);
-            else
-                item->setData(deviceTips_.value(dev), Qt::ToolTipRole);
-        }
-    }
-
-    const QString current = device_->currentData().toString();
-    if (dmlProbed_ && deviceBlocked_.contains(current)) {
-        int fallback = -1;
-        for (int i = 0; i < device_->count() && fallback < 0; ++i) {
-            const QString dev = device_->itemData(i).toString();
-            if (dev.startsWith(QLatin1String("dml")) && !deviceBlocked_.contains(dev))
-                fallback = i;
-        }
-        if (fallback < 0)
-            fallback = device_->findData(QStringLiteral("cpu"));
-        if (fallback >= 0) {
-            deviceSync_ = true;
-            device_->setCurrentIndex(fallback);
-            deviceSync_ = false;
-        }
-    }
-
-    const QString now = device_->currentData().toString();
-    if (deviceUsable(now)) {
-        device_->setToolTip(SuperResPage::tr("用显卡推理，失败自动回 CPU"));
-    } else {
-        device_->setToolTip(SuperResPage::tr("不可用：%1").arg(
-            deviceBlocked_.value(now, SuperResPage::tr("未检测到 DirectML GPU"))));
-    }
-    updateEnvLabel();
-}
-
-void SuperResPage::updateEnvLabel()
-{
-    if (!envReady_) {
-        envLabel_->setText(SuperResPage::tr("尚未就绪（悬停查看）"));
-        envLabel_->setToolTip(envTip_);
-        return;
-    }
-    const QString dev = device_->currentData().toString();
-    const bool gpu = dev.startsWith(QLatin1String("dml")) && deviceUsable(dev);
-    envLabel_->setText(SuperResPage::tr("引擎就绪 · %1")
-                           .arg(!dmlProbed_ ? SuperResPage::tr("检测 GPU…")
-                                            : (gpu ? SuperResPage::tr("GPU 推理")
-                                                   : SuperResPage::tr("CPU 推理"))));
-    QString tip = envTip_;
-    if (dmlProbed_ && !deviceBlocked_.value(dev).isEmpty())
-        tip += QStringLiteral("\n") + SuperResPage::tr("GPU 不可用：%1").arg(deviceBlocked_.value(dev));
-    envLabel_->setToolTip(tip);
+    setStatusText(count > 0
+                      ? SuperResPage::tr("列表内 %1 张图片，只处理当前选中的那张").arg(count)
+                      : SuperResPage::tr("列表里还没有图片"));
 }
 
 void SuperResPage::showPreview(const QString &path)
 {
-    // 画布切回原图（换图浏览/新一轮处理开始），旧产物不能再存。
+    // 画布切回原图（换图浏览/新一轮处理开始），旧产物不能再存，编辑态连同涂改一起丢掉。
+    dropCanvasEdit();
     lastResultImage_ = QImage();
     saveBtn_->setEnabled(false);
-    const QImage img = algo::loadImage(path);
-    if (!img.isNull())
-        canvas_->showSingle(img);
-}
-
-QStringList SuperResPage::collectWorkSet() const
-{
-    // 把「本轮后缀/各模式默认后缀」的产物排除掉，否则 a_x4.png → a_x4_x4.png 越滚越多。
-    QStringList badSuffixes = {outCard_->suffixEdit()->text()};
-    for (const int mode : {int(Mode::Upscale), int(Mode::Matting), int(Mode::FaceEnhance), int(Mode::Colorize)})
-        badSuffixes << defaultSuffix(static_cast<Mode>(mode));
-    badSuffixes.removeAll(QString());
-
-    QStringList out = algo::filterOutSuffixedProducts(files_->currentImages(), badSuffixes);
-    return out;
+    // 空路径必须走一次 showSingle(空图)：清空列表后画布要跟着空，不能留着上一张。
+    // 后台解码（DocCleanPage 同口径）：全分辨率原图同步解码 0.5~2s，切图浏览会冻住；
+    // 非空路径解码期间用 showSingle(当前帧) 保留上一张（顺手退对比/编辑态），别摆空态投放区。
+    // 迟到落地按路径比对作废。
+    previewPending_ = path;
+    if (!path.isEmpty() && canvas_->hasImage())
+        canvas_->showSingle(canvas_->image());
+    else
+        canvas_->showSingle(QImage());
+    syncEditButtons();
+    const QPointer<SuperResPage> self(this);
+    QThreadPool::globalInstance()->start([self, path] {
+        const QImage img = algo::loadImage(path);
+        QMetaObject::invokeMethod(qApp, [self, path, img] {
+            if (!self || self->previewPending_ != path)
+                return;   // 期间用户已经点了别的图，迟到的这份作废
+            self->previewPending_.clear();
+            self->canvas_->showSingle(img);
+        }, Qt::QueuedConnection);
+    });
 }
 
 int SuperResPage::passesFromUi() const
 {
-    return (modeFromKey(mode_->currentData().toString()) == Mode::Upscale && x16_->isChecked())
+    return (modeFromKey(modeKeyFromUi()) == Mode::Upscale && x16_->isChecked())
                ? 2 : 1;
 }
 
 Params SuperResPage::currentParams() const
 {
     Params p;
-    p.mode = modeFromKey(mode_->currentData().toString());
+    p.mode = modeFromKey(modeKeyFromUi());
     p.modelKey = model_->currentData().toString();
     p.mattingModelKey = mattingModel_->currentData().toString();
     p.colorModelKey = colorModel_->currentData().toString();
     p.enhanceBgUpscale = bgUpscale_->isChecked();
     p.passes = passesFromUi();
-    p.mattingSoft = edgeMode_->currentData().toString() == QLatin1String("soft");
+    p.mattingSoft = edgeSoft_->isChecked();
     p.device = device_->currentData().toString();
     p.tile = tile_->value();
     p.padding = padding_->value();
-    p.suffix = outCard_->suffixEdit()->text();
-    p.outputMode = outMode();
-    p.outputDir = outCard_->pickedDir();
+    p.quality = quality_->value();
     return p;
 }
 
@@ -1116,69 +1096,73 @@ void SuperResPage::onRun()
     const EngineEnv env = detectEngine(engineDir_);
     if (!env.ready()) {
         refreshEnv();
-        totalLabel_->setText(SuperResPage::tr("引擎未就绪：缺少 %1 项（悬停看清单）")
-                                 .arg(env.missing.size()));
-        totalLabel_->setToolTip(envTip_);
+        setStatusText(SuperResPage::tr("引擎未就绪：缺少 %1 项").arg(env.missing.size()),
+                      envTip_);
         return;
     }
-    QStringList work;
-    if (files_->scopeAll()) {
-        work = collectWorkSet();
-        if (work.isEmpty()) {
-            totalLabel_->setText(files_->currentImages().isEmpty()
-                                     ? SuperResPage::tr("左侧没有选中图片")
-                                     : SuperResPage::tr("产物均已存在，已全部跳过"));
-            return;
-        }
-    } else {
-        const QString cur = files_->currentImage();
-        if (cur.isEmpty()) {
-            totalLabel_->setText(SuperResPage::tr("左侧没有选中图片"));
-            return;
-        }
-        work << cur;
+    const QString cur = files_->currentImage();
+    if (cur.isEmpty()) {
+        setStatusText(SuperResPage::tr("左侧没有选中图片"));
+        return;
     }
-    if (!outCard_->pickedDir().isEmpty())
-        QDir().mkpath(outCard_->pickedDir());
 
-    lastOutput_.clear();
-    hasResultSummary_ = true;
+    // 编辑态先退掉（方法钮回弹）：新结果出来前不允许在旧产物上继续涂改。
+    eraseBtn_->setChecked(false);
+    restoreBtn_->setChecked(false);
+    exitCanvasEdit();
     const Params params = currentParams();
-    totalLabel_->setToolTip(QString());
-    lastInput_ = work.first();
-    showPreview(work.first());
+    inputPath_ = cur;
+    showPreview(cur);
 
     setBatchRunning(true);
     // 引擎建会话要好几秒：遮罩先给一句「在干嘛」，别让人以为卡住了（Upscayl 的 "Hold on..."）。
     runOverlay_->begin();
     runOverlay_->setText(SuperResPage::tr("正在加载引擎与模型…"));
-    engine_->start(env, params, work, autoSave_->isChecked());
+    engine_->start(env, params, { cur });
 }
 
-// 「保存结果」：把当前预览里的产物按当前输出设置落盘（路径口径与引擎自动保存完全一致，
-// 输出方式/后缀变了就跟着新值走）；产物在预览对比视图里，切回原图预览时按钮已置灰。
+// 「保存结果」：弹文件对话框，默认建议路径沿用原图旁的命名口径；编码仍走 saveProductImage。
 void SuperResPage::onSaveResult()
 {
-    if (lastResultImage_.isNull() || lastInput_.isEmpty())
+    if (lastResultImage_.isNull() || inputPath_.isEmpty())
         return;
-    const QString output = outputPathFor(currentParams(), lastInput_);
-    QDir().mkpath(QFileInfo(output).absolutePath());
-    if (lastResultImage_.save(output))
-        totalLabel_->setText(SuperResPage::tr("已保存：%1").arg(QDir::toNativeSeparators(output)));
+    // 编辑态保存的是涂改后的产物（擦除/复原已直接写进画布里的图）；
+    // 选了纯色背景则在落盘瞬间合成，棋盘格（浅/深）都保持透明。
+    QImage out = lastResultImage_;
+    if (canvas_ && canvas_->editing())
+        out = canvas_->editedResult();
+    if (bgColor_.isValid() && out.hasAlphaChannel()) {
+        QImage flat(out.size(), QImage::Format_RGB32);
+        flat.fill(bgColor_);
+        QPainter pm(&flat);
+        pm.drawImage(0, 0, out);
+        pm.end();
+        out = flat;
+    }
+    const Params p = currentParams();
+    const QString suggested = outputPathFor(p, inputPath_);
+    const QString pngFilter = SuperResPage::tr("PNG 图片 (*.png)");
+    const QString filters = p.mode == Mode::Matting
+                                ? pngFilter
+                                : SuperResPage::tr("JPG 图片 (*.jpg)")
+                                      + QStringLiteral(";;") + pngFilter;
+    const QString path = QFileDialog::getSaveFileName(
+        this, SuperResPage::tr("保存结果"), suggested, filters);
+    if (path.isEmpty())
+        return;
+
+    const QString shown = QDir::toNativeSeparators(path);
+    if (saveProductImage(p, out, path))
+        setStatusText(SuperResPage::tr("已保存：%1").arg(shown), path);
     else
-        totalLabel_->setText(SuperResPage::tr("保存失败：%1").arg(QDir::toNativeSeparators(output)));
-    totalLabel_->setToolTip(output);
+        setStatusText(SuperResPage::tr("保存失败：%1").arg(shown), path);
 }
 
 void SuperResPage::onResetParams()
 {
-    if (binder_.reset(this, SuperResPage::tr("图像超分与增强"),
-                      SuperResPage::tr("处理范围 / 模式 / 模型 / 输出 / 引擎与性能"),
-                      SuperResPage::tr("输出目录 / 引擎目录"))) {
+    if (binder_.reset(this, SuperResPage::tr("图像超分与增强"))) {
         syncEngineButton();
-        outCard_->refresh();
-        autoSave_->setChecked(false);   // 勾选框不是 binder 参数，手动回出厂（默认不勾）
-        updateModeUi();       // 末尾也会 refresh 一次，这里先刷是为了顺序上不留中间态
+        syncModeVisibility();       // 模式行可见性 + 质量滑块可用性 + 示例行
         refreshEnv();
     }
 }

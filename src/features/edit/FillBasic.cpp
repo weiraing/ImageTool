@@ -27,12 +27,12 @@ void fillSmooth(QImage &img, const std::vector<quint8> &bits, int w,
     std::vector<quint8> isHole(n, 0);
 
     for (int y = 0; y < bh; ++y) {
+        const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y0 + y));
         for (int x = 0; x < bw; ++x) {
-            const int gx = x0 + x, gy = y0 + y;
             const size_t i = size_t(y) * bw + x;
-            const QRgb c = img.pixel(gx, gy);
+            const QRgb c = row[x0 + x];
             R[i] = qRed(c); G[i] = qGreen(c); B[i] = qBlue(c); A[i] = qAlpha(c);
-            isHole[i] = bits[size_t(gy) * w + gx];
+            isHole[i] = bits[size_t(y0 + y) * w + (x0 + x)];
         }
     }
 
@@ -104,6 +104,7 @@ void fillSmooth(QImage &img, const std::vector<quint8> &bits, int w,
         return size_t(std::clamp(y, 0, bh - 1)) * bw + size_t(std::clamp(x, 0, bw - 1));
     };
     for (int y = 0; y < bh; ++y) {
+        QRgb *row = reinterpret_cast<QRgb *>(img.scanLine(y0 + y));
         for (int x = 0; x < bw; ++x) {
             const size_t i = size_t(y) * bw + x;
             if (!isHole[i])
@@ -115,12 +116,10 @@ void fillSmooth(QImage &img, const std::vector<quint8> &bits, int w,
                     sr += rR[j]; sg += rG[j]; sb += rB[j]; sa += rA[j];
                 }
             }
-            const int gx = x0 + x, gy = y0 + y;
-            img.setPixel(gx, gy,
-                         qRgba(std::clamp(int(sr / 9.0 + 0.5), 0, 255),
-                               std::clamp(int(sg / 9.0 + 0.5), 0, 255),
-                               std::clamp(int(sb / 9.0 + 0.5), 0, 255),
-                               std::clamp(int(sa / 9.0 + 0.5), 0, 255)));
+            row[x0 + x] = qRgba(std::clamp(int(sr / 9.0 + 0.5), 0, 255),
+                                std::clamp(int(sg / 9.0 + 0.5), 0, 255),
+                                std::clamp(int(sb / 9.0 + 0.5), 0, 255),
+                                std::clamp(int(sa / 9.0 + 0.5), 0, 255));
         }
     }
 }

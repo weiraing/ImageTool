@@ -1,6 +1,6 @@
 #include "features/idphoto/IdRotate.h"
 
-#include "features/superres/Onnx.h"
+#include "infer/OnnxSession.h"
 #include "features/superres/Pipelines.h"
 #include "features/superres/SuperRes.h"
 
@@ -45,7 +45,7 @@ DeskewResult autoDeskewFace(const QImage &src)
     DeskewResult r;
     if (src.isNull())
         return r;
-    if (!superres::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath()))
+    if (!infer::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath()))
         return r;   // 运行时缺失 = 失败口径（上层弹「自动倾斜矫正失败」框）
     QString modelsDir;
     for (const QString &root : superres::defaultModelRoots()) {

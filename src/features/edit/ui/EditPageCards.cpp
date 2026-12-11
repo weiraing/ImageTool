@@ -14,12 +14,12 @@ ParamCard *EditPage::makeCropCard()
     for (int i = 0; i < kCropRatioCount; ++i)
         cropRatio_->addItem(tr(kCropRatios[i].text));
     cropRatio_->setCurrentIndex(1);
-    cropRatio_->setToolTip(tr("选定比例后到画布拖动裁剪框"));
+    cropRatio_->setToolTip(tr("选比例后拖框"));
     cropRatio_->setAccessibleName(tr("裁剪比例"));
     ParamCard::hugContents(cropRatio_);
     card->addRow(tr("长宽比例"), cropRatio_);
 
-    cropW_ = ParamCard::makeSpin(1, 20000, 100, tr("裁剪后的宽度（像素），改这里会带动高度"));
+    cropW_ = ParamCard::makeSpin(1, 20000, 100, tr("改这里会带动高度"));
     cropH_ = ParamCard::makeSpin(1, 20000, 100, tr("裁剪后的高度（像素）"));
     cropW_->setAccessibleName(tr("新宽度"));
     cropH_->setAccessibleName(tr("新高度"));
@@ -29,8 +29,8 @@ ParamCard *EditPage::makeCropCard()
 
     card->addSeparator();
 
-    cropApply_ = Theme::accentButton(QStringLiteral("crop"), tr("裁剪所选"),
-                                     tr("按画布上的裁剪框裁掉其余部分"));
+    cropApply_ = theme::accentButton(QStringLiteral("crop"), tr("裁剪所选"),
+                                     tr("按裁剪框裁掉其余"));
     cropApply_->setAccessibleName(tr("裁剪所选"));
     connect(cropApply_, &QPushButton::clicked, this, &EditPage::onCropApply);
     card->addEvenRow({cropApply_});
@@ -71,7 +71,7 @@ ParamCard *EditPage::makeRemoveCard()
     // 保留，切回 AI 模式恢复——启停见 refreshRemoveEnabled）。
     auxHole_ = ParamCard::makeCheck(
         tr("修补时添加辅助选区"),
-        tr("单一选区时在远处加一个辅助洞帮 AI 修补\n辅助洞只参与推理，不会写回画面"));
+        tr("远处加洞；只推理不写回"));
     // ⚠️ 不设 setAccessibleName()：无障碍名取可见文字，自动化按屏幕上那行字定位。
     auxHole_->setChecked(true);
     card->addWidget(auxHole_);
@@ -80,7 +80,7 @@ ParamCard *EditPage::makeRemoveCard()
     // ⚠️ 智能笔勾上后点一下就立刻抹掉，想用正/负点微调必须先取消勾选（tooltip 写清楚了）。
     autoRemove_ = ParamCard::makeCheck(
         tr("选择完成后自动去除水印"),
-        tr("选区确定即自动移除；智能笔微调需先取消勾选"));
+        tr("智能笔微调需先取消勾选"));
     // ⚠️ 不设 setAccessibleName()：无障碍名取可见文字，自动化按屏幕上那行字定位。
     autoRemove_->setChecked(false);
     connect(autoRemove_, &QCheckBox::toggled, this, [this](bool) { refreshRemoveEnabled(); });
@@ -102,11 +102,11 @@ ParamCard *EditPage::makeRemoveCard()
     // ⚠️ 不要复用 brush/eraser/square 字形（另有用途），也别按名字猜形状（字形见 Theme）。
     //    无障碍名（画笔/橡皮/矩形/多边形/套索）一律不变 —— 自动化脚本按它定位。
     const SelDef selDefs[] = {
-        {"selPen",     "涂抹选出要抹掉的地方",       "画笔"},
-        {"selEraser",  "从选区里擦掉画错的部分",     "橡皮"},
-        {"selRect",    "拖出矩形选区；Shift 正方形，Esc 取消", "矩形"},
-        {"selPolygon", "单击加顶点，回起点圈内或双击闭合；Shift 45°，Backspace 退点", "多边形"},
-        {"selLasso",   "单击定起点，移动画轨迹；回起点圈内或再单击闭合，Esc 取消",   "套索"},
+        {"selPen",     "涂选出区",       "画笔"},
+        {"selEraser",  "擦画错部分",     "橡皮"},
+        {"selRect",    "Shift 方形，Esc 取消", "矩形"},
+        {"selPolygon", "圈内/双击闭合；Shift 45°，退点", "多边形"},
+        {"selLasso",   "回起点/再单击闭合，Esc 取消",   "套索"},
         // ⚠️ 无障碍名「智能笔」是自动化定位的锚点，别改。
         {"selSmartPen", "点一下自动圈出选区；右键点要去掉的地方", "智能笔"},
     };
@@ -122,7 +122,7 @@ ParamCard *EditPage::makeRemoveCard()
         b->setCheckable(true);
         // ⚠️ 出厂默认 = 矩形。这一句就是 config/edit.ini 里 selectTool 出厂值的来源
         b->setChecked(i == kSelectRect);
-        b->setIcon(Theme::icon(QString::fromLatin1(d.glyph), kSelectIconPx));
+        b->setIcon(theme::icon(QString::fromLatin1(d.glyph), kSelectIconPx));
         b->setIconSize(QSize(kSelectIconPx, kSelectIconPx));
         b->setToolTip(ui::tipNamed(tr(d.name), tr(d.tip)));
         b->setAccessibleName(tr(d.name));
@@ -161,7 +161,7 @@ ParamCard *EditPage::makeRemoveCard()
     brushSize_ = brushSlider.slider;
     // 无障碍名保持「画笔大小」不变 —— 外部自动化按它定位滑杆。
     brushSize_->setAccessibleName(tr("画笔大小"));
-    brushSize_->setToolTip(tr("画笔 / 橡皮的直径（图像像素）"));
+    brushSize_->setToolTip(tr("直径（像素）"));
     brushSizeRow_ = brushRow;
     card->addWidget(brushRow);
 
@@ -173,12 +173,12 @@ ParamCard *EditPage::makeRemoveCard()
     maskClearLay->setSpacing(6);
     // ⚠️ 图标用 remove（垃圾桶）而不是 clear（扫帚）：扫帚在 15px 下像一只手掌。
     // ⚠️ 无障碍名「清除选区」保持不变（自动化脚本按它定位）。
-    maskClear_ = Theme::glyphButton(QStringLiteral("remove"), tr("清除选区"),
-                                    tr("把当前选区整个清掉，重新画"));
+    maskClear_ = theme::glyphButton(QStringLiteral("remove"), tr("清除选区"),
+                                    tr("清掉重画"));
     maskClear_->setAccessibleName(tr("清除选区"));
     maskClearLay->addWidget(maskClear_);
 
-    removeDilate_ = ParamCard::makeSpin(0, 64, 0, tr("选区向外扩若干像素，可去掉边缘光圈"));
+    removeDilate_ = ParamCard::makeSpin(0, 64, 0, tr("外扩去边缘光圈"));
     removeDilate_->setAccessibleName(tr("外扩像素"));
     removeDilate_->setSuffix(QStringLiteral(" px"));
     ParamCard::hugSpin(removeDilate_);
@@ -191,8 +191,8 @@ ParamCard *EditPage::makeRemoveCard()
 
     card->addSeparator();
 
-    removeRun_ = Theme::accentButton(QStringLiteral("eraser"), tr("移除"),
-                                     tr("把选区内的内容用选定的方式填补回来"));
+    removeRun_ = theme::accentButton(QStringLiteral("eraser"), tr("移除"),
+                                     tr("按所选方式填补"));
     removeRun_->setAccessibleName(tr("移除"));
     connect(removeRun_, &QPushButton::clicked, this, &EditPage::onRemoveRun);
     card->addWidget(removeRun_);
@@ -228,7 +228,7 @@ ParamCard *EditPage::makeDrawCard()
         b->setProperty("toolPick", true);
         b->setCheckable(true);
         b->setChecked(i == kDrawLine);
-        b->setIcon(Theme::icon(QString::fromLatin1(defs[i].glyph), 15));
+        b->setIcon(theme::icon(QString::fromLatin1(defs[i].glyph), 15));
         b->setIconSize(QSize(15, 15));
         b->setToolTip(ui::tipNamed(tr(defs[i].name), tr(defs[i].tip)));
         b->setAccessibleName(tr(defs[i].name));
@@ -249,7 +249,7 @@ ParamCard *EditPage::makeDrawCard()
     drawColorSwatch_ = new QPushButton;
     drawColorSwatch_->setObjectName(QStringLiteral("EditColorSwatch"));
     drawColorSwatch_->setFixedSize(28, 24);
-    drawColorSwatch_->setToolTip(tr("当前线条颜色，点击可自选"));
+    drawColorSwatch_->setToolTip(tr("点击换色"));
     drawColorSwatch_->setAccessibleName(tr("颜色色块"));
     drawColorSwatch_->setCursor(Qt::PointingHandCursor);
     drawColorSwatch_->setStyleSheet(QStringLiteral("background:%1;")
@@ -288,7 +288,7 @@ ParamCard *EditPage::makeFilterCard()
                               f.id);
     filterCombo_->setCurrentIndex(0);
     filterCombo_->setAccessibleName(tr("滤镜"));
-    filterCombo_->setToolTip(tr("选中即预览，点「应用滤镜」才生效"));
+    filterCombo_->setToolTip(tr("选中即预览"));
     ParamCard::hugContents(filterCombo_);
     card->addRow(tr("滤镜"), filterCombo_);
 
@@ -299,14 +299,14 @@ ParamCard *EditPage::makeFilterCard()
     filterIntensity_->setAccessibleName(tr("滤镜强度"));
 
     autoEnhance_ = ParamCard::makeCheck(tr("自动优化"),
-                                        tr("自动色阶 + 轻微提饱和 + 轻微锐化，一步完成"));
+                                        tr("色阶 + 饱和 + 锐化"));
     autoEnhance_->setAccessibleName(tr("自动优化"));
     card->addWidget(autoEnhance_);
 
     card->addSeparator();
 
-    filterApply_ = Theme::accentButton(QStringLiteral("check"), tr("应用滤镜"),
-                                       tr("把当前预览的滤镜效果写进图片"));
+    filterApply_ = theme::accentButton(QStringLiteral("check"), tr("应用滤镜"),
+                                       tr("把预览效果写进图片"));
     filterApply_->setAccessibleName(tr("应用滤镜"));
     connect(filterApply_, &QPushButton::clicked, this, &EditPage::onFilterApply);
     card->addWidget(filterApply_);
@@ -320,7 +320,7 @@ ParamCard *EditPage::makeTextCard()
     textInput_ = new QLineEdit;
     textInput_->setPlaceholderText(tr("输入要添加的文字…"));
     textInput_->setAccessibleName(tr("文字内容"));
-    textInput_->setToolTip(tr("在原图上按住拖一个矩形，文字会填进这个矩形"));
+    textInput_->setToolTip(tr("拖框写字"));
     card->addWidget(new QLabel(tr("内容")));
     card->addWidget(textInput_);
 
@@ -349,7 +349,7 @@ ParamCard *EditPage::makeTextCard()
     textColorSwatch_ = new QPushButton;
     textColorSwatch_->setObjectName(QStringLiteral("EditColorSwatch"));
     textColorSwatch_->setFixedSize(28, 24);
-    textColorSwatch_->setToolTip(tr("当前文字颜色，点击可自选"));
+    textColorSwatch_->setToolTip(tr("点击换色"));
     textColorSwatch_->setAccessibleName(tr("文字色块"));
     textColorSwatch_->setCursor(Qt::PointingHandCursor);
     textColorSwatch_->setStyleSheet(QStringLiteral("background:%1;")
@@ -368,16 +368,16 @@ ParamCard *EditPage::makeTextCard()
     card->addWidget(colorRow);
 
     textShadow_ = ParamCard::makeCheck(tr("加阴影"),
-                                       tr("文字背后画一层半透明黑影，浅色底上也能看清"));
+                                       tr("浅色底也能看清"));
     textShadow_->setAccessibleName(tr("加阴影"));
     card->addWidget(textShadow_);
 
-    textInfo_ = card->addHint(tr("在上面填好内容与样式，再到画布上拖一个矩形。"));
+    textInfo_ = card->addHint(tr("填好后到画布拖框"));
 
     card->addSeparator();
 
-    textApply_ = Theme::accentButton(QStringLiteral("text"), tr("添加文字"),
-                                     tr("当前还没有在画布上框定位置"));
+    textApply_ = theme::accentButton(QStringLiteral("text"), tr("添加文字"),
+                                     tr("尚未在画布框位置"));
     textApply_->setAccessibleName(tr("添加文字"));
     textApply_->setEnabled(false);
     card->addWidget(textApply_);

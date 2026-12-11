@@ -35,7 +35,7 @@ void EditCanvas::mousePressEvent(QMouseEvent *event)
     }
 
     // 选区六工具（含智能笔的正/负点：右键也要走这里，必须在「非左键就 return」之前）。
-    if (pressSelectTool(event))
+    if (maskEditing_ && pressSelectTool(event))
         return;
 
     if (event->button() != Qt::LeftButton)
@@ -130,7 +130,7 @@ void EditCanvas::mouseMoveEvent(QMouseEvent *event)
     }
 
     // 选区六工具（涂抹/矩形/套索/多边形/圆环悬停）。返回 false 才落到绘制工具。
-    if (moveSelectTool(event, ip, pt))
+    if (maskEditing_ && moveSelectTool(event, ip, pt))
         return;
 
     if (drawing_) {
@@ -179,7 +179,7 @@ void EditCanvas::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
     // 选区六工具（涂抹提交 / 矩形落定 / 套索待定）。绘制工具在后面。
-    if (releaseSelectTool(event))
+    if (maskEditing_ && releaseSelectTool(event))
         return;
     if (drawing_) {
         finishDrawing();
@@ -189,7 +189,7 @@ void EditCanvas::mouseReleaseEvent(QMouseEvent *event)
 void EditCanvas::keyPressEvent(QKeyEvent *event)
 {
     // 选区六工具（退点 / 确认 / Esc 取消）。
-    if (keySelectTool(event))
+    if (maskEditing_ && keySelectTool(event))
         return;
     if (event->key() == Qt::Key_Escape) {
         if (drawing_) {

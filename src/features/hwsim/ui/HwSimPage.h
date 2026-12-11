@@ -3,7 +3,7 @@
 #include "app/ParamBinder.h"
 #include "features/hwsim/HwSim.h"
 #include "ui/BackgroundJob.h"
-#include "ui/WorkbenchPage.h"
+#include "ui/SidebarPage.h"
 
 #include <QColor>
 #include <QFont>
@@ -23,18 +23,23 @@ class QDoubleSpinBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
+class QToolButton;
 class QRadioButton;
 class QSlider;
 class QSpinBox;
 class QTimer;
 
-// 手写模拟：把文字用手写体渲染到纸张底图上（复刻 handright 手写模拟，界面按本项目四区骨架重排）。
-// ⚠️ 每个 Tab 3 张卡不要加到 4 张（4 张时成对行会顶出卡片右边框）；扩展字段（gridLayout/layout/paragraphIndent/seed）不进 18 行预设格式，只落 config/hwsim.ini。
-class HwSimPage : public WorkbenchPage
+// 手写模拟：把文字用手写体渲染到纸张底图上（复刻 handright 手写模拟）。
+// SidebarPage 通用版式：左列「上预览 / 下文字输入区」+ 右参数区（字体与排版 / 笔迹与预设 两页签 + 卡片列）。
+// ⚠️ 扩展字段（gridLayout/layout/paragraphIndent/seed）不进 18 行预设格式，只落 config/hwsim.ini。
+class HwSimPage : public SidebarPage
 {
     Q_OBJECT
 
 public:
+    // 「保存结果」的落盘段（预览页 / 导出重渲染页共用）：PNG/JPG 逐张写出，PDF 合写一个多页文件
+    // 「保存结果」的 PDF 分支：全部页合成一个多页文件，成功返回 true。static：导出落盘在线程池
+    static bool writePdfResults(const QVector<QImage> &pages, const QString &file, int dpi);
     explicit HwSimPage(QWidget *parent = nullptr);
     ~HwSimPage() override;
 
@@ -68,10 +73,6 @@ private:
     void buildActions();
     void buildWorkArea();
     void wireSignals();
-    // 「保存结果」的落盘段（预览页 / 导出重渲染页共用）：PNG/JPG 逐张写出，PDF 合写一个多页文件
-    void writeExportFiles(const QVector<QImage> &pages, const QString &fmt, const QString &dir, int dpi);
-    // 「保存结果」的 PDF 分支：全部页合成一个多页文件，成功返回 true
-    bool writePdfResults(const QVector<QImage> &pages, const QString &file, int dpi);
 
     bool refreshFontFromPath();
     bool refreshBackgroundFromPath();
@@ -173,9 +174,9 @@ private:
     QPlainTextEdit *text_ = nullptr;
     QLabel *countLabel_ = nullptr;
     // 「文字内容」标题行右端三个按键：填入示例 / 导入 TXT / DOCX / 清空
-    QPushButton *sampleBtn_ = nullptr;
-    QPushButton *importBtn_ = nullptr;
-    QPushButton *clearBtn_ = nullptr;
+    QToolButton *sampleBtn_ = nullptr;
+    QToolButton *importBtn_ = nullptr;
+    QToolButton *clearBtn_ = nullptr;
 
     QPushButton *runBtn_ = nullptr;
     QPushButton *saveResultBtn_ = nullptr;   // 保存结果：选目录 + 多页序号命名落盘
@@ -203,7 +204,7 @@ private:
     bool renderRunning_ = false;
     bool renderPending_ = false;
 
-    // 「保存结果」的高清/印刷级导出渲染（与预览渲染分开跑，完成后走 writeExportFiles 落盘）
+    // 「保存结果」的高清/印刷级导出渲染（与预览渲染分开跑；落盘编码也在线程池，见 onExportRendered）
     ui::BackgroundJob<hwsim::Result> exportJob_;
     bool exportRunning_ = false;
     int exportGeneration_ = 0;           // 发起导出时的换纸代次：期间换了纸/底图就丢弃结果

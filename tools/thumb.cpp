@@ -1,4 +1,4 @@
-#include <QDir>
+#include "GateKit.h"
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QImage>
@@ -7,12 +7,12 @@
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
-    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
-        + QString::number(QCoreApplication::applicationPid());
-    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
-    QDir().mkpath(gateCfgDir);
+    const gatekit::ConfigSandbox gateConfig;
     QTextStream out(stdout);
-    if (argc < 4) return 1;
+    if (argc < 4) {
+        out << "跳过（缺参数）：用法 thumb <dir> <maxW> <文件...>；电池不带参数跑，不是门禁\n";
+        return 0;
+    }
     const QString dir = QString::fromLocal8Bit(argv[1]);
     const int maxW = atoi(argv[2]);
     for (int i = 3; i < argc; ++i) {

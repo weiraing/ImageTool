@@ -7,6 +7,35 @@
 
 using namespace editpage;
 
+void EditPage::releaseTransientMemory()
+{
+    if (busy_)
+        return;
+    clearFilterPreview();
+    if (modelIdleTimer_)
+        modelIdleTimer_->stop();
+    if (sam_)
+        sam_->releaseSessions();
+    algo::releaseInpaintSessions();
+}
+
+void EditPage::scheduleModelRelease()
+{
+    if (busy_)
+        return;
+    if (!modelIdleTimer_) {
+        modelIdleTimer_ = new QTimer(this);
+        modelIdleTimer_->setSingleShot(true);
+        modelIdleTimer_->setInterval(15 * 1000);
+        connect(modelIdleTimer_, &QTimer::timeout, this, [this] {
+            if (busy_)
+                return;
+            algo::releaseInpaintSessions();
+        });
+    }
+    modelIdleTimer_->start();
+}
+
 void EditPage::refreshCanvas()
 {
     const QImage &img = session_.image();
@@ -37,7 +66,7 @@ void EditPage::refreshInfoBar()
     }
 }
 
-void EditPage::commit(const edit::EditOp &op, const QString &status)
+void EditPage::commit(const edit::EditOp &op)
 {
     if (session_.isEmpty())
         return;
@@ -54,8 +83,6 @@ void EditPage::commit(const edit::EditOp &op, const QString &status)
     refreshHistoryState();
     refreshCropFields();
     refreshRemoveEnabled();
-    // status 与 op.label 同串；刻意不显示，别让一次操作顶掉信息条「图名 · 尺寸 · 缩放」的常态。
-    Q_UNUSED(status);
 }
 
 bool EditPage::moveMode() const
@@ -111,7 +138,7 @@ void EditPage::refreshRemoveEnabled()
     const bool has = !session_.isEmpty();
     const bool empty = canvas_->maskEmpty();
     removeRun_->setEnabled(has && !busy_ && !empty);
-    removeRun_->setToolTip(empty ? tr("先选出要抹掉的地方") : tr("把选区内的内容填补回来"));
+    removeRun_->setToolTip(empty ? tr("未选区") : tr("填补选区"));
     // 「修补时添加辅助选区」仅 AI 模式可用，非 AI 置灰；勾选态保留，切回 AI 模式恢复。
     // AiLama..AiAot 是枚举末尾连续段（Count 之前），区间判据跟随枚举增删自动成立。
     if (auxHole_) {
@@ -277,3 +304,4 @@ double EditPage::cropRatioValue(int index) const
         return -1.0;
     return kCropRatios[index].value;
 }
+

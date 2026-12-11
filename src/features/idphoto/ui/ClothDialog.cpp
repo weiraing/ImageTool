@@ -1,5 +1,8 @@
 #include "features/idphoto/ui/ClothDialog.h"
 
+#include "ui/widgets/DialogStyle.h"
+#include "ui/widgets/DialogSize.h"
+
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -173,8 +176,7 @@ ClothDialog::ClothDialog(const QImage &image, const QString &rootDir, QWidget *p
     auto *tip = new QLabel(ClothDialog::tr(
         "为保证衣服替换效果，请尽量保证颈部皮肤的裸露。建议穿圆领或低领的衣服拍摄！"));
     tip->setObjectName(QStringLiteral("Lbl_Tip"));
-    tip->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#16181C;padding:3px 6px;border-radius:3px;"));
+    tip->setStyleSheet(ui::dialogStyle::guide());
     loadBtn_ = new QPushButton(ClothDialog::tr("自定义"));
     loadBtn_->setObjectName(QStringLiteral("Btn_LoadCloth"));
     loadBtn_->setEnabled(false);
@@ -186,8 +188,7 @@ ClothDialog::ClothDialog(const QImage &image, const QString &rootDir, QWidget *p
     auto *tip2 = new QLabel(ClothDialog::tr(
         "只需在脖子画一条横线，即可自动完成衣服替换。点击微调按钮对服装进行微调，并选择合适的服装。"));
     tip2->setObjectName(QStringLiteral("Lbl_Tip2"));
-    tip2->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#16181C;padding:3px 6px;border-radius:3px;"));
+    tip2->setStyleSheet(ui::dialogStyle::guide());
     root->addWidget(tip2);
 
     auto *midRow = new QHBoxLayout;
@@ -269,9 +270,9 @@ ClothDialog::ClothDialog(const QImage &image, const QString &rootDir, QWidget *p
                                  QStringLiteral("Btn_ClothZoomIn"), QStringLiteral("Btn_ClothZoomOut")};
     const QStringList nudgeTexts{ClothDialog::tr("↑"), ClothDialog::tr("↓"), ClothDialog::tr("←"),
                                  ClothDialog::tr("→"), ClothDialog::tr("+"), ClothDialog::tr("-")};
-    const QStringList nudgeHints{ClothDialog::tr("服装上移"), ClothDialog::tr("服装下移"),
-                                 ClothDialog::tr("服装左移"), ClothDialog::tr("服装右移"),
-                                 ClothDialog::tr("服装放大"), ClothDialog::tr("服装缩小")};
+    const QStringList nudgeHints{ClothDialog::tr("上移"), ClothDialog::tr("下移"),
+                                 ClothDialog::tr("左移"), ClothDialog::tr("右移"),
+                                 ClothDialog::tr("放大"), ClothDialog::tr("缩小")};
     // ⚠️ 按钮屏幕顺序（↑↓←→ + −）与 algo::ClothNudge 枚举顺序不同 —— 必须显式映射。
     const algo::ClothNudge nudgeOps[6] = {algo::ClothNudge::Up,     algo::ClothNudge::Down,
                                           algo::ClothNudge::Left,   algo::ClothNudge::Right,
@@ -306,7 +307,7 @@ ClothDialog::ClothDialog(const QImage &image, const QString &rootDir, QWidget *p
 
     cloth_ = algo::loadClothFile(algo::clothFilePath(rootDir_, 0, 0, 3));
     pickTab(0);
-    resize(860, 644);
+    ui::fixDialogSize(this, 860, 644);
 }
 
 void ClothDialog::refreshThumbs()

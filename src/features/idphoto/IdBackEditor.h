@@ -5,7 +5,6 @@
 
 #include <QImage>
 #include <QPointF>
-#include <QRect>
 #include <QRgb>
 #include <QSize>
 #include <QString>
@@ -17,10 +16,7 @@ namespace algo {
 // 原流程：原图 → 魔术擦涂/擦（Radius=12，清除 = 擦掉涂抹过多的部分）→ 「处 理」合成蒙版
 //（涂过的 = 0xFF 背景，被清除的 = 0x00 前景；原版另有方向渐变羽化，见 CUT15 §6 待考）。
 // ⚠️ TBackRubber 无源码无文档，本层是按可观测行为+反汇编结构重建的等价实现（非逐字搬迁），取舍出处见 CUT15.md §2。
-
-// 魔术擦半径滚轮步进（复刻 FormMouseWheelUp/Down）：Down = min(100, Radius+1)、Up = max(2, Radius−1)，闭区间 [2,100]。
-// 到边界不夹取到边界值而是原地不动 —— 与 BrushCanvas 既有口径一致。
-int stepRubberRadius(int radius, int delta);
+// 半径的滚轮步进/夹取不在这层：归 DetailCanvas（BrushCanvas::radiusMax_）与对话框接线。
 
 struct BackEraserStroke {
     QPointF pos;
@@ -36,12 +32,6 @@ inline constexpr int kEraserFg = 0x00;
 // 魔术擦两层语义（复刻 TBackRubber 0x540C84 实测）：单标记层、**后到优先** ——
 // 涂抹 = 置位 0xFF（背景），清除 = 写 0x80（已擦除/恢复人像）。清除只擦涂抹过多的部分。
 void stampDisc(QImage &layer, const QPointF &c, double r, int value);
-
-// 把 paint/clear 两层按「后到优先」合成进 out（Grayscale8、与图层同尺寸）：
-// out = clear 层非 0 ⇒ 0x80（已擦除），否则 paint 层非 0 ⇒ 0xFF（涂抹）。
-// region 为空 = 全图；否则只重写该区域（BackEditDialog 笔画增量用）。
-void composeEraserMaskInto(QImage &out, const QImage &paintLayer, const QImage &clearLayer,
-                           const QRect &region = QRect());
 
 // 笔画序列 → 8 位标记蒙版（Format_Grayscale8），**按时间顺序盖章、后到优先**：
 // 涂抹 ⇒ 0xFF（背景），清除 ⇒ 0x80（已擦除/恢复人像），未触 ⇒ 0x00；
@@ -65,13 +55,6 @@ QImage composeAdjustedCutout(const QImage &src, const QImage &baseMatte, const Q
 
 // 「处  理」的蒙版清理步（复刻 Btn_RunClick → BackRubber 处理段，0x541958 的孤点清理）。
 QImage processMask(const QImage &mask);
-
-// 蒙版 → ARGB32 抠图（复刻 GetBackgroundColor/GetBackgroundFromFile 的逐通道混合：蒙版值 = 该像素的「背景占比」）。
-QImage cutoutFromMask(const QImage &src, const QImage &mask);
-
-// 显示用最近邻放大（复刻 BackRubber 的显示缓冲重建：`out[y][x] = in[y/z][x/z]`，
-// 取整除法，非插值）。zoom 夹到 1..4（RG_Zoom 四档 100%/200%/300%/400%）。
-QImage zoomNearest(const QImage &src, int zoom);
 
 struct BackEditResult {
     IdBgKind kind = IdBgKind::Color;

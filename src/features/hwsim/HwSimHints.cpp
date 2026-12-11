@@ -15,6 +15,7 @@ QString hwsimBgComboTip(const QString &currentText)
                              "当前：%1").arg(currentText);
 }
 
+// 派生提示：马赛克信息面板同款双列表格（与全模块统计条样式一致）。
 QString hwsimDerivedHint(const QImage &background, const QFont &renderFont, const Params &p)
 {
     if (background.isNull())
@@ -25,31 +26,24 @@ QString hwsimDerivedHint(const QImage &background, const QFont &renderFont, cons
         const int rightMargin = p.marginRight - p.wordSpacing * 2;
         const int span = background.height() - p.marginDown - p.marginUp - lineSpacing;
         const int lines = lineSpacing > 0 ? qMax(0, span / lineSpacing + 1) : 0;
-        s = QString::fromUtf8("横版 ｜ 纸张 %1×%2 px ｜ 行距 %3（竖直间距 %4 + 字号 %5）｜ "
-            "每页约 %6 行 ｜ 行宽 %7 px")
+        const int lineWidth = background.width() - p.marginLeft - rightMargin;
+        s = QString::fromUtf8("纸张 %1×%2 px ｜ 行距 %3 px ｜ 每页约 %4 行 ｜ 行宽 %5 px")
                 .arg(background.width())
                 .arg(background.height())
                 .arg(lineSpacing)
-                .arg(p.lineGap)
-                .arg(p.fontSize)
                 .arg(lines)
-                .arg(background.width() - p.marginLeft - rightMargin);
+                .arg(lineWidth);
     } else {
         const int bottomMargin = p.marginDown - p.wordSpacing * 2;
         const int span = background.width() - p.marginRight - p.marginLeft - lineSpacing;
         const int cols = lineSpacing > 0 ? qMax(0, span / lineSpacing + 1) : 0;
-        s = QString::fromUtf8("竖版（%1）｜ 纸张 %2×%3 px ｜ 列距 %4（行距设置 %5 + 字号 %6）｜ "
-            "每页约 %7 列 ｜ 列高 %8 px")
-                .arg(p.layout == hwsim::TextLayout::VerticalRight
-                         ? "右侧起"
-                         : "左侧起")
+        const int colHeight = background.height() - p.marginUp - bottomMargin;
+        s = QString::fromUtf8("纸张 %1×%2 px ｜ 列距 %3 px ｜ 每页约 %4 列 ｜ 列高 %5 px")
                 .arg(background.width())
                 .arg(background.height())
                 .arg(lineSpacing)
-                .arg(p.lineGap)
-                .arg(p.fontSize)
                 .arg(cols)
-                .arg(background.height() - p.marginUp - bottomMargin);
+                .arg(colHeight);
     }
 
     QFont probe = renderFont;

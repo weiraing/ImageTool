@@ -1,5 +1,7 @@
 #include "features/idphoto/ui/SizeSearchDialog.h"
 
+#include "ui/widgets/DialogSize.h"
+
 #include <QAbstractItemView>
 #include <QHeaderView>
 #include <QHBoxLayout>
@@ -117,7 +119,7 @@ void SizeSearchDialog::buildUi()
     btnRow->addStretch(1);
     root->addLayout(btnRow);
 
-    resize(912, 479);
+    ui::fixDialogSize(this, 912, 479);
 
     // 输入即过滤,实时出结果;按钮/回车保留(空敲回车重刷无副作用)。
     connect(search_, &QLineEdit::textChanged, this, &SizeSearchDialog::runSearch);

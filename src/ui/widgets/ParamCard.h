@@ -30,16 +30,13 @@ struct ParamSliderPair {
 };
 
 // 参数卡片：一列带标题的控件容器，提供「名称 + 控件」参数行的快捷构建方法。
-// 横向并排、左对齐，宽度限制在 [kMinWidth, kMaxWidth]；实际宽度由 ParamTabs 统一算出。
+// 宽度下限 kMinWidth（再窄卡内的参数行就排不下）；实际宽度由所在的卡片列 / 面板决定。
 class ParamCard : public QGroupBox
 {
     Q_OBJECT
 
 public:
     static constexpr int kMinWidth = 176;
-    static constexpr int kMaxWidth = 380;
-    // 卡片标题区高度：与样式表里 QGroupBox 的 margin-top 保持一致；操作区外套一层容器让出这么多，面板边框才能和卡片边框上下对齐。
-    static constexpr int kTitleInset = 7;
 
     explicit ParamCard(const QString &title, QWidget *parent = nullptr);
 

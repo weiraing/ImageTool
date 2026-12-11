@@ -34,9 +34,18 @@ public:
     bool dirty() const { return corrected_; }
     bool markersVisible() const;
 
+    // 门禁缝（ShoulderCanvas 无 Q_OBJECT，外部只能经这里读牌子几何 / 驱动微调）
+    QRect markerRect(int i) const;
+    int hitTest(const QPoint &pos) const;
+    void selectMarker(int i);
+    int selectedMarker() const;
+    void nudgeSelected(int dx, int dy);
+    QString statusText() const;
+
 private:
     void buildUi();
     void refreshButtons();
+    void updateStatus();
     void applyCorrectOrWarn();
     void showError(algo::ShoulderError e);
 
@@ -47,6 +56,7 @@ private:
     ShoulderCanvas *canvas_ = nullptr;
     QScrollArea *scroll_ = nullptr;
     QLabel *tip_ = nullptr;
+    QLabel *status_ = nullptr;
     QPushButton *runBtn_ = nullptr;
     QPushButton *reloadBtn_ = nullptr;
     QPushButton *okBtn_ = nullptr;

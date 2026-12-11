@@ -10,16 +10,19 @@ class QWidget;
 
 // 全局视觉：调色板、样式表、内置矢量图标。
 // 所有界面模块统一从这里取色与取图标，保证风格一致。
-namespace Theme {
+namespace theme {
 
 constexpr const char *kAccent = "#2F6FEB";
 constexpr const char *kAccentHover = "#1E5AD6";
 constexpr const char *kAccentPressed = "#1747B0";
 constexpr const char *kAccentSoft = "#E9F0FE";
+constexpr const char *kAccentSoftDeep = "#C9DBFB";   // 按下档：比悬停 accentSoft 明显深一档，点击有可感知反馈
 constexpr const char *kWindowBg = "#F0F1F3";
 constexpr const char *kSurface = "#FFFFFF";
 constexpr const char *kSidebarBg = "#FFFFFF";
 constexpr const char *kCanvasBg = "#E4E5E8";
+// 列表视图斑马纹的灰档：白底页隔行铺它；画布灰底页反过来隔行铺白（kSurface）。
+constexpr const char *kListZebra = "#F1F3F6";
 constexpr const char *kBorder = "#E4E5E8";
 constexpr const char *kBorderStrong = "#D2D4D9";
 constexpr const char *kText = "#16181C";
@@ -33,6 +36,9 @@ constexpr const char *kDangerSoft = "#FDECEE";
 //    手写墨色）是产品数据，不归主题管，别往这里搬。
 inline const QColor kCheckerLight("#F2F2F2");
 inline const QColor kCheckerDark("#D8D8D8");
+// 深色透明棋盘格（抠图背景）：与浅色格一样代表无背景，仅底衬明暗不同。
+inline const QColor kCheckerDeepLight("#3B3B3B");
+inline const QColor kCheckerDeepDark("#242424");
 inline const QColor kOverlayGrid(16, 18, 22, 165);
 inline const QColor kMosaicGrid(235, 25, 25);
 inline const QColor kCropShade(20, 23, 28, 96);
@@ -40,6 +46,17 @@ inline const QColor kCropShade(20, 23, 28, 96);
 // 标题行行高 = 行内控件高度（CanvasPane/ImageListPanel/HwSimPage 三处表头钉同一值才等高，自定义表头控件也钉它）。
 // ⚠️ 必须显式 setFixedHeight：样式表 QPushButton 的 min-height 会盖掉最小高度，不钉住按钮会被压矮、与相邻不齐。
 constexpr int kHeadButtonHeight = 24;
+
+// 加高的窗格标题行（SidebarPage 口径：预览行、右栏操作带、下方紧凑列表标题行同高；
+// 经 CanvasPane::setHeadHeight 生效）。
+constexpr int kTallPaneHead = 40;   // SidebarPage 三处标题行（预览/操作带/列表标题）统一 40
+
+// 标题行功能钮固定占位：30×30 钮 + 4px 间距 = 34px 节距，每颗钮只占一个等宽槽位。
+constexpr int kHeadSlotWidth = 30;
+constexpr int kHeadSlotGap = 4;
+
+// SidebarPage 右栏参数页签行：独立于标题行的紧凑页签带（只降这一行，标题行不动）。
+constexpr int kSidebarTabBarHeight = 28;
 
 // 表头与下面内容之间的间距：两个窗格共用同一个值，左右两栏内容顶边才齐平。
 // ⚠️ 别在其中一处单独改（差 2px 列表就比画布矮一截），要改就改这里。
@@ -72,4 +89,4 @@ QPushButton *glyphButton(const QString &iconKey, const QString &text,
 // 图标 + 文字的强调色按钮：模块主操作（白字+强调底；图标另备禁用态配色，避免白图标落浅灰底看不见）。
 QPushButton *accentButton(const QString &iconKey, const QString &text,
                           const QString &tip = QString());
-} // namespace Theme
+} // namespace theme

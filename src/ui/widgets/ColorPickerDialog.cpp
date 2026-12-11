@@ -1,5 +1,8 @@
 #include "ui/widgets/ColorPickerDialog.h"
 
+#include "ui/widgets/DialogFooter.h"
+#include "ui/widgets/DialogSize.h"
+
 #include <QAbstractSpinBox>
 #include <QFrame>
 #include <QGridLayout>
@@ -166,6 +169,7 @@ void ColorPickerDialog::buildUi()
 {
     setWindowTitle(tr("选择颜色"));
     setModal(true);
+    ui::disableMaximize(this);
     setFixedSize(420, 512);
 
     auto *root = new QVBoxLayout(this);
@@ -260,7 +264,7 @@ void ColorPickerDialog::buildUi()
     hexEdit_->setObjectName(QStringLiteral("Ed_Hex"));
     hexEdit_->setAccessibleName(QStringLiteral("HEX"));
     hexEdit_->setStyleSheet(inputStyle);
-    hexEdit_->setToolTip(tr("输入 6 位十六进制颜色值"));
+    hexEdit_->setToolTip(tr("6 位十六进制"));
     hexRow->addWidget(hexLbl);
     hexRow->addWidget(hexEdit_, 1);
     fields->addLayout(hexRow);
@@ -281,7 +285,6 @@ void ColorPickerDialog::buildUi()
         sb->setButtonSymbols(QAbstractSpinBox::NoButtons);
         sb->setAlignment(Qt::AlignCenter);
         sb->setStyleSheet(inputStyle);
-        sb->setToolTip(tr("0–255，可直接输入"));
         rgbRow->addWidget(sb, 1);
         spins[i] = sb;
     }
@@ -325,35 +328,14 @@ void ColorPickerDialog::buildUi()
     cl->addLayout(grid);
     root->addWidget(card);
 
-    auto *sep = new QFrame(this);
-    sep->setObjectName(QStringLiteral("OpsSep"));
-    sep->setFrameShape(QFrame::HLine);
-    sep->setFixedHeight(1);
-    sep->setStyleSheet(QStringLiteral(
-        "QFrame#OpsSep{background:#E4E5E8;border:0;min-height:1px;max-height:1px;}"));
-    root->addWidget(sep);
-
-    auto *ops = new QHBoxLayout;
-    ops->setObjectName(QStringLiteral("ColorPickerOps"));
-    ops->setSpacing(6);
-    auto *foot = new QLabel(tr("拖动取色或输入色值"), this);
-    foot->setObjectName(QStringLiteral("Lbl_Foot"));
-    foot->setStyleSheet(QStringLiteral("color:#9AA0A8;font-size:11px;"));
-    ops->addWidget(foot);
-    ops->addStretch(1);
-    auto *cancel = new QPushButton(tr("取  消"), this);
-    cancel->setObjectName(QStringLiteral("Btn_Cancel"));
-    cancel->setStyleSheet(btnStyle);
-    cancel->setAutoDefault(false);
-    auto *ok = new QPushButton(tr("确  定"), this);
-    ok->setObjectName(QStringLiteral("Btn_Ok"));
-    ok->setStyleSheet(okStyle);
-    ok->setDefault(true);
-    connect(ok, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-    ops->addWidget(cancel);
-    ops->addWidget(ok);
-    root->addLayout(ops);
+    // 底部操作排（OpsSep + 脚注 + 取消/确定）：公共件 ui::makeDialogFooter（原手抄 ~30 行）。
+    const ui::DialogFooter footer =
+        ui::makeDialogFooter(QStringLiteral("ColorPickerOps"), nullptr,
+                             tr("拖动取色或输入色值"), true, this);
+    connect(footer.ok, &QPushButton::clicked, this, &QDialog::accept);
+    connect(footer.cancel, &QPushButton::clicked, this, &QDialog::reject);
+    root->addWidget(footer.sep);
+    root->addLayout(footer.row);
 
     sv_->onPick([this](qreal x, qreal y) {
         sat_ = qRound(x * 255.0);

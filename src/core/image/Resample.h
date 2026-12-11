@@ -12,6 +12,8 @@ enum class ScaleAlgo {
     Bicubic,    // 双三次（Catmull-Rom）：放大细节清楚，边缘只有极轻的振铃
     Lanczos,
     Nearest,
+    Linear,     // 双线性（三角形核），缩小时核按 1/scale 展宽 ⇒ 轻量抗混叠，放大比双三次糊
+    FastLinear, // 双线性但核不展宽：只采两个源像素，缩小成倍时必然混叠（最快、最差）
 };
 
 // 把 src 精确重采样到 target（不做比例保护，调用方算好 target）；先转 ARGB32_Premultiplied 再算。

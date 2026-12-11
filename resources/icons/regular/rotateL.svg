@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- 逆时针旋转 90°：与 rotateR 左右镜像（弧缺口在左、箭头落在左上朝左下）。 -->
-  <path d="M82 208 A 92 92 0 1 0 82 48" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/>
-  <path d="M42 71 L102 71 L72 19 Z" fill="currentColor"/>
-  <rect x="94" y="94" width="68" height="68" rx="10" fill="none" stroke="currentColor" stroke-width="14"/>
+  <!-- 逆时针旋转 90°：与 rotateR 左右镜像（弧缺口在左、箭头切向朝左下）。
+       家族化加重口径见 rotateR 注释（2026-11-28：弧 28 缺口 140°、框 20/rx16、
+       箭头切向圆角化）。 -->
+  <path d="M96.5 214.5 A 92 92 0 1 0 96.5 41.6" fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round"/>
+  <path d="M105.4 66 L87.6 17.2 L49.5 58.7 Z" fill="currentColor" stroke="currentColor" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="94" y="94" width="68" height="68" rx="16" fill="none" stroke="currentColor" stroke-width="20"/>
 </svg>

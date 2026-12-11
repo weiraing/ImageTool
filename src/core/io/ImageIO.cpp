@@ -3,6 +3,7 @@
 
 #include <QBuffer>
 #include <QByteArray>
+#include <QColorSpace>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -14,6 +15,10 @@
 #include <webp/decode.h>
 #include <webp/encode.h>
 
+#include <libheif/heif.h>
+
+#include <cstring>
+
 namespace {
 
 QString suffixOf(const QString &path)
@@ -21,10 +26,11 @@ QString suffixOf(const QString &path)
     return QFileInfo(path).suffix().toLower();
 }
 
-// Qt 的插件表里没有、由本程序自己解码的后缀。这几处判断必须和 saveImage 的分发保持一致。
+// Qt 的插件表里没有、由本程序自己解码的后缀。写路径的这几处判断必须和 saveImage 的分发保持一致
+// （heic 只进不出：saveImage/canSaveSuffix 都不收，仅读路径自解码）。
 bool selfDecoded(const QString &path)
 {
-    return algo::isWebp(path) || algo::isTiff(path);
+    return algo::isWebp(path) || algo::isTiff(path) || algo::isHeic(path);
 }
 
 QByteArray readAllBytes(const QString &path)
@@ -69,6 +75,73 @@ QImage loadTiff(const QString &path)
     return algo::decodeTiff(readAllBytes(path));
 }
 
+// 打开 HEIC 容器取 primary 图 handle（多图/Live Photo 取主图）；失败返回 nullptr。
+// 用完调用方负责 heif_image_handle_release(handle) + heif_context_free(ctx)。
+heif_image_handle *heifOpenPrimary(const QByteArray &data, heif_context **ctxOut)
+{
+    *ctxOut = heif_context_alloc();
+    if (!*ctxOut)
+        return nullptr;
+    heif_error err = heif_context_read_from_memory(*ctxOut, data.constData(), size_t(data.size()), nullptr);
+    if (err.code != heif_error_Ok)
+        return nullptr;
+    heif_image_handle *handle = nullptr;
+    err = heif_context_get_primary_image_handle(*ctxOut, &handle);
+    if (err.code != heif_error_Ok)
+        return nullptr;
+    return handle;
+}
+
+QImage loadHeic(const QString &path)
+{
+    // 走内存读取而非 heif_context_read_from_file：后者内部 fopen 对非 ASCII 路径会栽在
+    // Windows 代码页上，Qt 的 UTF-8 文件名绕不开，读全文件交给库（与 loadWebp 同款）。
+    const QByteArray data = readAllBytes(path);
+    if (data.isEmpty())
+        return {};
+
+    QImage result;
+    heif_context *ctx = nullptr;
+    heif_image_handle *handle = heifOpenPrimary(data, &ctx);
+    if (handle) {
+        // alpha 档决定 interleaved 布局；拍摄方向（irot/imir）由 libheif 解码时自动应用，
+        // HDR 10bit 也由库转 8bit sRGB 输出。
+        const bool alpha = heif_image_handle_has_alpha_channel(handle);
+        heif_image *img = nullptr;
+        heif_error err = heif_decode_image(handle, &img, heif_colorspace_RGB,
+                                           alpha ? heif_chroma_interleaved_RGBA
+                                                 : heif_chroma_interleaved_RGB, nullptr);
+        if (err.code == heif_error_Ok) {
+            size_t stride = 0;
+            const uint8_t *plane = heif_image_get_plane_readonly2(img, heif_channel_interleaved, &stride);
+            const int w = heif_image_get_primary_width(img);
+            const int h = heif_image_get_primary_height(img);
+            if (plane && w > 0 && h > 0) {
+                // 行距不保证 = 宽×像素字节数，逐行拷进 QImage；收口与 loadWebp 同款（→ARGB32）。
+                QImage src(w, h, alpha ? QImage::Format_RGBA8888 : QImage::Format_RGB888);
+                for (int y = 0; y < h; ++y)
+                    memcpy(src.scanLine(y), plane + size_t(y) * stride, size_t(w) * (alpha ? 4 : 3));
+                result = src.convertToFormat(QImage::Format_ARGB32);
+                // 文件里带 ICC 就挂上（后续转 JPG 保存时随图带出，色彩不漂移）。
+                // 上限 4MB 只防坏文件宣出的巨型 box，正常 profile 都在几百 KB 内。
+                const size_t iccSize = heif_image_handle_get_raw_color_profile_size(handle);
+                if (iccSize > 0 && iccSize <= (4u << 20)) {
+                    QByteArray icc(int(iccSize), Qt::Uninitialized);
+                    if (heif_image_handle_get_raw_color_profile(handle, icc.data()).code == heif_error_Ok) {
+                        const QColorSpace cs = QColorSpace::fromIccProfile(icc);
+                        if (cs.isValid())
+                            result.setColorSpace(cs);
+                    }
+                }
+            }
+            heif_image_release(img);
+        }
+        heif_image_handle_release(handle);
+    }
+    heif_context_free(ctx);
+    return result;
+}
+
 bool saveWebp(const QImage &img, const QString &path, int quality, bool lossless)
 {
     return writeAllBytes(path, algo::encodeWebp(img, quality, lossless));
@@ -89,6 +162,12 @@ bool isTiff(const QString &path)
     return s == QLatin1String("tif") || s == QLatin1String("tiff");
 }
 
+bool isHeic(const QString &path)
+{
+    const QString s = suffixOf(path);
+    return s == QLatin1String("heic") || s == QLatin1String("heif");
+}
+
 bool isPsd(const QString &path)
 {
     return suffixOf(path) == QLatin1String("psd");
@@ -98,6 +177,8 @@ QImage loadImage(const QString &path)
 {
     if (isWebp(path))
         return loadWebp(path);
+    if (isHeic(path))
+        return loadHeic(path);
     if (isTiff(path))
         return loadTiff(path);
     QImageReader reader(path);
@@ -114,6 +195,19 @@ QSize imageSize(const QString &path)
         if (WebPGetInfo(buf, size_t(data.size()), &w, &h))
             return QSize(w, h);
         return {};
+    }
+    if (isHeic(path)) {
+        // 只解析容器 box 不解码像素，handle 宽高已含 irot/imir（与解码图一致）；失败 → 无效 QSize。
+        const QByteArray data = readAllBytes(path);
+        QSize size;
+        heif_context *ctx = nullptr;
+        heif_image_handle *handle = data.isEmpty() ? nullptr : heifOpenPrimary(data, &ctx);
+        if (handle) {
+            size = QSize(heif_image_handle_get_width(handle), heif_image_handle_get_height(handle));
+            heif_image_handle_release(handle);
+        }
+        heif_context_free(ctx);
+        return size;
     }
     if (isTiff(path)) {
         // TIFF 没有独立的「只读头」入口（IFD 解析长在 decodeTiff 内部），
@@ -146,27 +240,51 @@ QByteArray encodeWebp(const QImage &img, int quality, bool lossless)
     return bytes;
 }
 
+// 缩略图重采样：⚠️ 必须显式 SmoothTransformation。
+// QImage::scaled 默认是 FastTransformation（最近邻），细纹/棋盘格上会出摩尔纹（WebP/TIFF/HEIC 踩过）；
+// QImageReader::setScaledSize 把口径交给解码器（JPEG DCT 缩放会明显发糊），观感同样不可控。
+// 平滑缩放按目标像素采样，成本跟目标尺寸走，不必为省时间先做有损的逐级折半。
+QImage smoothShrink(const QImage &img, const QSize &max)
+{
+    if (img.isNull() || max.isEmpty())
+        return img;
+    if (img.width() <= max.width() && img.height() <= max.height())
+        return img;
+    const QSize fitted = img.size().scaled(max, Qt::KeepAspectRatio);
+    // 极端长宽比会算出 0 边长（10000×1 缩到 168×112），scaled(0) 会给空图。
+    const QSize target(qMax(1, fitted.width()), qMax(1, fitted.height()));
+    return img.scaled(target, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+}
+
 QImage loadThumbnail(const QString &path, const QSize &max)
 {
-    // ⚠️ 只缩不放：scaled(max, KeepAspectRatio) 在原图比 max 小时会放大 —— 既糊掉，又违背「缩略图」语义。
-    const auto fitWithin = [&max](const QSize &native) {
-        if (native.isEmpty() || max.isEmpty())
-            return native;
-        const QSize fitted = native.scaled(max, Qt::KeepAspectRatio);
-        return QSize(qMin(fitted.width(), native.width()), qMin(fitted.height(), native.height()));
-    };
-
-    if (selfDecoded(path)) {
-        const QImage img = loadImage(path);
-        const QSize target = fitWithin(img.size());
-        return target == img.size() ? img : img.scaled(target, Qt::KeepAspectRatio);
-    }
+    if (selfDecoded(path))
+        return smoothShrink(loadImage(path), max);
     QImageReader reader(path);
     reader.setAutoTransform(true);
-    const QSize target = fitWithin(reader.size());
-    if (!target.isEmpty())
-        reader.setScaledSize(target);
-    return reader.read();
+    // 让解码器先做有界降采样、再平滑收尾：直出目标尺寸由解码器快缩口径决定（JPEG 发糊），
+    // 全分辨率解码又慢一倍多（12MP 实测 99ms → 34ms）。
+    // ⚠️ 中间尺寸按「目标 × 6 为上限、× 4 为下限，逐级折半」取 —— 固定 3 倍在竖屏上会因为
+    //    目标本身窄（74×112）而把解码压到原图的 1/3.6，比横屏多糊一档（边缘能量 0.85 vs 0.97）。
+    const QSize orig = reader.size();
+    if (!orig.isEmpty() && !max.isEmpty()) {
+        const QSize target = orig.scaled(max, Qt::KeepAspectRatio);
+        if (target.width() < orig.width() || target.height() < orig.height()) {
+            const QSize lo(target.width() * 4, target.height() * 4);
+            const QSize hi(target.width() * 6, target.height() * 6);
+            QSize mid = orig;
+            while (mid.width() > hi.width() || mid.height() > hi.height()) {
+                const QSize half(qMax(lo.width(), mid.width() / 2),
+                                 qMax(lo.height(), mid.height() / 2));
+                if (half == mid)
+                    break;
+                mid = half;
+            }
+            if (mid != orig)
+                reader.setScaledSize(mid);
+        }
+    }
+    return smoothShrink(reader.read(), max);
 }
 
 QImage loadImageScaled(const QString &path, const QSize &max)
@@ -203,7 +321,8 @@ QImage loadImageScaled(const QString &path, const QSize &max)
     return shrink(reader.read());
 }
 
-bool saveImage(const QImage &img, const QString &path, int quality, bool lossless)
+bool saveImage(const QImage &img, const QString &path, int quality, bool lossless,
+               bool progressive)
 {
     if (img.isNull())
         return false;
@@ -213,6 +332,13 @@ bool saveImage(const QImage &img, const QString &path, int quality, bool lossles
         return writeAllBytes(path, encodeTiff(img));
     if (isPsd(path))
         return writeAllBytes(path, encodePsd(img));
+    if (progressive) {
+        // QImage::save 没有逐行扫描档：只有 QImageWriter 暴露 setProgressiveScanWrite。
+        QImageWriter writer(path);
+        writer.setQuality(quality);
+        writer.setProgressiveScanWrite(true);
+        return writer.write(img);
+    }
     return img.save(path, nullptr, quality);
 }
 
@@ -258,7 +384,8 @@ const QStringList &imageSuffixes()
     static const QStringList kSuffixes{QStringLiteral("jpg"), QStringLiteral("jpeg"),
                                        QStringLiteral("png"), QStringLiteral("bmp"),
                                        QStringLiteral("gif"), QStringLiteral("webp"),
-                                       QStringLiteral("tif"), QStringLiteral("tiff")};
+                                       QStringLiteral("tif"), QStringLiteral("tiff"),
+                                       QStringLiteral("heic"), QStringLiteral("heif")};
     return kSuffixes;
 }
 
@@ -272,7 +399,7 @@ QStringList supportedReadFilters()
     QStringList formats;
     for (const QByteArray &fmt : QImageReader::supportedImageFormats())
         formats << QString::fromLatin1(fmt).toLower();
-    formats << QStringLiteral("webp");
+    formats << QStringLiteral("webp") << QStringLiteral("heic") << QStringLiteral("heif");
     formats.removeDuplicates();
     QStringList patterns;
     for (const QString &f : formats)

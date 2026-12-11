@@ -183,7 +183,7 @@ QVector<QWidget *> ParamBinder::boundWidgets() const
 
 QHash<QString, QVariant> ParamBinder::load()
 {
-    QSettings s = AppConfig::settings(module_);
+    QSettings s = appconfig::settings(module_);
     s.beginGroup(module_);
 
     // 缺省一律回退到 defaults_（出厂默认），保证「首次运行（没有 ini）」与
@@ -239,7 +239,7 @@ void ParamBinder::save()
     for (auto it = pathMembers_.constBegin(); it != pathMembers_.constEnd(); ++it)
         paths_.insert(it.key(), *it.value());
 
-    QSettings s = AppConfig::settings(module_);
+    QSettings s = appconfig::settings(module_);
     s.beginGroup(module_);
     for (const Binding &b : bindings_)
         s.setValue(b.key, read(b));
@@ -248,16 +248,10 @@ void ParamBinder::save()
     s.endGroup();
 }
 
-bool ParamBinder::reset(QWidget *parent, const QString &moduleTitle,
-                        const QString &resets, const QString &keeps)
+bool ParamBinder::reset(QWidget *parent, const QString &moduleTitle)
 {
-    // 两个从句各带自己的句号，不靠「；\n」「。」这种标点胶水拼接。
-    QString text = QString::fromUtf8("确定把「%1」的全部参数恢复为软件初始值吗？\n\n")
-                       .arg(moduleTitle);
-    if (!resets.isEmpty())
-        text += QString::fromUtf8("%1都会重置。").arg(resets);
-    if (!keeps.isEmpty())
-        text += QString::fromUtf8("%1会保留。").arg(keeps);
+    const QString text = QString::fromUtf8("确定把「%1」的全部参数恢复为软件初始值吗？")
+                             .arg(moduleTitle);
 
     if (QMessageBox::question(parent, "参数重置", text,
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No)

@@ -40,6 +40,19 @@ double smoothstep01(double t)
     return t * t * (3.0 - 2.0 * t);
 }
 
+// 肤色权重（YCbCr 宽域软判据）：域内 1，出域 12 个单位线性降到 0。硬布尔掩膜会在脸颊与
+// 头发/嘴唇交界切出一条硬边，磨皮半径一大就显形。
+double skinWeight(double cb, double cr)
+{
+    const double dcb = std::max(0.0, std::max(77.0 - cb, cb - 135.0));
+    const double dcr = std::max(0.0, std::max(133.0 - cr, cr - 180.0));
+    return std::clamp(1.0 - std::hypot(dcb, dcr) / 12.0, 0.0, 1.0);
+}
+
+// 磨皮双边核的色差尺度（RGB 均方根）：差 12 级只保留约一半平滑量，差 36 级几乎不磨。
+constexpr double kEdgeSigma = 12.0;
+constexpr double kEdgeSigma2 = kEdgeSigma * kEdgeSigma;
+
 } // namespace
 
 std::array<uchar, 256> toneCurveLut(int brightness, int contrast,
@@ -188,31 +201,59 @@ QImage skinSmooth(const QImage &src, int strength)
     if (strength <= 0)
         return src;
     QImage img = asArgb(src);
-    // 低频版：降采样再放大（相当于大半径低通），比逐点卷积快得多。
-    // ⚠️ 1px 宽/高的退化图 w/2 或 h/2 为 0 → scaled 返回 null 图，后面
     const int w = img.width();
     const int h = img.height();
-    QImage blur = img.scaled(std::max(1, w / 2), std::max(1, h / 2), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                      .scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (w < 4 || h < 4)
+        return img;
 
-    const double mix = strength / 100.0 * 0.85;
+    // 低通半径随长边走（413 高 ⇒ 6px）；固定 1/2 缩放在小图上只剩 1px，磨皮看不出效果。
+    const int k = std::clamp(int(std::lround(std::max(w, h) / 70.0)), 2, 20);
+    const int sw = std::max(1, w / k);
+    const int sh = std::max(1, h / k);
+    const QImage small = img.scaled(sw, sh, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const QImage blur = small.scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+    // 掩膜半分辨率算再双线性放大：自带 2px 羽化，还分辨得出眼睛这种 30px 级结构。
+    const int mw = std::max(1, w / 2);
+    const int mh = std::max(1, h / 2);
+    QImage mask(mw, mh, QImage::Format_Grayscale8);
+    for (int y = 0; y < mh; ++y) {
+        uchar *mrow = mask.scanLine(y);
+        const QRgb *srow = reinterpret_cast<const QRgb *>(img.constScanLine(std::min(h - 1, y * 2)));
+        for (int x = 0; x < mw; ++x) {
+            const QRgb c = srow[std::min(w - 1, x * 2)];
+            const double r = qRed(c);
+            const double g = qGreen(c);
+            const double b = qBlue(c);
+            const double cb = 128.0 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+            const double cr = 128.0 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+            // 暗部保护：眉毛/睫毛/瞳孔/鼻孔 luma 低，一起磨会把五官糊掉
+            const double luma = std::clamp((0.299 * r + 0.587 * g + 0.114 * b - 40.0) / 30.0,
+                                          0.0, 1.0);
+            mrow[x] = uchar(std::lround(skinWeight(cb, cr) * luma * 255.0));
+        }
+    }
+    const QImage softMask = mask.scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+    const double mix = strength / 100.0 * 0.9;
     for (int y = 0; y < h; ++y) {
         QRgb *row = reinterpret_cast<QRgb *>(img.scanLine(y));
         const QRgb *brow = reinterpret_cast<const QRgb *>(blur.constScanLine(y));
+        const uchar *mrow = softMask.constScanLine(y);
         for (int x = 0; x < w; ++x) {
             const QRgb c = row[x];
             if (qAlpha(c) == 0)
                 continue;
-            // 肤色判据（YCbCr 宽域）：只有皮肤区域吃平滑，头发/眼睛/衣服保持锐利
-            const int cb = 128 - 0.168736 * qRed(c) - 0.331264 * qGreen(c) + 0.5 * qBlue(c);
-            const int cr = 128 + 0.5 * qRed(c) - 0.418688 * qGreen(c) - 0.081312 * qBlue(c);
-            const bool skin = cb >= 77 && cb <= 135 && cr >= 133 && cr <= 180;
-            if (!skin)
+            const double dr = qRed(c) - qRed(brow[x]);
+            const double dg = qGreen(c) - qGreen(brow[x]);
+            const double db = qBlue(c) - qBlue(brow[x]);
+            // 双边核：与原图差得越多越像边/五官而非皮肤纹理，越不参与平滑（否则虹膜一起糊）
+            const double keep = 1.0 / (1.0 + (dr * dr + dg * dg + db * db) / 3.0 / kEdgeSigma2);
+            const double t = mix * keep * mrow[x] / 255.0;
+            if (t <= 0.0)
                 continue;
-            const int r = qRound(qRed(c) * (1 - mix) + qRed(brow[x]) * mix);
-            const int g = qRound(qGreen(c) * (1 - mix) + qGreen(brow[x]) * mix);
-            const int b = qRound(qBlue(c) * (1 - mix) + qBlue(brow[x]) * mix);
-            row[x] = qRgba(r, g, b, qAlpha(c));
+            row[x] = qRgba(qRound(qRed(c) - dr * t), qRound(qGreen(c) - dg * t),
+                           qRound(qBlue(c) - db * t), qAlpha(c));
         }
     }
     return img;

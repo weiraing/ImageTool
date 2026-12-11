@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">
+  <!-- 网格（马赛克预览标题行「网格」钮专用）：四块实心圆角砖，fill 家族风格。
+       原 regular/grid 是 16/256 描边空心环（16px 下 1px 线），与 undoArc 实心箭头同排显细。
+       块 80×80、间距 24、圆角 18（16px 下 ≈1.1px 圆角，视觉柔和不扎手）。 -->
+  <rect x="36" y="36" width="80" height="80" rx="18"/>
+  <rect x="140" y="36" width="80" height="80" rx="18"/>
+  <rect x="36" y="140" width="80" height="80" rx="18"/>
+  <rect x="140" y="140" width="80" height="80" rx="18"/>
+</svg>

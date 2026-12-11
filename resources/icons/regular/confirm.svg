@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round"
+     stroke-linejoin="round">
+  <!-- 确定（超分/文档漂白标题行「确定 / 确认裁剪」钮）：加粗对勾。
+       普通 check 是 Phosphor 16/256 描边（20px 下 ≈1.3px），与 undoArc/redoArc
+       实心回转箭头并肩时显细小 —— 这里 40/256（20px 下 ≈3.1px）+ 圆帽圆角。
+       2026-11-28 光学对中：对勾整体上移 10（原稿重心偏低 ~1px，与 undoArc/lens 同排
+       bbox 中心 10.0 vs 9.0 不齐）。 -->
+  <path d="M44 128 L104 188 L212 66"/>
+</svg>

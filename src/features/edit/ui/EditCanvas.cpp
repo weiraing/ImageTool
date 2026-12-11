@@ -27,6 +27,19 @@ void EditCanvas::setIdleCursor(const QCursor &c)
     if (!spacePan_)
         setCursor(c);
 }
+void EditCanvas::setMaskEditing(bool on)
+{
+    if (maskEditing_ == on)
+        return;
+    maskEditing_ = on;
+    if (!on) {
+        painting_ = false;
+        selectingRect_ = false;
+        lassoActive_ = false;
+        polygonActive_ = false;
+        update();
+    }
+}
 // 「按住空格临时平移」。按下 → 抓手；松开 → 退出拖动并回到当前工具的光标。
 // ⚠️ 松手要顺手结束进行中的拖动：只退光标的话，鼠标松了画布还在跟着动。
 void EditCanvas::setSpacePan(bool on)
@@ -110,6 +123,14 @@ void EditCanvas::setMaskVisible(bool on)
     maskVisible_ = on;
     update();
 }
+void EditCanvas::setMaskTint(const QColor &c)
+{
+    if (!c.isValid() || c == maskTint_)
+        return;
+    maskTint_ = c;
+    maskOverlayDirty_ = true;   // 整张叠加缓存按新色重铺
+    update();
+}
 void EditCanvas::setSelectTool(SelectTool t)
 {
     selectTool_ = t;
@@ -170,7 +191,8 @@ void EditCanvas::clearTextBox()
 }
 void EditCanvas::setBrushRadius(int r)
 {
-    brushRadius_ = std::clamp(r, 1, 400);
+    // 屏幕像素口径的页面按 zoom 放大半径，最小 zoom 0.02 时 50px 屏半径需 2500 图像像素。
+    brushRadius_ = std::clamp(r, 1, 10000);
     update();
 }
 void EditCanvas::setDrawColor(const QColor &c)
@@ -240,6 +262,10 @@ QPoint EditCanvas::clampImagePt(const QPointF &p) const
 {
     return QPoint(std::clamp(int(std::lround(p.x())), 0, std::max(0, image_.width() - 1)),
                   std::clamp(int(std::lround(p.y())), 0, std::max(0, image_.height() - 1)));
+}
+bool EditCanvas::hitImage(const QPointF &viewPos) const
+{
+    return !image_.isNull() && imageRectView().contains(viewPos);
 }
 EditCanvas::Shape EditCanvas::finishedShape() const
 {

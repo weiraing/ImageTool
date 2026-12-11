@@ -65,6 +65,61 @@ for m in BiRefNet-general-epoch_244 BiRefNet-general-bb_swin_v1_tiny-epoch_232; 
     rm "models/rembg/${m}_fp32.onnx"
   fi
 done
+# 官方 matting 微调档（ZhengPeng7/BiRefNet_lite-matting，MIT）：仓库只给 safetensors + 架构代码，
+# 本地导出 ONNX（1024² raw logit，外部 sigmoid 口径与 BiRefNet 全族一致）后转 FP16 常驻。
+if have ./rembg/birefnet-lite-matting-fp16.onnx; then
+  echo "✔ rembg/birefnet-lite-matting-fp16.onnx 已就绪"
+else
+  TMP_BIREFNET="$ROOT/tmp/birefnet_lite_matting_download"
+  mkdir -p "$TMP_BIREFNET"
+  BASE="https://hf-mirror.com/ZhengPeng7/BiRefNet_lite-matting/resolve/main"
+  for f in model.safetensors birefnet.py BiRefNet_config.py; do
+    fetch "$BASE/$f" "$TMP_BIREFNET/$f" \
+      || fetch "https://huggingface.co/ZhengPeng7/BiRefNet_lite-matting/resolve/main/$f" "$TMP_BIREFNET/$f"
+  done
+  python tools/superres/export_birefnet_matting_onnx.py "$TMP_BIREFNET" "$TMP_BIREFNET/model.safetensors" "$TMP_BIREFNET/birefnet-lite-matting-fp32.onnx"
+  python tools/superres/optimize_models.py fp16-onnx --keep-io "$TMP_BIREFNET/birefnet-lite-matting-fp32.onnx" "$TMP_BIREFNET/birefnet-lite-matting-fp16.onnx"
+  python tools/superres/fix_onnx_cast_types.py "$TMP_BIREFNET/birefnet-lite-matting-fp16.onnx" "$MODELS/rembg/birefnet-lite-matting-fp16.onnx"
+  rm -rf "$TMP_BIREFNET"
+fi
+# 商用抠图档（briaai/RMBG-2.0 onnx/model_fp16.onnx，514MB，权重 fp16、I/O 仍是 fp32，
+# CC BY-NC 4.0 非商用）：只保留官方 FP16 导出。
+# 官方仓库 gated、直连常 502/403， ModelScope 上有同一文件
+# （sha256 9dc47db4…），国内速度最快；再退 hf-mirror 的 NoerC 镜像与官方原址。
+if have ./rembg/bria-rmbg-2.0_fp16.onnx; then
+  echo "✔ rembg/bria-rmbg-2.0_fp16.onnx 已就绪"
+else
+  fetch "https://www.modelscope.cn/models/AI-ModelScope/RMBG-2.0/resolve/master/onnx/model_fp16.onnx" "$MODELS/rembg/bria-rmbg-2.0_fp16.onnx" \
+    || fetch "https://hf-mirror.com/NoerC/RMBG-2.0/resolve/main/onnx/model_fp16.onnx" "$MODELS/rembg/bria-rmbg-2.0_fp16.onnx" \
+    || fetch "https://huggingface.co/briaai/RMBG-2.0/resolve/main/onnx/model_fp16.onnx" "$MODELS/rembg/bria-rmbg-2.0_fp16.onnx"
+fi
+# 动画背景去除档（sprited/birefnet-toonout-onnx，470MB，MIT；上游 joelseytre/toonout =
+# BiRefNet 动画微调）：仓库直接提供 fp16 权重 + fp32 输入输出的成品导出，无需本地转换。
+# 末节点已 Sigmoid（MattingKind::Toonout 不再外挂）。
+if have ./rembg/birefnet-toonout-fp16.onnx; then
+  echo "✔ rembg/birefnet-toonout-fp16.onnx 已就绪"
+else
+  fetch "https://hf-mirror.com/sprited/birefnet-toonout-onnx/resolve/main/birefnet-toonout-fp16.onnx" "$MODELS/rembg/birefnet-toonout-fp16.onnx" \
+    || fetch "https://huggingface.co/sprited/birefnet-toonout-onnx/resolve/main/birefnet-toonout-fp16.onnx" "$MODELS/rembg/birefnet-toonout-fp16.onnx"
+fi
+# MODNet 人像照片抠图（DavG25/modnet-pretrained-models，原 ZHKKKe/MODNet，Apache-2.0）：
+#   直接取官方 ONNX，动态 NCHW 输入，无需本地转换。
+if have ./rembg/modnet_photographic_portrait_matting.onnx; then
+  echo "✔ rembg/modnet_photographic_portrait_matting.onnx 已就绪"
+else
+  fetch "https://hf-mirror.com/DavG25/modnet-pretrained-models/resolve/main/models/modnet_photographic_portrait_matting.onnx" "$MODELS/rembg/modnet_photographic_portrait_matting.onnx" \
+    || fetch "https://huggingface.co/DavG25/modnet-pretrained-models/resolve/main/models/modnet_photographic_portrait_matting.onnx" "$MODELS/rembg/modnet_photographic_portrait_matting.onnx"
+fi
+# 万物抠图档（PramaLLC/BEN2 官方 ONNX 导出 BEN2_Base.onnx，213MB，MIT；DIS5K + 自有分割集训练）：
+#   fp16 权重混合精度图、fp32 输入、fp16 输出，末节点已 Sigmoid（MattingKind::Ben2 不再外挂），无需本地转换。
+#   预处理须按官方 BEN2.py 做 ImageNet 归一 —— 仓库附带的 onnx_run.py 漏了这一步（仅 /255），
+#   人像差异很小，但非人像图上背景会整片压不干净。
+if have ./rembg/BEN2_Base.onnx; then
+  echo "✔ rembg/BEN2_Base.onnx 已就绪"
+else
+  fetch "https://hf-mirror.com/PramaLLC/BEN2/resolve/main/BEN2_Base.onnx" "$MODELS/rembg/BEN2_Base.onnx" \
+    || fetch "https://huggingface.co/PramaLLC/BEN2/resolve/main/BEN2_Base.onnx" "$MODELS/rembg/BEN2_Base.onnx"
+fi
 
 # 人像增强 (GFPGAN v1.4 + facexlib 检测/解析, Apache-2.0)
 if have ./face/GFPGANv1.4.onnx && have ./face/detection_Resnet50_Final.onnx && have ./face/parsing_parsenet.onnx; then
@@ -134,6 +189,16 @@ else
   rm -rf "$MODELS/pth"
 fi
 
+# 超分细节增强档（MahoCommerce/Real_HAT_GAN_sharper-ONNX，Apache-2.0，160MB）：
+#   XPixelGroup/HAT 的 Real_HAT_GAN_SRx4_sharper 现成导出，**固定 192² 输入**、只能 fp32（fp16 出 NaN），
+#   无需转换。可选档：缺文件不影响其它档位，只有选中它时才提示下载。
+if have ./upscale/Real_HAT_GAN_sharper_x4.onnx; then
+  echo "✔ upscale/Real_HAT_GAN_sharper_x4.onnx 已就绪"
+else
+  fetch "$HF_ENDPOINT/MahoCommerce/Real_HAT_GAN_sharper-ONNX/resolve/main/onnx/model.onnx" "$MODELS/upscale/Real_HAT_GAN_sharper_x4.onnx" \
+    || fetch "https://huggingface.co/MahoCommerce/Real_HAT_GAN_sharper-ONNX/resolve/main/onnx/model.onnx" "$MODELS/upscale/Real_HAT_GAN_sharper_x4.onnx"
+fi
+
 # ============ 可选（FULL=1） ============
 if [ "$FULL" = "1" ]; then
   # 上色 tiny（piddnad/ddcolor_paper_tiny，ConvNeXt-T）：效果略逊 large、速度快得多。
@@ -172,18 +237,22 @@ fi
 #   LaMa 漫画 (ogkalu/lama-manga-onnx-dynamic, Apache-2.0，基于 dreMaz/AnimeMangaInpainting)：
 #     动漫/线稿特化，动态尺寸（宽高需 8 的倍数，引擎内部补齐）。
 #   MAT (HF Acly/MAT 镜像官方 fenglinglwb/MAT Places512 权重, ⚠️ CC BY-NC-4.0 非商用许可)：
-#     Transformer 大洞修补，定死 512×512 输入，恒走 onnxruntime_cpu.dll（DML 不支持）。
+#     Transformer 大洞修补，定死 512×512 输入；DML init 实测 E_INVALIDARG，先试 DML 再落 CPU。
 #     没有可直接 fetch 的现成 ONNX 发布：取 MAT_Places512_G_fp16.safetensors 后用
 #     tools/superres/export_mat_onnx.py 本地转换（依赖 torch/timm/safetensors +
 #     fenglinglwb/MAT 架构代码，脚本头有完整步骤）。
+#   big-lama (HF smile-forge/big-lama-onnx 固定副本 Craftimon/big-lama-onnx, Apache-2.0)：
+#     inpainter/inpainter.onnx 原样常驻（209MB，不做 dequant）；动态 H/W（8 倍数），
+#     float 进出，输入 rgb/mask、输出 inpainted（0..1，图内已合成洞外像素），mask 1=洞。
+#     Fourier 的 FFT 改写成 matmul ⇒ CPU / GPU 都能跑；引擎仍按 512² 窗口喂图。
 #   三件大模型常驻为 weight-fp16 dequant 版（tools/superres/inpaint_dequant.py：权重存
 #     fp16 + Cast 回 fp32 计算不变）：体积约减半，洞内 PSNR manga 116dB / lama 62dB /
 #     mat 168dB（权重本为 fp16 训练=无损往返），CPU 速度不变，DML 与 CPU 输出一致。
 #   ⚠️ 走 hf-mirror.com（国内直连 huggingface.co 不通；有代理想走原站可自行改 URL）。
 if have ./inpaint/lama_fp32.onnx && have ./inpaint/migan512.onnx \
    && have ./inpaint/aotgan.onnx \
-   && have ./inpaint/lama_manga.onnx; then
-  echo "✔ inpaint/ 四件已就绪"
+   && have ./inpaint/lama_manga.onnx && have ./inpaint/biglama_sf.onnx; then
+  echo "✔ inpaint/ 五件已就绪"
 else
   mkdir -p "$MODELS/inpaint"
   have ./inpaint/lama_fp32.onnx || \
@@ -205,6 +274,9 @@ else
   }
   have ./inpaint/lama_manga.onnx || \
     fetch "https://hf-mirror.com/ogkalu/lama-manga-onnx-dynamic/resolve/main/lama-manga-dynamic.onnx" "$MODELS/inpaint/lama_manga.onnx"
+  have ./inpaint/biglama_sf.onnx || \
+    fetch "$HF_ENDPOINT/Craftimon/big-lama-onnx/resolve/cd817993b5c4d70358a0ce1062e78fa7f4f482d6/inpainter/inpainter.onnx" "$MODELS/inpaint/biglama_sf.onnx" \
+      || fetch "https://huggingface.co/Craftimon/big-lama-onnx/resolve/cd817993b5c4d70358a0ce1062e78fa7f4f482d6/inpainter/inpainter.onnx" "$MODELS/inpaint/biglama_sf.onnx"
 fi
 
 # 三件大模型常驻 dequant（幂等）：weight-fp16 存储 + Cast 回 fp32 计算不变，体积约减半

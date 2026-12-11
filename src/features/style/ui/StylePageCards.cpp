@@ -143,7 +143,7 @@ void StylePage::buildParamPages()
     lineArtTypeBtn_->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     lineArtTypeBtn_->setCheckable(true);
     lineArtTypeBtn_->setAccessibleName(tr("线稿图"));
-    lineArtTypeBtn_->setToolTip(tr("边缘检测线稿：Canny / 梯度幅值 / 拉普拉斯 / XDoG。"));
+    lineArtTypeBtn_->setToolTip(tr("Canny / 梯度 / 拉普拉斯 / XDoG 线稿"));
     lineArtTypeBtn_->setCursor(Qt::PointingHandCursor);
     triangleTypeBtn_ = new QToolButton;
     triangleTypeBtn_->setObjectName(QStringLiteral("EditMethodBtn"));
@@ -153,7 +153,7 @@ void StylePage::buildParamPages()
     triangleTypeBtn_->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
     triangleTypeBtn_->setCheckable(true);
     triangleTypeBtn_->setAccessibleName(tr("三角画"));
-    triangleTypeBtn_->setToolTip(tr("Delaunay 三角剖分低多边形风格；参数复刻 esimov/triangle。"));
+    triangleTypeBtn_->setToolTip(tr("Delaunay 三角低多边形"));
     triangleTypeBtn_->setCursor(Qt::PointingHandCursor);
     typeGroup_ = new QButtonGroup(this);
     typeGroup_->setExclusive(false);
@@ -249,8 +249,7 @@ void StylePage::buildParamPages()
             spin->setValue(v.toDouble() / scale);
         });
     };
-    operatorCombo_->setToolTip(
-        tr("衡量像素亮度变化的小卷积核：Sobel 常用，Scharr 对角更准，Prewitt 各邻域等权，Roberts 更细也更噪。"));
+    operatorCombo_->setToolTip(tr("Sobel 常用，Scharr 对角更准"));
 
     const NumberField blur = makeNumberField(
         tr("模糊 σ"), 0.0, 20.0, 2, 0.1, 1.4, 0, 60, 10.0,

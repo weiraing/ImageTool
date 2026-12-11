@@ -68,6 +68,33 @@ SheetParams readSheet(const QSettings &s)
     return p;
 }
 
+// 读回除 name 外的全部档（保持顺序）；name 为空表示不过滤。
+void readSetsExcept(QSettings &s, const QString &name,
+                    QStringList *names, QVector<SheetParams> *sheets)
+{
+    const int n = s.beginReadArray(QStringLiteral("set"));
+    for (int i = 0; i < n; ++i) {
+        s.setArrayIndex(i);
+        const QString nm = s.value(QStringLiteral("name")).toString();
+        if (nm.isEmpty() || nm == name)
+            continue;
+        names->append(nm);
+        sheets->append(readSheet(s));
+    }
+    s.endArray();
+}
+
+void writeSets(QSettings &s, const QStringList &names, const QVector<SheetParams> &sheets)
+{
+    s.beginWriteArray(QStringLiteral("set"), names.size());
+    for (int i = 0; i < names.size(); ++i) {
+        s.setArrayIndex(i);
+        s.setValue(QStringLiteral("name"), names.at(i));
+        writeSheet(s, sheets.at(i));
+    }
+    s.endArray();
+}
+
 } // namespace
 
 QVector<CustomPaper> customPapers(const QString &moduleDataDir)
@@ -140,28 +167,13 @@ bool savePrintSet(const QString &moduleDataDir, const QString &specId,
     QSettings s(path, QSettings::IniFormat);
     const QString group = QStringLiteral("spec/") + specId;
     s.beginGroup(group);
-    QVector<SheetParams> keep;
-    QStringList keepNames;
-    const int n = s.beginReadArray(QStringLiteral("set"));
-    for (int i = 0; i < n; ++i) {
-        s.setArrayIndex(i);
-        const QString nm = s.value(QStringLiteral("name")).toString();
-        if (nm.isEmpty() || nm == name)
-            continue;
-        keepNames << nm;
-        keep << readSheet(s);
-    }
-    s.endArray();
+    QStringList names;
+    QVector<SheetParams> sheets;
+    readSetsExcept(s, name, &names, &sheets);
     s.remove(QStringLiteral("set"));
-    const QStringList names = keepNames << name;
-    keep << p;
-    s.beginWriteArray(QStringLiteral("set"), names.size());
-    for (int i = 0; i < names.size(); ++i) {
-        s.setArrayIndex(i);
-        s.setValue(QStringLiteral("name"), names.at(i));
-        writeSheet(s, keep.at(i));
-    }
-    s.endArray();
+    names << name;
+    sheets << p;
+    writeSets(s, names, sheets);
     s.endGroup();
     s.sync();
     return s.status() == QSettings::NoError;
@@ -201,28 +213,12 @@ bool removePrintSet(const QString &moduleDataDir, const QString &specId,
     QSettings s(path, QSettings::IniFormat);
     const QString group = QStringLiteral("spec/") + specId;
     s.beginGroup(group);
-    QVector<SheetParams> keep;
-    QStringList keepNames;
-    const int n = s.beginReadArray(QStringLiteral("set"));
-    for (int i = 0; i < n; ++i) {
-        s.setArrayIndex(i);
-        const QString nm = s.value(QStringLiteral("name")).toString();
-        if (nm.isEmpty() || nm == name)
-            continue;
-        keepNames << nm;
-        keep << readSheet(s);
-    }
-    s.endArray();
+    QStringList names;
+    QVector<SheetParams> sheets;
+    readSetsExcept(s, name, &names, &sheets);
     s.remove(QStringLiteral("set"));
-    if (!keepNames.isEmpty()) {
-        s.beginWriteArray(QStringLiteral("set"), keepNames.size());
-        for (int i = 0; i < keepNames.size(); ++i) {
-            s.setArrayIndex(i);
-            s.setValue(QStringLiteral("name"), keepNames.at(i));
-            writeSheet(s, keep.at(i));
-        }
-        s.endArray();
-    }
+    if (!names.isEmpty())
+        writeSets(s, names, sheets);
     s.endGroup();
     s.sync();
     return s.status() == QSettings::NoError;

@@ -29,19 +29,19 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPointer>
-// ⚠️ QSplitter 不是死 include：它是 MosaicPage.h 前置声明的成员类型
 #include <QPushButton>
+#include <QToolButton>
 #include <QSet>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
-#include <QSplitter>
 #include <QTextStream>
 #include <QThreadPool>
 #include <QTimer>
@@ -102,7 +102,7 @@ void applyProcessPriority(algo::ProcPriority p)
 } // namespace
 
 MosaicPage::MosaicPage(QWidget *parent)
-    : WorkbenchPage(MosaicPage::tr("马赛克拼图"), parent)
+    : SidebarPage(MosaicPage::tr("马赛克拼图"), parent)
 {
     setShellModule(binder_.module());
 
@@ -116,7 +116,7 @@ MosaicPage::MosaicPage(QWidget *parent)
 
     loadSettings();
     syncBorderSwatch();
-    params()->selectFirst();
+    paramTabs()->setCurrentIndex(0);
     applyProcessPriority(params_.priority);
     syncEnabledState();
     applyParamsFromUi();
@@ -138,20 +138,19 @@ MosaicPage::~MosaicPage()
 void MosaicPage::buildParamPages()
 {
 
-    // 参数密集 → 一律 3 张卡片/行（4 张/行会裁字）；分页：最常用在前、同类合并、同页行数接近。
-    addParamPage(MosaicPage::tr("画布与镶元"));
+    // 参数密集 → 卡片在右栏 300 定宽内纵向堆叠；分页：最常用在前、同类合并。
+    addControlTab(MosaicPage::tr("画布与镶元"));
     buildCanvasCard();
     buildTileCard();
     buildPresetCard();
 
     // 分区② 匹配与颜色 3 卡（原「匹配与变形」+「颜色与边框」两页合并）。
-    // ⚠️ 一个分区内所有卡片都在同一水平布局中（一行 3 张、等高）→ 原 5 张卡必须整理成 3 张。
-    addParamPage(MosaicPage::tr("匹配与颜色"));
+    addControlTab(MosaicPage::tr("匹配与颜色"));
     buildVariantCard();
     buildMatchCard();
     buildColorCard();
 
-    addParamPage(MosaicPage::tr("输出与高级"));
+    addControlTab(MosaicPage::tr("输出与高级"));
     buildExtraCard();
     buildPerfCard();
     buildOutputCard();
@@ -181,31 +180,12 @@ void MosaicPage::buildParamPages()
 void MosaicPage::buildActions()
 {
     runBtn_ = addAction(MosaicPage::tr("生成马赛克"), QStringLiteral("run"),
-                        MosaicPage::tr("按当前参数为当前选中的源图拼出全尺寸马赛克"),
-                        /*accent=*/true);
+                        MosaicPage::tr("为当前选中的源图拼全尺寸马赛克"));
     saveBtn_ = addAction(MosaicPage::tr("保存结果"), QStringLiteral("save"),
-                         MosaicPage::tr("把马赛克写入输出目录（只有预览时会先做一次全尺寸生成）"));
-
-    addActionGap(10);
-    // 「实时预览 [开关]」替代「打开输出目录」按钮：默认不勾 —— 配好参数只有点「生成马赛克」
-    // 才出图；勾上才停手 700ms 自动重算预览（行样式同超分页「自动保存」的 ActionRow）。
-    auto *liveRow = new QWidget;
-    liveRow->setObjectName(QStringLiteral("ActionRow"));
-    auto *liveBox = new QHBoxLayout(liveRow);
-    liveBox->setContentsMargins(0, 0, 0, 0);
-    liveBox->setSpacing(4);
-    auto *liveLabel = new QLabel(MosaicPage::tr("实时预览"));
-    liveLabel->setToolTip(MosaicPage::tr("勾选后，改动参数停手 0.7 秒自动重算预览；不勾则只有点「生成马赛克」才出图"));
-    liveBox->addWidget(liveLabel);
-    liveToggle_ = new QCheckBox;
-    liveToggle_->setChecked(livePreview_);
-    liveToggle_->setToolTip(liveLabel->toolTip());
-    liveToggle_->setAccessibleName(MosaicPage::tr("实时预览"));
-    liveBox->addWidget(liveToggle_);
-    liveBox->addStretch(1);
-    addActionWidget(liveRow);
+                         MosaicPage::tr("写入输出目录；预览态会先做一次全尺寸生成"));
 
     // 不提供「停止」按钮：本地纯 CPU 任务中断价值低；后台取消标志仍保留（析构/重新开始时用）。
+    // 「实时预览」滑键 2026-11-22 搬进预览区标题行（原先是这里的勾选框 ActionRow）。
 
     addResetAction(MosaicPage::tr("把全部参数恢复为软件初始值。\n"
                                   "素材目录 / 输出目录 / 蒙板图路径会保留。"));
@@ -215,7 +195,8 @@ void MosaicPage::buildActions()
 void MosaicPage::buildWorkArea()
 {
     files_ = new ImageListPanel;
-    setFilePanel(files_);
+    // 底部横条口径（与超分/形状页一致）：工具条并入标题行，高度全部让给缩略图。
+    files_->setCompactToolbar(true);
 
     auto *center = new QWidget;
     auto *box = new QVBoxLayout(center);
@@ -224,6 +205,11 @@ void MosaicPage::buildWorkArea()
 
     canvas_ = new ImageCanvas;
     auto *pane = makeCanvasPane(MosaicPage::tr("预览"), canvas_);
+    // 与右栏操作带、底部列表标题行统一成 40 高标题带。
+    pane->setHeadHeight(theme::kTallPaneHead);
+    pane->setHeadSpacing(0);
+    pane->setHeadVShift(1);
+    pane->setHeadPadding(12);
     box->addWidget(pane, 1);
 
     // 马赛克图信息：两列表格，行数固定，避免生成前后高度跳动；右上角显示单位下拉（原版同款）。
@@ -237,7 +223,6 @@ void MosaicPage::buildWorkArea()
     infoUnit_->addItem(MosaicPage::tr("厘米"), int(algo::LenUnit::Cm));
     infoUnit_->addItem(MosaicPage::tr("块镶元"), int(algo::LenUnit::Tiles));
     infoUnit_->setAccessibleName(MosaicPage::tr("信息显示单位"));
-    infoUnit_->setToolTip(MosaicPage::tr("信息区尺寸的显示单位"));
     ParamCard::hugContents(infoUnit_);
 
     {
@@ -249,44 +234,77 @@ void MosaicPage::buildWorkArea()
         box->addLayout(infoRow);
     }
 
-    canvasBar_ = new CanvasInfoBar(MosaicPage::tr("在左侧选一张源图，并在「画布与镶元」里选择素材目录"));
-    box->addWidget(canvasBar_);
+    // 状态文字改由主窗口标题显示，不再占一行。
+    canvasBar_ = new CanvasInfoBar(
+        MosaicPage::tr("在左侧选一张源图，并在「画布与镶元」里选择素材目录"), this);
+    canvasBar_->hide();
 
     // 处理进度不再摆页头进度条：盖超分页同款 RunOverlay（转圈 + 百分比）在预览上。
     // 马赛克页不提供「停止」入口（本地纯 CPU 任务中断价值低，见 onRun 的接线注释），遮罩里的停止钮藏掉。
     runOverlay_ = new RunOverlay(canvas_);
     runOverlay_->setStopVisible(false);
 
-    // 「网格」开关：镶元格子显示开关（复刻参考软件），默认开；尺寸与同行「1:1」一致（外框 20）。
-    gridToggle_ = new QPushButton(MosaicPage::tr("网格"));
-    // 不再 flat：同上，边框 + 底色
-    gridToggle_->setProperty("compact", true);
-    gridToggle_->setProperty("toggle", true);
-    gridToggle_->setCheckable(true);
+    // 预览标题行右侧两颗开关钮（2026-11-29 与超分/文档漂白标题行统一：ViewModeBtn
+    // 平底图标钮 30×30、20px 图标、悬停 accentSoft、勾选强调底白图标；原「实时预览」
+    // 文字 + 滑键撤掉，字形 livePreview 为用户给定稿放大到 256、笔画随家族加粗）。
+    // 勾选态图标换白色用 QIcon 的 On/Off 两态而不是 ui::paintIconOnState —— 那个靠
+    // toggled 信号换图，syncLiveToggle / syncGridToggle 回填 ini 状态时信号被
+    // QSignalBlocker 挡掉，图标会停在旧态上（白图标压未勾选的白底 = 隐身）。
+    const auto headToggle = [&](QToolButton *btn, const QString &glyph,
+                                const QString &acc, const QString &tip) {
+        btn->setObjectName(QStringLiteral("ViewModeBtn"));
+        btn->setIconSize(QSize(20, 20));
+        btn->setCheckable(true);
+        btn->setToolTip(tip);
+        btn->setAccessibleName(acc);
+        btn->setCursor(Qt::PointingHandCursor);
+        QIcon ic;
+        ic.addPixmap(theme::icon(glyph, 20, QColor(theme::kText)).pixmap(20, 20),
+                     QIcon::Normal, QIcon::Off);
+        ic.addPixmap(theme::icon(glyph, 20, QColor(Qt::white)).pixmap(20, 20),
+                     QIcon::Normal, QIcon::On);
+        btn->setIcon(ic);
+        btn->setFixedSize(30, 30);
+        return btn;
+    };
+    // 「实时预览」：开 = 参数停手 0.7s 自动重算预览；关 = 只有「生成马赛克」才出图。
+    liveToggle_ = headToggle(new QToolButton, QStringLiteral("livePreview"),
+                             MosaicPage::tr("实时预览"),
+                             MosaicPage::tr("改动参数停手 0.7s 自动重算预览"));
+    liveToggle_->setChecked(livePreview_);
+    // 「网格」：镶元格子显示开关（复刻参考软件），默认开。字形 gridFill（实心圆角砖）：
+    // regular/grid 是描边空心环，与 undoArc 家族墨重不齐；列表面板的视图切换仍用
+    // outline 版（与 list 一对）。
+    gridToggle_ = headToggle(new QToolButton, QStringLiteral("gridFill"),
+                             MosaicPage::tr("网格"),
+                             MosaicPage::tr("叠加布局框架"));
     gridToggle_->setChecked(showGrid_);
-    gridToggle_->setFixedWidth(44);
-    gridToggle_->setFixedHeight(20);
-    gridToggle_->setCursor(Qt::PointingHandCursor);
-    gridToggle_->setToolTip(MosaicPage::tr("叠加镶元布局框架；格子太密时抽稀显示"));
-    gridToggle_->setAccessibleName(MosaicPage::tr("网格"));
-    pane->addHeadWidget(gridToggle_);
+    // 包一层 ActionRow：行容器吃 addHeadWidget 的行高（40），钮自己保持 30 居中。
+    auto *togglesRow = new QWidget;
+    togglesRow->setObjectName(QStringLiteral("ActionRow"));
+    auto *togglesBox = new QHBoxLayout(togglesRow);
+    togglesBox->setContentsMargins(0, 0, 0, 0);
+    togglesBox->setSpacing(4);
+    togglesBox->addWidget(liveToggle_, 0, Qt::AlignVCenter);
+    togglesBox->addWidget(gridToggle_, 0, Qt::AlignVCenter);
+    pane->addHeadWidget(togglesRow);
 
-    workArea()->addWidget(makeSplitter({files_, center}, {0, 1}, {kFileColumnWidth, 910},
-                                       QStringLiteral("workspace")), 1);
+    // 左列竖向分栏（上预览 / 下列表）+ 右参数区，版式细节见 SidebarPage。
+    buildSidebarWorkArea(center, files_);
 }
 
 void MosaicPage::wireSignals()
 {
     // 跑批时冻结：进度条宿主 + 单张动作（生成 / 保存 / 参数重置）+ 左侧照片列表
     // 进度不再走页头条（超分同款遮罩），这里只登记按钮与列表的批量冻结。
-    setBatchTargets(nullptr, {runBtn_, saveBtn_, resetAction()}, files_);
+    setBatchTargets({runBtn_, saveBtn_, resetAction()}, files_);
 
     connect(files_, &ImageListPanel::imageChanged, this, &MosaicPage::onImageChanged);
     connect(files_, &ImageListPanel::imagesChanged, this, &MosaicPage::onImagesChanged);
 
 
 
-    connect(gridToggle_, &QPushButton::toggled, this, [this](bool on) {
+    connect(gridToggle_, &QAbstractButton::toggled, this, [this](bool on) {
         showGrid_ = on;
         refreshOverlay();
         if (on && !canvas_->image().isNull() && canvas_->overlayLines().isEmpty()) {
@@ -396,7 +414,7 @@ void MosaicPage::wireSignals()
     buildJob_.setOnFinished([this] { onBuildFinished(); });
 
     // 关着时 applyParamsFromUi / schedulePreview 照旧跑，只是防抖到期后不再 startBuild。
-    connect(liveToggle_, &QCheckBox::toggled, this, [this](bool on) {
+    connect(liveToggle_, &QAbstractButton::toggled, this, [this](bool on) {
         livePreview_ = on;
         saveSettings();
         // 没有源图时勾上不触发：素材库扫描与预览都等选了图（onImageChanged 收尾）再起。
@@ -518,7 +536,7 @@ void MosaicPage::refreshOverlay()
     scaled.reserve(grid.size());
     for (const QLineF &l : grid)
         scaled << QLineF(l.x1() * sx, l.y1() * sy, l.x2() * sx, l.y2() * sy);
-    canvas_->setOverlayLines(scaled, Theme::kMosaicGrid);
+    canvas_->setOverlayLines(scaled, theme::kMosaicGrid);
 }
 
 
@@ -929,7 +947,7 @@ void MosaicPage::updateInfo()
     view.tilePixelWidth = params_.tilePixelSize().width();
     view.hasLibrary = lib_ && lib_->count() > 0;
     view.skippedCount = lib_ ? lib_->skipped().size() : 0;
-    view.warnColorHex = QString::fromLatin1(Theme::kWarning);
+    view.warnColorHex = QString::fromLatin1(theme::kWarning);
     if (lib_)
         algo::mosaicOrientationCounts(lib_->tiles(), &view.landCount, &view.portCount);
 
@@ -1329,14 +1347,8 @@ void MosaicPage::setBusy(bool busy)
     saveBtn_->setEnabled(!busy && !result_.isNull() && !srcImage_.isNull());
 }
 
-
-int MosaicPage::outMode() const
-{
-    return outCard_ ? outCard_->modeIndex() : 0;
-}
-
 // 目录按钮的可用性/文字、卡片底部示例行，统一由 ui::OutputCard::refresh() 管；这里只喂目录基准：
-// 非「指定路径」档取源图所在目录，没有源图就用列表当前目录 —— 口径同批量压缩页。
+// 非「指定路径」档取源图所在目录，没有源图就用列表当前目录 —— 口径同图像处理页。
 QString MosaicPage::outputDir() const
 {
     const QString base = curPath_.isEmpty() ? files_->currentFolder() : curPath_;
@@ -1350,11 +1362,10 @@ QString MosaicPage::outputPath() const
         : QFileInfo(curPath_).completeBaseName();
     const QString rawSuffix = outCard_->suffixEdit()->text();
     const QString suf = rawSuffix.isEmpty() ? MosaicPage::tr("_马赛克") : rawSuffix;
-    const auto fmt = algo::OutFileFormat(fileFormat_->currentData().toInt());
+    // 格式与命名口径都读 params_（applyParamsFromUi 随任一绑定控件变更同步），不绕过去读控件。
     // 命名与「同名不覆盖」策略收在 algo::mosaicOutputPath（纯函数，门禁 mosaicnamegate）。
-    return algo::mosaicOutputPath(outputDir(), stem, suf, algo::outFormatSuffix(fmt),
-                                params_.fileNameMode == algo::FileNameMode::New,
-                                [](const QString &p) { return QFileInfo::exists(p); });
+    return algo::mosaicOutputPath(outputDir(), stem, suf, algo::outFormatSuffix(params_.fileFormat),
+                                  [](const QString &p) { return QFileInfo::exists(p); });
 }
 
 void MosaicPage::syncExcludeDirsButton()
@@ -1365,7 +1376,7 @@ void MosaicPage::syncExcludeDirsButton()
                                 ? MosaicPage::tr("排除目录…")
                                 : MosaicPage::tr("排除目录（%1）").arg(excludeDirs_.size()));
     excludeDirBtn_->setToolTip(excludeDirs_.isEmpty()
-                                   ? MosaicPage::tr("要跳过的子目录；仅「排除指定」模式生效")
+                                   ? MosaicPage::tr("仅排除指定时生效")
                                    : excludeDirs_.join(QLatin1Char('\n')));
 }
 
@@ -1377,7 +1388,7 @@ void MosaicPage::setOutDir(const QString &dir)
 
 bool MosaicPage::doSave()
 {
-    const auto fmt = algo::OutFileFormat(fileFormat_->currentData().toInt());
+    const auto fmt = params_.fileFormat;
     if (!algo::canSaveSuffix(algo::outFormatSuffix(fmt))) {
         QMessageBox::warning(this, MosaicPage::tr("保存失败"),
                              MosaicPage::tr("本机没有能写出 %1 的图像插件。\n"
@@ -1419,7 +1430,7 @@ bool MosaicPage::doSave()
     if (params_.tileListSave)
         writeTileList();
 
-    files_->setStatusColor(curPath_, QColor(Theme::kSuccess));
+    files_->setStatusColor(curPath_, QColor(theme::kSuccess));
     QString info = MosaicPage::tr("已保存 %1（%2 × %3 px，%4）")
                        .arg(QFileInfo(path).fileName())
                        .arg(result_.width())
@@ -1449,9 +1460,8 @@ QString MosaicPage::saveSplitPieces(const QString &dir)
     // 行列推导收在 algo::mosaicSplitGrid（门禁 mosaicnamegate）：像素/镶元数/行列数三口径 + 钳位 [1,200]。
     int n = 0;
     int m = 0;
-    if (!algo::mosaicSplitGrid(result_.size(), algo::SplitUnit(splitUnit_->currentData().toInt()),
-                             splitW_->value(), splitH_->value(), params_.tilePixelSize(),
-                             &n, &m)) {
+    if (!algo::mosaicSplitGrid(result_.size(), params_.splitUnit, params_.splitWidth,
+                             params_.splitHeight, params_.tilePixelSize(), &n, &m)) {
         bool ok = true;
         n = QInputDialog::getInt(this, MosaicPage::tr("分割马赛克图"),
                                  MosaicPage::tr("切成几列？"), 2, 1, 40, 1, &ok);
@@ -1465,7 +1475,7 @@ QString MosaicPage::saveSplitPieces(const QString &dir)
         m = qBound(1, m, 200);
     }
 
-    const auto fmt = algo::OutFileFormat(fileFormat_->currentData().toInt());
+    const auto fmt = params_.fileFormat;
     const QString sfx = algo::outFormatSuffix(fmt);
     const int quality = algo::outFormatQuality(fmt);
     const QString base = QFileInfo(lastSavedPath_).completeBaseName();
@@ -1577,7 +1587,7 @@ void MosaicPage::loadSettings()
     applyState(state);
 
     outCard_->migrateLegacyOutMode(binder_.module());
-    // 目录按钮文字 + 示例行（口径同批量压缩页）
+    // 目录按钮文字 + 示例行（口径同图像处理页）
     outCard_->refresh();
     // 素材目录只回填文字不载入 —— 交给构造末尾 applyParamsFromUi → ensureLibrary，那时控件已就位。
     ui::syncDirButton(tileDirBtn_, tileDir_, MosaicPage::tr("镶元图片文件夹"),
@@ -1598,15 +1608,13 @@ void MosaicPage::saveSettings()
 // 参数重置：确认后把参数恢复为出厂默认值；素材目录 / 输出目录 / 蒙板图路径是「用户选的路径」而不是参数 → 保留。
 void MosaicPage::onResetParams()
 {
-    if (!binder_.reset(this, MosaicPage::tr("马赛克拼图"),
-                       MosaicPage::tr("尺寸 / 镶元 / 变形 / 匹配 / 颜色 / 输出 / 性能等"),
-                       MosaicPage::tr("素材目录、输出目录与蒙板图路径")))
+    if (!binder_.reset(this, MosaicPage::tr("马赛克拼图")))
         return;
 
     syncGridToggle();
     syncLiveToggle();
     applyParamsFromUi();
-    params()->selectFirst();
+    paramTabs()->setCurrentIndex(0);
 }
 
 // 预设 = 整套参数快照（[preset] 组 + 同一套键名）：出厂（只读，presets/system，复刻原版 6 项）+ 用户（presets/user）。
@@ -1614,7 +1622,7 @@ void MosaicPage::onResetParams()
 
 QString MosaicPage::presetDir()
 {
-    const QString dir = AppConfig::moduleDataDir(QStringLiteral("mosaic"))
+    const QString dir = appconfig::moduleDataDir(QStringLiteral("mosaic"))
                         + QLatin1Char('/') + algo::mosaicPresetSubdir(false);
     QDir().mkpath(dir);
     return dir;
@@ -1622,7 +1630,7 @@ QString MosaicPage::presetDir()
 
 QString MosaicPage::factoryPresetDir()
 {
-    return AppConfig::moduleDataDir(QStringLiteral("mosaic"))
+    return appconfig::moduleDataDir(QStringLiteral("mosaic"))
            + QLatin1Char('/') + algo::mosaicPresetSubdir(true);
 }
 
@@ -1648,7 +1656,7 @@ void MosaicPage::refreshPresets()
     QString wantName = QFileInfo(preset_->currentData().toString()).completeBaseName();
     if (wantName.isEmpty()) {
         // 没选过就沿用上次用过的那个（原版的行为：上次的设置下次启动还在）
-        QSettings s = AppConfig::settings(QStringLiteral("mosaic"));
+        QSettings s = appconfig::settings(QStringLiteral("mosaic"));
         wantName = s.value(QStringLiteral("mosaic/lastPreset")).toString();
     }
     QSignalBlocker b(preset_);
@@ -1695,7 +1703,7 @@ void MosaicPage::savePreset()
     algo::mosaicPresetWrite(presetFile(safe), data);
 
     {
-        QSettings ls = AppConfig::settings(QStringLiteral("mosaic"));
+        QSettings ls = appconfig::settings(QStringLiteral("mosaic"));
         ls.setValue(QStringLiteral("mosaic/lastPreset"), safe);
     }
     refreshPresets();
@@ -1736,7 +1744,7 @@ void MosaicPage::loadPreset()
     params_.maskPath = mpath;
     loadMask();
     {
-        QSettings ls = AppConfig::settings(QStringLiteral("mosaic"));
+        QSettings ls = appconfig::settings(QStringLiteral("mosaic"));
         ls.setValue(QStringLiteral("mosaic/lastPreset"), name);
     }
     applyParamsFromUi();
@@ -1764,7 +1772,7 @@ void MosaicPage::deletePreset()
         != QMessageBox::Yes)
         return;
     QFile::remove(file);
-    QSettings ls = AppConfig::settings(QStringLiteral("mosaic"));
+    QSettings ls = appconfig::settings(QStringLiteral("mosaic"));
     if (ls.value(QStringLiteral("mosaic/lastPreset")).toString() == name)
         ls.remove(QStringLiteral("mosaic/lastPreset"));
     refreshPresets();

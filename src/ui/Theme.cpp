@@ -29,27 +29,71 @@ QString iconResource(const QString &name)
         {"doc", "regular/doc"},             {"compress", "regular/compress"},
         {"mosaic", "regular/mosaic"},       {"idcard", "regular/idcard"},
         {"shape", "regular/shape"},
+        // seam（内容感知缩放导航）：四角外扩箭头 + 中央相框/控制点 + 相片内容 + AI 闪星
+        //（用户给定稿，外扩箭头带 54 视窗；描边家族先例见 hwsim 的 link）。
+        {"seam", "regular/seam"},
+        // 图像风格化导航：用户给定稿（照片 + 魔法棒闪光），保留原稿 960×750 视窗；填色走 currentColor。
+        {"style", "regular/style"},
+        // 风格化类型平铺钮：lineArt = 画框 + 折线山景 + 笔尖；triangleArt = 画布里的低多边形面片。
+        {"lineArt", "regular/lineArt"}, {"triangleArt", "regular/triangleArt"},
         {"superres", "regular/superres"},
+        // 超分四模式专用：放大=图片向右下展开、抠图=虚线选区里的主体剪影、
+        // 人像=带星的脸、上色=颜料滴入图片（局部变色）。只为这四枚按钮用，不动通用字形。
+        {"modeUpscale", "regular/modeUpscale"}, {"modeMatting", "regular/modeMatting"},
+        {"modeFace", "regular/modeFace"},       {"modeColorize", "regular/modeColorize"},
+        // sliders = 双轨调节杆（图像处理模块条新字形）：压缩/缩放/转格式都是「拧参数」，
+        // 别用 compress 顶替 —— 那是「压缩」标签页自己的字形。
+        {"sliders", "regular/sliders"},
         {"add", "regular/add"},             {"folder", "regular/folder"},
         {"remove", "regular/remove"},
         // close = 取消/放弃语义的「叉」：字形就是 Phosphor X（复用 winClose 的资源，不另开条目）。
         {"close", "regular/winClose"},
+        // closeBold = 加粗叉号（图像处理页预览标题行「关闭预览」）：winClose 的 16/256 描边
+        // 与同排 fill 家族实心块并肩显细，另起一件 36/256 圆帽版（先例见 confirm）。
+        {"closeBold", "regular/closeBold"},
         {"clear", "regular/clear"},
         {"rotateR", "regular/rotateR"},     {"rotateL", "regular/rotateL"},
         {"rotateFree", "regular/rotateFree"},
         {"invert", "regular/invert"},       {"fit", "regular/fit"},
         {"ruler", "regular/ruler"},         {"corners", "regular/corners"},
         {"check", "regular/check"},         {"crop", "regular/crop"},
+        // confirm = 加粗对勾（超分标题行「确定」钮）：check 描边太细，与实心箭头并肩显小。
+        {"confirm", "regular/confirm"},
+        // gridFill = 实心圆角砖四块（马赛克预览标题行「网格」钮）：regular/grid 是描边空心环，
+        // 与同排 undoArc/确定（实心）并肩显细；列表面板的视图切换仍用 outline 版（与 list 一对）。
+        {"gridFill", "fill/grid"},
+        // editFill = 实心铅笔（形状拼图「编辑子图」钮）：原 iosEdit 是 24 盒 iOS 描边家族，
+        // 墨重不齐。Phosphor pen-fill 正版家族件（资源本就躺在 fill/ 里，此前无登记）。
+        {"editFill", "fill/pen"},
+        // docFill = 实心文件文本（手写模拟「导入 TXT / DOCX」钮）：原 doc 描边件同排显细。
+        {"docFill", "fill/doc"},
+        // sampleFill = 文字行 + 四芒星（手写模拟「填入示例」钮）：示例文稿一键填入语义，
+        // 与 docFill（导入文件）区分。
+        {"sampleFill", "fill/sample"},
+        // livePreview = 预览窗 + 实时刷新角（马赛克「实时预览」开关钮，2026-11-29 用户给定稿
+        // 放大到 256；笔画粗细随家族调整）。checkable，勾选态白图标压强调底。
+        {"livePreview", "regular/livePreview"},
         // link = 链环：hwsim 边距行中缝的「联动」开关（两参数锁在一起一起动）。描边字形，走 stroke="currentColor"。
         {"link", "regular/link"},
         {"undo", "regular/undo"},           {"run", "fill/run"},
-        {"stop", "fill/stop"},              {"save", "regular/save"},
+        {"stop", "fill/stop"},              {"pause", "regular/pause"},
+        {"save", "regular/save"},
         {"computer", "regular/computer"},   {"drive", "regular/drive"},
         {"image", "regular/image"},         {"refresh", "regular/refresh"},
         {"chevronDown", "fill/chevronDown"}, {"chevronUp", "fill/chevronUp"},
+        // 模块条折叠/展开一对（由 chevronDown 旋转/镜像而来，带宽一致）。
+        {"chevronLeft", "fill/chevronLeft"}, {"chevronRight", "fill/chevronRight"},
+        // 超分页视图切换三枚：透镜（放大镜）/ 滑块（分割线 + 双向箭头手柄）/ 分屏（两张图并排）。
+        {"lens", "fill/lens"},              {"slider", "fill/slider"},
+        {"sideView", "fill/sideView"},
+        // imageSwap = 双相框 + 上下循环箭头（内容感知缩放「原图 / 处理结果」切换钮）：
+        // 表达同一张图两种状态互换，不做左右并排对照。
+        {"imageSwap", "regular/imageSwap"},
+        {"showSeams", "regular/showSeams"},
         {"up", "regular/up"},               {"print", "regular/print"},
         {"info", "regular/info"},           {"help", "regular/help"},
         {"pen", "regular/pen"},             {"font", "regular/font"},
+        {"tag", "regular/tag"},
         {"load", "regular/load"},           {"upLevel", "regular/upLevel"},
         {"list", "regular/list"},           {"grid", "regular/grid"},
         {"winMin", "regular/winMin"},       {"winMax", "regular/winMax"},
@@ -72,6 +116,8 @@ QString iconResource(const QString &name)
         // polySel / lassoFree：已无调用方，字形与登记留着备用（抽象选区语义）。
         {"polySel", "regular/polySel"},     {"lassoFree", "regular/lassoFree"},
         {"text", "regular/text"},           {"magic", "regular/magic"},
+        // convert = 双向对转箭头（格式转换 tab）：⇄ 的通用转换语义；magic 魔法棒语义太飘。
+        {"convert", "regular/convert"},
         {"move", "regular/move"},           {"line", "regular/line"},
         {"squiggle", "regular/squiggle"},   {"square", "regular/square"},
         {"circle", "regular/circle"},       {"arrowRight", "regular/arrowRight"},
@@ -82,6 +128,8 @@ QString iconResource(const QString &name)
         //   undoArc/redoArc = 带弧度回转箭头（小工具条「撤销/重做」）。
         {"undoArc", "regular/undoArc"},     {"redoArc", "regular/redoArc"},
         {"zoomin", "regular/zoomin"},       {"zoomout", "regular/zoomout"},
+        // eye = 「预览处理」按钮（试跑查看处理结果）；zoomin 是裸加号，别拿来当预览用。
+        {"eye", "regular/eye"},
         {"fitSize", "regular/fitSize"},     {"oneToOne", "regular/oneToOne"},
         {"edit", "regular/pencil"},         {"filter", "regular/sparkle"},
         // 镜像一对：三角形被镜像轴一分为二、一半实心一半描边（flipH 竖轴 / flipV 横轴）。
@@ -97,6 +145,16 @@ QString iconResource(const QString &name)
         {"stampEllipse", "regular/stampEllipse"},
         {"stampSquare", "regular/stampSquare"},
         {"stampPersonal", "regular/stampPersonal"},
+        // 超分页图片列表紧凑标题行的功能图标：iOS 圆角描边风格，与共用 Phosphor 字形分开，
+        // 免得改这一行把别的页面的 add/folder/remove/clear 也换掉。
+        {"iosAdd", "ios/add"},                 {"iosFolder", "ios/folder"},
+        {"iosRemove", "ios/remove"},           {"iosClear", "ios/clear"},
+        // iosEdit 2026-11-28 起无调用方（形状页换 editFill），字形与登记留作备用（polySel 同例）。
+        {"iosImage", "ios/image"},             {"iosEdit", "ios/edit"},
+        {"iosChevronLeft", "ios/chevronLeft"}, {"iosChevronRight", "ios/chevronRight"},
+        // 图片列表「切换视图」也走同一套 iOS 描边字形（原先借用 Phosphor 的实心 grid/list，
+        // 与同排四个 ios 图标粗细不齐）。
+        {"iosGrid", "ios/grid"},               {"iosList", "ios/list"},
     };
     return kMap.value(name);
 }
@@ -110,9 +168,12 @@ QColor autoIconColor(const QString &name)
         {"idcard", QColor(0x2F, 0x6F, 0xED)},
         {"doc", QColor(0x12, 0xA1, 0x9A)},
         {"compress", QColor(0x6E, 0x6E, 0xF7)},
+        {"sliders", QColor(0x6E, 0x6E, 0xF7)},   // 图像处理模块条：沿用原 compress 槽位的靛蓝
         {"mosaic", QColor(0xED, 0x89, 0x36)},
         {"pen", QColor(0x12, 0xA1, 0x50)},
         {"shape", QColor(0xE5, 0x49, 0x9A)},
+        {"seam", QColor(0x12, 0xA1, 0x9A)},   // 内容感知缩放导航：refresh 槽位的青绿，别与裁剪橙撞色
+        {"style", QColor(0x7B, 0x4B, 0xC7)},   // 图像风格化导航：紫罗兰，和超分紫错开一个色阶
         {"superres", QColor(0x8B, 0x5C, 0xF6)},
         {"edit", QColor(0xE0, 0x55, 0x4D)},
         {"stamp", QColor(0xC0, 0x39, 0x2B)},
@@ -121,6 +182,7 @@ QColor autoIconColor(const QString &name)
         {"remove", QColor(0xD6, 0x45, 0x45)},
         {"clear", QColor(0xD6, 0x45, 0x45)},
         {"close", QColor(0xD6, 0x45, 0x45)},
+        {"closeBold", QColor(0xD6, 0x45, 0x45)},
         {"save", QColor(0x2F, 0x6F, 0xED)},
         {"check", QColor(0x2E, 0x9E, 0x5B)},
         {"image", QColor(0x3E, 0x8B, 0xFF)},
@@ -136,6 +198,7 @@ QColor autoIconColor(const QString &name)
         {"brush", QColor(0x8B, 0x5C, 0xF6)},     {"tabDraw", QColor(0x8B, 0x5C, 0xF6)},
         {"filter", QColor(0xD9, 0x90, 0x00)},    {"tabFilter", QColor(0xD9, 0x90, 0x00)},
         {"magic", QColor(0x8B, 0x5C, 0xF6)},
+        {"convert", QColor(0x8B, 0x5C, 0xF6)},   // 格式转换 tab：沿用 magic 槽位的紫
         {"text", QColor(0x6E, 0x6E, 0xF7)},      {"tabText", QColor(0x6E, 0x6E, 0xF7)},
         {"font", QColor(0x6E, 0x6E, 0xF7)},
         {"rotateL", kSteel}, {"rotateR", kSteel}, {"rotateFree", kSteel},
@@ -143,7 +206,7 @@ QColor autoIconColor(const QString &name)
         {"undoArc", kSteel}, {"redoArc", kSteel},
         {"fit", kSteel}, {"fitFrame", kSteel}, {"fitSize", kSteel},
         {"oneToOne", kSteel}, {"actualSize", kSteel},
-        {"zoomin", kSteel}, {"zoomout", kSteel},
+        {"zoomin", kSteel}, {"zoomout", kSteel}, {"eye", kSteel},
         {"move", kSteel}, {"moveAll", kSteel},
         {"list", kSteel}, {"grid", kSteel}, {"up", kSteel}, {"upLevel", kSteel},
         {"invert", kSteel}, {"ruler", kSteel}, {"corners", kSteel},
@@ -188,7 +251,7 @@ QString pixmapUrl(const QString &key, const QPixmap &pm)
         return cache.value(key);
 
     // 缓存目录跟着软件走（cache/theme），不再写系统临时目录 —— 便携、可随时删掉重建
-    const QString dir = AppConfig::moduleCacheDir(QStringLiteral("theme"));
+    const QString dir = appconfig::moduleCacheDir(QStringLiteral("theme"));
     const QString file = QStringLiteral("%1/%2-v%3.png").arg(dir, key).arg(kArrowPngGen);
     if (!validArrowPng(file)) {
         // 原子落盘：先写 .tmp 再改名 —— 半路崩掉不会留下一个被下次启动误信的半截文件。
@@ -277,45 +340,52 @@ QString buildStyleSheet()
     else
         qWarning("Theme: style sheet resource %s missing (qrc not linked?)", kStyleResource);
     const QPair<const char *, const char *> tokens[] = {
-        {"{{accent}}", Theme::kAccent},
-        {"{{accentHover}}", Theme::kAccentHover},
-        {"{{accentPressed}}", Theme::kAccentPressed},
-        {"{{accentSoft}}", Theme::kAccentSoft},
-        {"{{window}}", Theme::kWindowBg},
-        {"{{surface}}", Theme::kSurface},
-        {"{{sidebar}}", Theme::kSidebarBg},
+        {"{{accent}}", theme::kAccent},
+        {"{{accentHover}}", theme::kAccentHover},
+        {"{{accentPressed}}", theme::kAccentPressed},
+        {"{{accentSoft}}", theme::kAccentSoft},
+        {"{{accentSoftDeep}}", theme::kAccentSoftDeep},
+        {"{{window}}", theme::kWindowBg},
+        {"{{zebra}}", theme::kListZebra},
+        {"{{canvas}}", theme::kCanvasBg},
+        {"{{surface}}", theme::kSurface},
+        {"{{sidebar}}", theme::kSidebarBg},
         {"{{hover}}", "#F0F1F4"},
-        {"{{border}}", Theme::kBorder},
-        {"{{borderStrong}}", Theme::kBorderStrong},
-        {"{{text}}", Theme::kText},
-        {"{{secondary}}", Theme::kTextSecondary},
-        {"{{muted}}", Theme::kTextMuted},
-        {"{{warning}}", Theme::kWarning},
-        {"{{success}}", Theme::kSuccess},
-        {"{{danger}}", Theme::kDanger},
-        {"{{dangerSoft}}", Theme::kDangerSoft},
+        {"{{border}}", theme::kBorder},
+        {"{{borderStrong}}", theme::kBorderStrong},
+        {"{{text}}", theme::kText},
+        {"{{secondary}}", theme::kTextSecondary},
+        {"{{muted}}", theme::kTextMuted},
+        {"{{warning}}", theme::kWarning},
+        {"{{success}}", theme::kSuccess},
+        {"{{danger}}", theme::kDanger},
+        {"{{dangerSoft}}", theme::kDangerSoft},
     };
     for (const auto &t : tokens)
         s.replace(QLatin1String(t.first), QLatin1String(t.second));
 
-    const QColor arrowColor(Theme::kTextSecondary);
+    const QColor arrowColor(theme::kTextSecondary);
     s.replace(QLatin1String("{{arrowDown}}"), arrowUrl(QStringLiteral("chevronDown"), arrowColor, 10));
     s.replace(QLatin1String("{{arrowUp}}"), arrowUrl(QStringLiteral("chevronUp"), arrowColor, 8));
     // 勾选框的选中对勾：accent 底上的白 check（原生样式在 QSS 接管下画不出勾选态，见 style.qss indicator 段注释；同箭头机制现画 + 落盘缓存）
     s.replace(QLatin1String("{{checkMark}}"),
-              arrowUrl(QStringLiteral("check"), QColor(Theme::kSurface), 11));
+              arrowUrl(QStringLiteral("check"), QColor(theme::kSurface), 11));
     // 禁用+勾选：45% 透明对勾（iconDual 禁用态同口径）
     s.replace(QLatin1String("{{checkMarkDisabled}}"),
-              arrowUrl(QStringLiteral("check"), QColor(Theme::kTextMuted), 11));
+              arrowUrl(QStringLiteral("check"), QColor(theme::kTextMuted), 11));
     s.replace(QLatin1String("{{radioDot}}"),
-              pixmapUrl(QStringLiteral("dot-%1-8").arg(QColor(Theme::kAccent).name().mid(1)),
-                        radioDotPixmap(QColor(Theme::kAccent), 8)));
+              pixmapUrl(QStringLiteral("dot-%1-8").arg(QColor(theme::kAccent).name().mid(1)),
+                        radioDotPixmap(QColor(theme::kAccent), 8)));
+    // 禁用+勾选：灰点（同 checkMarkDisabled 口径，别让灰底上还亮着一颗 accent 圆点）
+    s.replace(QLatin1String("{{radioDotDisabled}}"),
+              pixmapUrl(QStringLiteral("dot-%1-8").arg(QColor(theme::kTextMuted).name().mid(1)),
+                        radioDotPixmap(QColor(theme::kTextMuted), 8)));
     return s;
 }
 
 } // namespace
 
-QIcon Theme::icon(const QString &name, int px, const QColor &color)
+QIcon theme::icon(const QString &name, int px, const QColor &color)
 {
     // color 无效 = 自动取色（autoIconColor，未登记回退墨色）；⚠️ 缓存键必须用解析后的颜色：无效 QColor 的 name() 是 #000000，会跟显式黑色撞键。
     const QColor sema = autoIconColor(name);
@@ -331,7 +401,7 @@ QIcon Theme::icon(const QString &name, int px, const QColor &color)
     return cache.value(key);
 }
 
-QIcon Theme::iconDual(const QString &name, int px, const QColor &normal, const QColor &disabled)
+QIcon theme::iconDual(const QString &name, int px, const QColor &normal, const QColor &disabled)
 {
     static QHash<QString, QIcon> cache;
     // normal 无效 = 自动取色（语义色表），与 icon() 同一条规则；disabled 恒为调用方给的灰。
@@ -350,7 +420,7 @@ QIcon Theme::iconDual(const QString &name, int px, const QColor &normal, const Q
     return cache.value(key);
 }
 
-QPushButton *Theme::iconButton(const QString &iconKey, const QString &tip, int side, int iconPx)
+QPushButton *theme::iconButton(const QString &iconKey, const QString &tip, int side, int iconPx)
 {
     auto *b = new QPushButton;
     b->setIcon(icon(iconKey, iconPx));
@@ -363,7 +433,7 @@ QPushButton *Theme::iconButton(const QString &iconKey, const QString &tip, int s
     return b;
 }
 
-QPushButton *Theme::glyphButton(const QString &iconKey, const QString &text, const QString &tip)
+QPushButton *theme::glyphButton(const QString &iconKey, const QString &text, const QString &tip)
 {
     auto *b = new QPushButton(text);
     b->setIcon(icon(iconKey, 15));
@@ -373,7 +443,7 @@ QPushButton *Theme::glyphButton(const QString &iconKey, const QString &text, con
     return b;
 }
 
-QPushButton *Theme::accentButton(const QString &iconKey, const QString &text, const QString &tip)
+QPushButton *theme::accentButton(const QString &iconKey, const QString &text, const QString &tip)
 {
     auto *b = new QPushButton(text);
     // 强调底上的图标必须是白色；但禁用态底色会变成浅灰，白图标会「消失」，禁用态要换灰。
@@ -388,7 +458,7 @@ QPushButton *Theme::accentButton(const QString &iconKey, const QString &text, co
     return b;
 }
 
-void Theme::apply(QApplication *app)
+void theme::apply(QApplication *app)
 {
     QFont font(QStringLiteral("Microsoft YaHei UI"), 9);
     app->setFont(font);
@@ -436,7 +506,7 @@ WheelGuard g_wheelGuard;
 WheelGuard g_strictWheelGuard{true};
 }
 
-void Theme::applyWheelGuard(QWidget *root)
+void theme::applyWheelGuard(QWidget *root)
 {
     for (QComboBox *box : root->findChildren<QComboBox *>())
         box->installEventFilter(&g_wheelGuard);
@@ -444,7 +514,7 @@ void Theme::applyWheelGuard(QWidget *root)
         spin->installEventFilter(&g_wheelGuard);
 }
 
-void Theme::applyStrictComboWheelGuard(QWidget *root)
+void theme::applyStrictComboWheelGuard(QWidget *root)
 {
     for (QComboBox *box : root->findChildren<QComboBox *>())
         box->installEventFilter(&g_strictWheelGuard);

@@ -445,22 +445,6 @@ int outFormatQuality(OutFileFormat v)
     return -1;
 }
 
-QString subdirModeName(SubdirMode v)
-{
-    switch (v) {
-    case SubdirMode::None: return "不建立子目录";
-    case SubdirMode::Create: return "建立一个子目录";
-    case SubdirMode::New: return "新建一个子目录";
-    }
-    return "不建立子目录";
-}
-
-QString fileNameModeName(FileNameMode v)
-{
-    return v == FileNameMode::New ? "保存一个新的马赛克图"
-                                  : "覆盖当前的马赛克图";
-}
-
 QString splitUnitName(SplitUnit v)
 {
     switch (v) {

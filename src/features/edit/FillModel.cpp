@@ -3,29 +3,35 @@
 //   lama_fp32.onnx (Carve 移植 big-lama, Apache-2.0) —— 定死 512×512 输入，
 //       image = RGB/255 float32 CHW，mask = {0,1} float32（1 = 修补区），
 //       output [1,3,512,512] 0..255 float，洞外逐字节等于输入。
-//   lama_fp32.onnx (Carve 移植 big-lama, Apache-2.0) —— 定死 512×512 输入，
-//       image = RGB/255 float32 CHW，mask = {0,1} float32（1 = 修补区），
-//       output [1,3,512,512] 0..255 float，洞外逐字节等于输入。
 //   migan512.onnx (imagingforgood, Apache-2.0) —— UINT8 进出、HWC 之外的 CHW 排布、
 //       尺寸任意（实测 300×200 也通），掩码约定**反着**：0 = 修补区，255 = 保留。
 //   mat_places512_single.onnx (HF Acly/MAT 镜像官方 MAT Places512 权重, ⚠️ CC BY-NC 非商用)
 //       —— IO 与 lama_fp32 完全同口径（定死 512×512、float 进出、mask {0,1}、洞外=输入），
-//       走 onnxruntime_cpu.dll 专用 CPU 运行时（DML init 实测 E_INVALIDARG，主 dll CPU EP
-//       有偏差风险，同 AOT/动漫处理）。
+//       DML init 实测 E_INVALIDARG ⇒ 先试 DirectML，失败落 CPU。
+//   biglama_sf.onnx (HF smile-forge/big-lama-onnx 固定副本 Craftimon/big-lama-onnx,
+//       Apache-2.0)：动态 H/W（8 倍数）、float 进出，输入 rgb/mask、输出 inpainted
+//       （0..1，图内已合成洞外像素），mask 1=洞。Fourier 的 FFT 改写成 matmul ⇒ CPU/GPU
+//       都能跑；引擎沿用 512² 窗口喂图，输出 ×255 后只写洞内。DML 在 Reshape 节点实测失败，
+//       先试 DirectML、失败落 CPU；IMTOOL_FILLMODEL_DEVICE 可强制指定设备。
 //   ⚠️ lama/manga/mat 三件常驻为 weight-fp16 dequant 版（tools/superres/inpaint_dequant.py：
 //       大权重张量存 fp16 + Cast 回 fp32，计算图不动；体积约减半，实测洞内 PSNR
 //       manga 116dB / lama 62dB / mat 168dB，CPU 速度不变；超 fp16 上限的 BN 统计与
 //       <16384 元素的小张量保持 fp32——溢出与 eps 舍零是两个已踩过的坑）。
-// 五档 AI 模型都只把洞内像素写回（洞外一字节不动，与 Texture2 同口径），alpha 通道原样保留。
+// 六档 AI 模型都只把洞内像素写回（洞外一字节不动，与 Texture2 同口径），alpha 通道原样保留。
+// 设备与运行时统一由 infer::DevicePlan 决定（见 aiDevicePreference），
+// 会话一律是 infer::OnnxSession —— 本文件不再自管任何 OrtApi / dll 句柄。
 
 #include "features/edit/Inpaint.h"
+#include "features/edit/InpaintInternal.h"
 
-#include "features/superres/Onnx.h"
+#include "infer/DevicePlan.h"
+#include "infer/OnnxSession.h"
 #include "features/superres/SuperRes.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
@@ -34,16 +40,8 @@
 
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 #include <memory>
 #include <random>
-
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
 #include "onnxruntime_c_api.h"
 
@@ -107,7 +105,10 @@ QRect planAuxHole(const QRect &main, int w, int h, int dimCap)
 {
     const int shortSide = std::min(w, h);
     const QPoint c = main.center();
-    std::mt19937 rng(std::random_device{}());
+    // 种子只由输入几何决定：随机化只让结果与门禁日志不可复现，位置分布并不需要随机。
+    std::mt19937 rng(quint32(main.x()) * 73856093u ^ quint32(main.y()) * 19349663u
+                     ^ quint32(w) * 83492791u ^ quint32(h) * 2654435761u
+                     ^ quint32(dimCap) * 40503u);
 
     const int aw = std::clamp(int(shortSide * 0.02), 24, std::max(24, main.width() / 3));
     const int ah = std::clamp(int(shortSide * 0.02), 24, std::max(24, main.height() / 3));
@@ -230,15 +231,18 @@ void resizeMaskU8(const uchar *src, int sstride, int sw, int sh,
 
 // 会话缓存：模型只在首次用到时加载；removeRegion 都在同一个 QtConcurrent 工作线程里
 // 顺序执行，锁只为「万一并发」兜底，不追求读并行。
-// ⚠️ 驻留上限（内存优化）：五档模型权重都不小（lama/漫画 ~210MB、mat ~280MB fp32），
-//    以前一经使用就常驻到进程退出，五档都试一遍 ≈ 850MB+。现在进程内**最多驻留一个
-//    模型的会话**（LRU-1）+ 同档闲置超时也释放（见 evictStale）。重复用同一档零开销；
-//    换档/闲置后重建多花一次模型加载（1~2s，相对一次推理本身秒级～几十秒可接受）。
+// ⚠️ 驻留上限（内存优化）：六档模型权重都不小（lama/漫画 ~210MB、mat ~280MB fp32），
+//    以前一经使用就常驻到进程退出，六档都试一遍 ≈ 1GB+。现在进程内**最多驻留一个
+//    模型的会话**（换档即释放）+ 同档闲置超时释放（见 evictStale）+ 界面空闲定时/切页
+//    调 releaseModelSessions() 清空。换档/闲置后重建多花一次模型加载（1~2s，相对一次
+//    推理本身秒级～几十秒可接受）。
+// ⚠️ 槽里放 shared_ptr：工作线程推理期间攥着一份，空闲释放只清缓存引用，不会把在途
+//    会话拆掉（与 superres 的 SessionCache 同口径）。
 constexpr qint64 kSessionIdleMs = 10 * 60 * 1000;
 
 struct ModelSlot
 {
-    std::unique_ptr<superres::OnnxSession> s;
+    std::shared_ptr<infer::OnnxSession> s;
     bool gpu = false;          // 会话最终是否跑在 DML 上（OnnxSession::dmlActive）
     bool gpuDisabled = false;  // LaMa：DML 建会话成功但 Run 失败 → 本进程后续只用 CPU
                                //（进程级事实，evictStale 释放会话也不清它）
@@ -249,13 +253,18 @@ struct ModelSessions
 {
     QMutex mutex;
     ModelSlot lama;
-    ModelSlot migan;   // aot/anime 不设主 dll 会话槽，原因见 ensureSession
+    ModelSlot bigLama;
+    ModelSlot migan;
+    ModelSlot aot;     // aot 恒走 CPU；anime / big-lama / mat 独显优先（见 ensureSession）
+    ModelSlot anime;
+    ModelSlot mat;
 };
 
 ModelSessions &sessions()
 {
-    static ModelSessions s;
-    return s;
+    // 进程退出不析构：DML 会话在静态析构期释放会卡住退出（见 Pipelines.cpp 的 upscalerCache）
+    static ModelSessions *s = new ModelSessions;
+    return *s;
 }
 
 // 在 models 根候选（superres::defaultModelRoots）下找 <root>/inpaint/<file>。
@@ -270,8 +279,46 @@ QString findModelFile(const QString &file)
     return QString();
 }
 
+// 各档 AI 抹除的设备偏好（统一由 DevicePlan 的档位表达）：
+//   LaMa / MI-GAN —— Auto：独显 → 核显 → CPU，Run 中途失败由会话自己降到下一档；
+//   big-lama —— Discrete：DML 的 Reshape 节点实测失败，先试 DML 再落 CPU；
+//   AOT      —— Cpu；
+//   动漫     —— Discrete：独显优先，失败落 CPU；
+//   MAT      —— Discrete：DML init 报 E_INVALIDARG，先试 DML 再落 CPU。
+// 全项目只有一套 DML 版运行时；CPU EP 与旧 pypi 版逐字节一致（samplebench 6 组 sha256 实测）。
+infer::DevicePreference aiDevicePreference(RemoveMode mode)
+{
+    switch (mode) {
+    case RemoveMode::AiAot:     return infer::DevicePreference::Cpu;
+    case RemoveMode::AiAnime:   return infer::DevicePreference::Discrete;
+    case RemoveMode::AiBigLama: return infer::DevicePreference::Discrete;
+    case RemoveMode::AiMat:     return infer::DevicePreference::Discrete;
+    default:                    return infer::DevicePreference::Auto;
+    }
+}
+
+// 各档模型的输入/输出名（模型级口径，集中一处；改档只动这张表）。
+struct ModelIo
+{
+    const char *image;
+    const char *mask;
+    const char *out;
+};
+
+ModelIo modelIo(RemoveMode mode)
+{
+    switch (mode) {
+    case RemoveMode::AiBigLama: return {"rgb", "mask", "inpainted"};
+    case RemoveMode::AiMigan:   return {"image", "mask", "result"};
+    case RemoveMode::AiAot:     return {"image", "mask", "painted_image"};
+    case RemoveMode::AiAnime:   return {"image", "mask", "inpainted"};
+    default:                    return {"image", "mask", "output"};   // LaMa / MAT
+    }
+}
+
 // 确保对应会话就绪。失败时 error 给出原因（模型缺失 / 运行时缺失 / 会话创建失败）。
-bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, QString *error)
+bool ensureSession(RemoveMode mode, std::shared_ptr<infer::OnnxSession> *out,
+                   bool *gpuOut, QString *error)
 {
     ModelSessions &s = sessions();
     QMutexLocker lock(&s.mutex);
@@ -282,20 +329,33 @@ bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
         slot = &s.lama;
         file = "lama_fp32.onnx";
         break;
+    case RemoveMode::AiBigLama:
+        slot = &s.bigLama;
+        file = "biglama_sf.onnx";
+        break;
     case RemoveMode::AiMigan:
         slot = &s.migan;
         file = "migan512.onnx";
         break;
-    // ⚠️ AiAot/AiAnime 不建主 dll 会话：这两张图在 DML EP 上直接段错误（AOT 段错误、
-    //    漫画广播错，python 复现为算子异常），CPU 版 dll（onnxruntime_cpu.dll）执行正确
-    //    → 两档恒走 cpuRun（见 fillModel 统一分支）。MI-GAN 的 DML 已验证一致 → 走 GPU。
+    case RemoveMode::AiAot:
+        slot = &s.aot;
+        file = "aotgan.onnx";
+        break;
+    case RemoveMode::AiAnime:
+        slot = &s.anime;
+        file = "lama_manga.onnx";
+        break;
+    case RemoveMode::AiMat:
+        slot = &s.mat;
+        file = "mat_places512_single.onnx";
+        break;
     default:
         *error = QStringLiteral("非模型修补模式");
         return false;
     }
     if (slot->s && slot->s->ok()) {
         slot->lastUseMs = QDateTime::currentMSecsSinceEpoch();
-        *out = slot->s.get();
+        *out = slot->s;
         *gpuOut = slot->gpu;
         return true;
     }
@@ -305,19 +365,22 @@ bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
                                 "或跑 tools/superres/download_models.sh）").arg(file);
         return false;
     }
-    if (!superres::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
-        *error = superres::OnnxSession::lastError();
-        return false;
-    }
-    slot->s = std::make_unique<superres::OnnxSession>();
-    // 设备优先级（用户口径）：DML 优先，不可用回退纯 CPU。
-    // IMTOOL_FILLMODEL_DEVICE 可强制指定（排查用）；LaMa 一旦 Run 失败则本进程不再试 DML。
+    // 设备口径：IMTOOL_FILLMODEL_DEVICE 覆盖一切；否则一律按 aiDevicePreference 表，
+    // 参数页关掉 GPU 时 LaMa / big-lama / 动漫落 CPU（AOT 本就 CPU，MAT / MI-GAN 保留原口径）。
+    const QString appDir = QCoreApplication::applicationDirPath();
     QString device;
     if (const QString env = qEnvironmentVariable("IMTOOL_FILLMODEL_DEVICE"); !env.isEmpty())
         device = env;
+    else if (slot->gpuDisabled && (mode == RemoveMode::AiLama || mode == RemoveMode::AiBigLama
+                                   || mode == RemoveMode::AiAnime))
+        device = QStringLiteral("cpu");
     else
-        device = (mode == RemoveMode::AiLama && slot->gpuDisabled)
-            ? QStringLiteral("cpu") : QStringLiteral("dml");
+        device = infer::preferenceKey(aiDevicePreference(mode));
+    if (!infer::OnnxSession::prepareRuntime(appDir)) {
+        *error = infer::OnnxSession::lastError();
+        return false;
+    }
+    slot->s = std::make_shared<infer::OnnxSession>();
     if (!slot->s->create(path, device)) {
         *error = slot->s->error();
         slot->s.reset();
@@ -325,282 +388,82 @@ bool ensureSession(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, Q
     }
     slot->gpu = slot->s->dmlActive();
     slot->lastUseMs = QDateTime::currentMSecsSinceEpoch();
-    if (!slot->gpu && (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime)) {
-        // AOT/动漫落到主 dll 的 CPU EP（执行有偏差）→ 弃会话，让 fillModel 回退 CPU 版 dll
-        slot->s.reset();
-        *error = QStringLiteral("DML 不可用");
-        return false;
-    }
-    *out = slot->s.get();
+    *out = slot->s;
     *gpuOut = slot->gpu;
     return true;
 }
 
-// LaMa 的 DML 会话建成了但 Run 失败（个别驱动/算子实现差异）→ 丢掉它换 CPU 会话。
-// 改写模型在 CPU/DML 两侧数值一致，所以这里不必换模型文件。
-bool fallBackToCpu(RemoveMode mode, superres::OnnxSession **out, bool *gpuOut, QString *error)
+// LaMa / big-lama / 动漫的 GPU 会话 Run 失败（设备丢失 / 显存不足 / 个别驱动差异）后，
+// 会话已按候选序列自己降到 CPU —— 把「本进程这档不再试 GPU」记到槽上，下次建会话直接走 CPU。
+// 同档 CPU/GPU 输出实测最大差 1/255，回退不必换模型文件。
+void markGpuDisabled(RemoveMode mode)
 {
     ModelSessions &s = sessions();
     QMutexLocker lock(&s.mutex);
-    ModelSlot *slot = (mode == RemoveMode::AiLama) ? &s.lama : nullptr;
-    if (!slot) {
-        *error = QStringLiteral("非 LaMa 模式不支持 CPU 兜底");
-        return false;
+    ModelSlot *slot = nullptr;
+    switch (mode) {
+    case RemoveMode::AiBigLama: slot = &s.bigLama; break;
+    case RemoveMode::AiLama:    slot = &s.lama;    break;
+    case RemoveMode::AiMigan:   slot = &s.migan;   break;
+    case RemoveMode::AiAnime:   slot = &s.anime;   break;
+    default: return;
     }
-    slot->s.reset();
     slot->gpu = false;
     slot->gpuDisabled = true;
-    const QString path = findModelFile(QStringLiteral("lama_fp32.onnx"));
-    if (path.isEmpty()) {
-        *error = QStringLiteral("找不到模型 lama_fp32.onnx");
-        return false;
-    }
-    slot->s = std::make_unique<superres::OnnxSession>();
-    if (!slot->s->create(path, QStringLiteral("cpu"))) {
-        *error = slot->s->error();
-        slot->s.reset();
-        return false;
-    }
-    slot->lastUseMs = QDateTime::currentMSecsSinceEpoch();
-    *out = slot->s.get();
-    *gpuOut = false;
-    return true;
-}
-
-// ---- 漫画模型专用运行时 ----
-// ⚠️ NuGet DirectML 版 dll（onnxruntime.dll）对这张漫画图的 CPU/DML 执行都会输出黑洞，
-//    而 pypi CPU-only 版构建（onnxruntime_cpu.dll，同版本 1.24.4）执行正确（python 实测）。
-//    所以漫画档单独加载 CPU 版 dll，与主 dll 并存（各自 OrtApiBase，互不影响超分 GPU）。
-struct CpuSlot
-{
-    OrtSession *sess = nullptr;
-    qint64 lastUseMs = 0;
-};
-
-struct CpuRt
-{
-    QMutex mutex;
-    const OrtApi *api = nullptr;
-    OrtEnv *env = nullptr;
-    CpuSlot aot;
-    CpuSlot anime;
-    CpuSlot mat;
-    bool tried = false;
-    bool ok = false;
-    QString error;
-};
-
-CpuRt &cpuRt()
-{
-    static CpuRt s;
-    return s;
-}
-
-// AOT-GAN、漫画与 MAT 模型都走这个 CPU-only 运行时（NuGet DirectML 版 dll 的 CPU EP
-// 对 AOT/漫画执行有偏差、MAT 的 DML init 直接 E_INVALIDARG（transformer 图），pypi
-// CPU-only 构建对三者都正确——python 逐字节对照实测）。
-bool ensureCpu(const OrtApi **apiOut, QString *error)
-{
-    CpuRt &r = cpuRt();
-    QMutexLocker lock(&r.mutex);
-    // dll + env 只初始化一次；会话按模式各自懒建（见 ensureCpuSession）。
-    // ⚠️ 不能用「tried」拦截后续模式——AOT 先到会把漫画档误拒（首版踩过）。
-    if (r.ok && r.api) {
-        *apiOut = r.api;
-        return true;
-    }
-    if (r.tried) {
-        *error = r.error;
-        return false;
-    }
-    r.tried = true;
-#ifdef Q_OS_WIN
-    // 全路径加载（裸名走系统搜索顺序，samplebench 等非主程序目录会找不到）
-    const QString cpuDll = QCoreApplication::applicationDirPath()
-        + QStringLiteral("/onnxruntime_cpu.dll");
-    HMODULE hDll = ::LoadLibraryA(cpuDll.toLocal8Bit().constData());
-#else
-    void *hDll = nullptr;
-#endif
-    if (!hDll) {
-        r.error = QStringLiteral("加载 onnxruntime_cpu.dll 失败（AOT/动漫/MAT 档专用 CPU 运行时）");
-        *error = r.error;
-        return false;
-    }
-    // FARPROC → 函数指针要经过对象指针中转，直转触发 -Wcast-function-type（0 警告门禁）
-    const void *sym = reinterpret_cast<const void *>(::GetProcAddress(hDll, "OrtGetApiBase"));
-    auto getBase = reinterpret_cast<OrtApiBase *(*)(void)>(const_cast<void *>(sym));
-    const OrtApiBase *base = getBase ? getBase() : nullptr;
-    const OrtApi *api = base ? base->GetApi(ORT_API_VERSION) : nullptr;
-    if (!api) {
-        r.error = QStringLiteral("onnxruntime_cpu.dll 缺少 OrtGetApiBase/Api");
-        *error = r.error;
-        return false;
-    }
-    OrtStatus *st = api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "inpaint-cpu", &r.env);
-    if (st) {
-        r.error = QLatin1String(api->GetErrorMessage(st));
-        api->ReleaseStatus(st);
-        *error = r.error;
-        return false;
-    }
-    r.api = api;
-    r.ok = true;
-    *apiOut = api;
-    return true;
-}
-
-// 在已就绪的 CPU 运行时上建指定模型的会话（懒加载，失败置 error）
-bool ensureCpuSession(const OrtApi *api, OrtEnv *env, RemoveMode mode,
-                      OrtSession **sessOut, QString *error)
-{
-    CpuRt &r = cpuRt();
-    QMutexLocker lock(&r.mutex);
-    // 三档 CPU 专用模型的槽位与文件名分派（AOT / 漫画 / MAT）
-    struct CpuModelDef { const char *file; };
-    const CpuModelDef def = (mode == RemoveMode::AiAot) ? CpuModelDef{"aotgan.onnx"}
-        : (mode == RemoveMode::AiAnime) ? CpuModelDef{"lama_manga.onnx"}
-                                        : CpuModelDef{"mat_places512_single.onnx"};
-    CpuSlot *slot = (mode == RemoveMode::AiAot) ? &r.aot
-        : (mode == RemoveMode::AiAnime) ? &r.anime : &r.mat;
-    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    if (slot->sess) {
-        slot->lastUseMs = nowMs;
-        *sessOut = slot->sess;
-        return true;
-    }
-    const QString path = findModelFile(QString::fromUtf8(def.file));
-    if (path.isEmpty()) {
-        *error = QStringLiteral("找不到模型 %1").arg(QString::fromUtf8(def.file));
-        return false;
-    }
-    OrtSessionOptions *opts = nullptr;
-    OrtStatus *st = api->CreateSessionOptions(&opts);
-    if (st) {
-        *error = QLatin1String(api->GetErrorMessage(st));
-        api->ReleaseStatus(st);
-        return false;
-    }
-    // 禁用 CPU BFC arena：它只增不减，推理峰值会留成常驻内存（这正是「用完抹除内存
-    // 居高不下」的来源之一）。偶发推理场景下逐次堆分配的性能损失可忽略。
-    st = api->DisableCpuMemArena(opts);
-    if (st) {
-        *error = QLatin1String(api->GetErrorMessage(st));
-        api->ReleaseStatus(st);
-        api->ReleaseSessionOptions(opts);
-        return false;
-    }
-    const std::wstring wide = QDir::toNativeSeparators(path).toStdWString();
-    st = api->CreateSession(env, wide.c_str(), opts, &slot->sess);
-    api->ReleaseSessionOptions(opts);
-    if (st) {
-        *error = QLatin1String(api->GetErrorMessage(st));
-        api->ReleaseStatus(st);
-        return false;
-    }
-    slot->lastUseMs = nowMs;
-    *sessOut = slot->sess;
-    return true;
 }
 
 // ---- 会话驻留回收（evictStale） ----
 // 释放「非本次模式」的全部会话槽，以及本次模式闲置超过 kSessionIdleMs 的会话。
-// ⚠️ 锁序固定 sessions → cpuRt（所有加锁点都遵守，防死锁）。释放只发生在下一次
-//    fillModel 进入时——用完 AI 抹除就再也不碰的场景本次回收不了（算法层没有定时器）。
+// ⚠️ 这里只在下一次 fillModel 进入时跑；「跑完一次就再不碰」的情况由界面空闲定时 /
+//    切页调 releaseModelSessions() 兜底（见 EditPage::scheduleModelRelease）。
 void evictStale(RemoveMode mode)
 {
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    ModelSessions &s = sessions();
+    QMutexLocker lock(&s.mutex);
+    struct SlotRef
     {
-        ModelSessions &s = sessions();
-        QMutexLocker lock(&s.mutex);
-        for (ModelSlot *slot : {&s.lama, &s.migan}) {
-            const bool mine = (slot == &s.lama) ? (mode == RemoveMode::AiLama)
-                                               : (mode == RemoveMode::AiMigan);
-            if (!slot->s)
-                continue;
-            if (mine && nowMs - slot->lastUseMs < kSessionIdleMs)
-                continue;
-            slot->s.reset();
-        }
-    }
-    CpuRt &r = cpuRt();
-    QMutexLocker lock(&r.mutex);
-    for (CpuSlot *slot : {&r.aot, &r.anime, &r.mat}) {
-        const bool mine = (slot == &r.aot) ? (mode == RemoveMode::AiAot)
-            : (slot == &r.anime) ? (mode == RemoveMode::AiAnime)
-                                 : (mode == RemoveMode::AiMat);
-        if (!slot->sess)
+        ModelSlot *slot;
+        RemoveMode mode;
+    };
+    const SlotRef refs[] = {
+        {&s.lama, RemoveMode::AiLama},   {&s.bigLama, RemoveMode::AiBigLama},
+        {&s.migan, RemoveMode::AiMigan}, {&s.aot, RemoveMode::AiAot},
+        {&s.anime, RemoveMode::AiAnime}, {&s.mat, RemoveMode::AiMat},
+    };
+    for (const SlotRef &r : refs) {
+        if (!r.slot->s)
             continue;
-        if (mine && nowMs - slot->lastUseMs < kSessionIdleMs)
+        if (r.mode == mode && nowMs - r.slot->lastUseMs < kSessionIdleMs)
             continue;
-        r.api->ReleaseSession(slot->sess);
-        slot->sess = nullptr;
+        r.slot->s.reset();
     }
-}
-
-// AOT / 漫画模型推理：CHW 浮点画布（宽高已对齐 8 的倍数）→ inpainted/painted CHW float。
-bool cpuRun(RemoveMode mode, int cvW, int cvH, const std::vector<float> &imgChw,
-            const std::vector<float> &maskChw, std::vector<std::vector<float>> &outs,
-            QString *error)
-{
-    const OrtApi *api = nullptr;
-    OrtSession *sess = nullptr;
-    if (!ensureCpu(&api, error))
-        return false;
-    if (!ensureCpuSession(api, cpuRt().env, mode, &sess, error))
-        return false;
-
-    OrtMemoryInfo *mi = nullptr;
-    OrtStatus *st = api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &mi);
-    if (st) {
-        *error = QLatin1String(api->GetErrorMessage(st));
-        api->ReleaseStatus(st);
-        return false;
-    }
-    int64_t shpImg[4] = {1, 3, cvH, cvW};
-    int64_t shpMsk[4] = {1, 1, cvH, cvW};
-    OrtValue *vi = nullptr;
-    OrtValue *vm = nullptr;
-    OrtValue *vo = nullptr;
-    st = api->CreateTensorWithDataAsOrtValue(mi, const_cast<float *>(imgChw.data()),
-                                             sizeof(float) * imgChw.size(), shpImg, 4,
-                                             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &vi);
-    if (!st)
-        st = api->CreateTensorWithDataAsOrtValue(mi, const_cast<float *>(maskChw.data()),
-                                                 sizeof(float) * maskChw.size(), shpMsk, 4,
-                                                 ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &vm);
-    const char *inNames[] = {"image", "mask"};
-    const char *outNames[] = {(mode == RemoveMode::AiAot) ? "painted_image"
-                              : (mode == RemoveMode::AiMat) ? "output" : "inpainted"};
-    OrtValue *outVals[1] = {nullptr};
-    if (!st)
-        st = api->Run(sess, nullptr, inNames, &vi, 2, outNames, 1, outVals);
-    if (!st)
-        vo = outVals[0];
-    if (st) {
-        *error = QLatin1String(api->GetErrorMessage(st));
-        if (vi) api->ReleaseValue(vi);
-        if (vm) api->ReleaseValue(vm);
-        api->ReleaseMemoryInfo(mi);
-        api->ReleaseStatus(st);
-        return false;
-    }
-    const size_t plane = size_t(cvW) * size_t(cvH);
-    outs.assign(1, std::vector<float>(plane * 3));
-    float *src = nullptr;
-    api->GetTensorMutableData(vo, reinterpret_cast<void **>(&src));
-    for (size_t i = 0; i < plane * 3; ++i)
-        outs[0][i] = src[i];
-    if (vi) api->ReleaseValue(vi);
-    if (vm) api->ReleaseValue(vm);
-    if (vo) api->ReleaseValue(vo);
-    api->ReleaseMemoryInfo(mi);
-    return true;
 }
 
 } // namespace（查找/会话/缩放助手到此为止）
 
 } // namespace detail
+
+// 清空全部模型会话。界面空闲定时 / 切走编辑页时调 —— evictStale 只在下一次 fillModel
+// 进入时才回收，用户跑完一次就不管的话那几百 MB 会一直留着。
+// ⚠️ 在途推理安全：工作线程手里的 shared_ptr 会把会话活到本次推理结束。
+void detail::releaseModelSessions()
+{
+    ModelSessions &s = sessions();
+    QMutexLocker lock(&s.mutex);
+    for (ModelSlot *slot : {&s.lama, &s.bigLama, &s.migan, &s.aot, &s.anime, &s.mat})
+        slot->s.reset();
+}
+
+int detail::modelSessionCount()
+{
+    ModelSessions &s = sessions();
+    QMutexLocker lock(&s.mutex);
+    int n = 0;
+    for (ModelSlot *slot : {&s.lama, &s.bigLama, &s.migan, &s.aot, &s.anime, &s.mat})
+        n += (slot->s && slot->s->ok()) ? 1 : 0;
+    return n;
+}
 
 // ---- algo 层公开接口（Inpaint.h 声明） ----
 
@@ -611,6 +474,11 @@ QString lastInpaintModelError()
 }
 
 namespace detail {
+
+void setInpaintModelError(const QString &e)
+{
+    setModelError(e);
+}
 
 void resetInpaintModelError()
 {
@@ -670,14 +538,12 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
                      std::min(w, ux1 + margin + 1) - std::max(0, ux0 - margin),
                      std::min(h, uy1 + margin + 1) - std::max(0, uy0 - margin));
 
-    superres::OnnxSession *sess = nullptr;
-    bool sessGpu = false;              // 会话是否真跑在 DML 上
+    std::shared_ptr<infer::OnnxSession> sess;
+    bool sessGpu = false;              // 会话是否真跑在 GPU EP（DirectML）上
     QString why;
-    // AOT/动漫：先试主 dll 的 DML（独显/核显优先）；失败（无 DML）不清错误，
-    // 由统一分支回退 onnxruntime_cpu.dll（CPU 版，执行正确）。
-    if (!ensureSession(mode, &sess, &sessGpu, &why)
-        && mode != RemoveMode::AiAot && mode != RemoveMode::AiAnime
-        && mode != RemoveMode::AiMat) {
+    // 六档统一：设备偏好与运行时由 ensureSession 按 DevicePlan 的档位决定，
+    // 不再有「主 dll 失败再换 CPU 版 dll」的二次兜底。
+    if (!ensureSession(mode, &sess, &sessGpu, &why)) {
         setError(why);
         return false;
     }
@@ -699,11 +565,19 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
     const int kUint8 = ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8;
     std::vector<std::vector<float>> outs;
 
-    // 调试落盘（IMTOOL_FILLMODEL_DEBUG=1）：把模型实际吃到的输入/原始输出存成 PNG，
-    // 用来对齐接口（调试完可整体删除，不影响功能路径）。⚠️ 两个 lambda 对应两种真实数据
-    // 类型——把 uchar 缓冲转 (const float*) 来喂会越界读段错误（首版踩过）。
+    // 调试落盘（设了 IMTOOL_FILLMODEL_DEBUG 才落，不影响功能路径）：把模型实际吃到的输入 / 原始输出
+    // 存成 PNG，落在环境变量值指定的目录（空值 = 系统临时目录），用来对齐接口 —— tools/usercase.cpp
+    // 会回读其中的 CHW 张量。⚠️ 两个 lambda 对应两种真实数据排布：把 uchar 缓冲转 (const float*)
+    // 来喂会越界读段错误（首版踩过）；通道平面优先（CHW）的数据按交错（HWC）读会把三个平面
+    // 混采成灰噪 —— 平面优先的先转成交错再喂。
     const bool dbg = qEnvironmentVariableIsSet("IMTOOL_FILLMODEL_DEBUG");
-    auto dbgSaveU8 = [&](const char *name, const uchar *data, int w, int h, int ch, int stride) {
+    QString dbgDir = qEnvironmentVariable("IMTOOL_FILLMODEL_DEBUG");
+    if (dbgDir.isEmpty())
+        dbgDir = QDir::tempPath();
+    auto dbgFile = [&dbgDir](const QString &name, const char *ext) {
+        return QDir(dbgDir).filePath(QStringLiteral("dbg_%1.%2").arg(name, QLatin1String(ext)));
+    };
+    auto dbgSaveU8 = [&](const QString &name, const uchar *data, int w, int h, int ch, int stride) {
         if (!dbg)
             return;
         QImage im(w, h, QImage::Format_Grayscale8);
@@ -712,31 +586,30 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
             for (int x = 0; x < w; ++x)
                 line[x] = data[size_t(y) * size_t(stride) + size_t(x) * size_t(ch)];
         }
-        im.save(QString::fromUtf8("C:/Users/rain/AppData/Local/Temp/dbg_%1.png").arg(name));
+        im.save(dbgFile(name, "png"));
     };
-    auto dbgSaveRgb = [&](const char *name, const uchar *data, int w, int h, int stride) {
+    auto dbgSaveRgb = [&](const QString &name, const uchar *data, int w, int h, int stride) {
         if (!dbg)
             return;
         QImage im(data, w, h, stride, QImage::Format_RGB888);
-        im.save(QString::fromUtf8("C:/Users/rain/AppData/Local/Temp/dbg_%1.png").arg(name));
+        im.save(dbgFile(name, "png"));
     };
-    auto dbgSaveF32 = [&](const char *name, const float *data, int w, int h, int ch, int stride) {
+    // 通道平面优先（CHW，每平面 w×h 连排）的 u8 → 交错（HWC）后落盘。
+    auto dbgSavePlanes = [&](const QString &name, const uchar *data, int w, int h) {
         if (!dbg)
             return;
-        QImage im(w, h, QImage::Format_Grayscale8);
-        for (int y = 0; y < h; ++y) {
-            uchar *line = im.scanLine(y);
-            for (int x = 0; x < w; ++x)
-                line[x] = uchar(std::clamp(int(data[size_t(y) * size_t(stride)
-                                                       + size_t(x) * size_t(ch)] + 0.5f),
-                                            0, 255));
-        }
-        im.save(QString::fromUtf8("C:/Users/rain/AppData/Local/Temp/dbg_%1.png").arg(name));
+        const size_t plane = size_t(w) * size_t(h);
+        std::vector<uchar> hwc(plane * 3);
+        for (int c = 0; c < 3; ++c)
+            for (int i = 0; i < w * h; ++i)
+                hwc[size_t(i) * 3 + size_t(c)] = data[size_t(c) * plane + size_t(i)];
+        dbgSaveRgb(name, hwc.data(), w, h, w * 3);
     };
 
     if (mode == RemoveMode::AiLama || mode == RemoveMode::AiAnime || mode == RemoveMode::AiAot
-        || mode == RemoveMode::AiMat) {
-        // LaMa / LaMa漫画 / AOT-GAN / MAT：定死 512×512 输入（漫画版是动态尺寸，宽高需为 8 的倍数）。
+        || mode == RemoveMode::AiMat || mode == RemoveMode::AiBigLama) {
+        // LaMa/AOT/MAT 定死 512²；smile-forge big-lama 的图支持动态尺寸（8 倍数），这里
+        // 仍按 512² 窗口喂以对齐既有上下文/辅助洞口径；漫画版是动态尺寸（8 倍数）。
         // ⚠️⚠️ 实测结论：洞内容必须保持**原生分辨率**——任何重缩放（等比缩小或双向拉伸）
         // 都会让 LaMa 半保留洞内容（蓝占位洞只清掉一小条，python/C++ 双侧一致复现）；
         // 原生 512 窗口 + 补边则洞内完全重生成（蓝残留 0.000）。
@@ -790,9 +663,10 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
             }
         }
 
-        // 内容 = 窗口缩放到 wwS×whS（scale=1 且无取整差时直拷）。AOT 输出 0..1 → ×255。
-        // AOT 与漫画模型输出都是 0..1（其余 0..255）
-        const float outScale = (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime) ? 255.0f : 1.0f;
+        // 内容 = 窗口缩放到 wwS×whS（scale=1 且无取整差时直拷）。AOT/漫画/smile-forge
+        // big-lama 输出 0..1 → ×255，其余模型输出 0..255。
+        const float outScale = (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime
+                                || mode == RemoveMode::AiBigLama) ? 255.0f : 1.0f;
         std::vector<uchar> small(size_t(wwS) * size_t(whS) * 3, 0);
         std::vector<uchar> smallMask(size_t(wwS) * size_t(whS), 0);
         if (wwO == wwS && whO == whS) {
@@ -829,9 +703,10 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
                         pad.data() + size_t(offY + whS - 1) * cvW * 3, size_t(cvW) * 3);
         const QByteArray tag = (mode == RemoveMode::AiAnime) ? "anime"
             : (mode == RemoveMode::AiAot) ? "aot"
-            : (mode == RemoveMode::AiMat) ? "mat" : "lama";
-        dbgSaveRgb(("lama_rgb_" + std::string(tag.constData())).c_str(), pad.data(), cvW, cvH, cvW * 3);
-        dbgSaveU8(("lama_in_mask_" + std::string(tag.constData())).c_str(), padMask.data(), cvW, cvH, 1, cvW);
+            : (mode == RemoveMode::AiMat) ? "mat"
+            : (mode == RemoveMode::AiBigLama) ? "biglama" : "lama";
+        dbgSaveRgb(QStringLiteral("lama_rgb_") + tag, pad.data(), cvW, cvH, cvW * 3);
+        dbgSaveU8(QStringLiteral("lama_in_mask_") + tag, padMask.data(), cvW, cvH, 1, cvW);
 
         std::vector<float> imgChw(size_t(3) * cvW * cvH);
         for (int c = 0; c < 3; ++c)
@@ -842,63 +717,32 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
         for (int i = 0; i < cvW * cvH; ++i)
             maskChw[size_t(i)] = padMask[size_t(i)] ? 1.0f : 0.0f;
 
-        if (dbg) {   // 调试：把实际喂给模型的 CHW 浮点张量原样落盘（python 可逐字节复跑）
-            std::ofstream f("C:/Users/rain/AppData/Local/Temp/dbg_chw_" + std::string(tag.constData()) + ".bin",
-                            std::ios::binary);
-            f.write(reinterpret_cast<const char *>(imgChw.data()),
-                    std::streamsize(imgChw.size() * sizeof(float)));
-            f.write(reinterpret_cast<const char *>(maskChw.data()),
-                    std::streamsize(maskChw.size() * sizeof(float)));
-        }
-        bool ran = false;
-        if (sessGpu && sess) {
-            // DML 可用 → GPU 路径。输出名按模型：LaMa "output"、AOT "painted_image"、MI-GAN "inpainted"。
-            const std::string outName = (mode == RemoveMode::AiLama) ? "output"
-                : (mode == RemoveMode::AiAot) ? "painted_image" : "inpainted";
-            std::vector<superres::OnnxSession::TensorDesc> feeds;
-            feeds.push_back({"image", {1, 3, cvH, cvW}, kFloat, imgChw.data()});
-            feeds.push_back({"mask", {1, 1, cvH, cvW}, kFloat, maskChw.data()});
-            if (sess->runGeneric(feeds, {outName}, outs) && !outs.empty()
-                && outs[0].size() >= size_t(3) * size_t(cvW) * size_t(cvH))
-                ran = true;
-            if (!ran)
-                outs.clear();   // DML 路径失败/输出异常 → 清空，走 CPU 兜底
-        }
-        if (!ran) {
-            if (mode == RemoveMode::AiAot || mode == RemoveMode::AiAnime
-                || mode == RemoveMode::AiMat) {
-                // 主 dll 的 CPU EP 对这两张图执行有偏差、MAT 的 DML init 直接失败
-                // → CPU 版 dll 兜底（pypi 同版本构建，python 实测执行正确）
-                QString why2;
-                if (!cpuRun(mode, cvW, cvH, imgChw, maskChw, outs, &why2)) {
-                    setError(why2);
-                    return false;
-                }
-            } else {
-                if (mode == RemoveMode::AiLama && sessGpu && sess) {
-                    // DML Run 失败：换 CPU 会话再跑一次，本进程后续直接用 CPU。
-                    QString why2;
-                    if (!fallBackToCpu(mode, &sess, &sessGpu, &why2)) {
-                        setError(why2);
-                        return false;
-                    }
-                }
-                if (!sess) {
-                    setError(QStringLiteral("模型会话不可用"));
-                    return false;
-                }
-                std::vector<superres::OnnxSession::TensorDesc> feeds;
-                feeds.push_back({"image", {1, 3, cvH, cvW}, kFloat, imgChw.data()});
-                feeds.push_back({"mask", {1, 1, cvH, cvW}, kFloat, maskChw.data()});
-                if (!sess->runGeneric(feeds, {"output"}, outs) || outs.empty()
-                    || outs[0].size() < size_t(3) * size_t(cvW) * size_t(cvH)) {
-                    setError(sess->error().isEmpty()
-                                 ? QStringLiteral("模型推理输出异常") : sess->error());
-                    return false;
-                }
+        if (dbg) {   // 调试：把实际喂给模型的 CHW 浮点张量原样落盘（python / usercase 可逐字节复跑）
+            QFile f(dbgFile(QStringLiteral("chw_") + tag, "bin"));
+            if (f.open(QIODevice::WriteOnly)) {
+                f.write(reinterpret_cast<const char *>(imgChw.data()),
+                        qsizetype(imgChw.size() * sizeof(float)));
+                f.write(reinterpret_cast<const char *>(maskChw.data()),
+                        qsizetype(maskChw.size() * sizeof(float)));
             }
         }
-        // CHW float → HWC u8 → 取内容区 →（必要时）放回原生分辨率（三档共用）
+        const ModelIo io = modelIo(mode);
+        std::vector<infer::OnnxSession::TensorDesc> feeds;
+        feeds.push_back({io.image, {1, 3, cvH, cvW}, kFloat, imgChw.data()});
+        feeds.push_back({io.mask, {1, 1, cvH, cvW}, kFloat, maskChw.data()});
+        // GPU 建成但 Run 中途失败（设备丢失 / 显存不足）→ 会话自己按候选序列降到下一档
+        // 重建再跑一次；降到 CPU 的事实回写到槽上，本进程这档不再反复试 GPU。
+        const bool ran = sess->runGenericWithFallback(feeds, {io.out}, outs) && !outs.empty()
+                         && outs[0].size() >= size_t(3) * size_t(cvW) * size_t(cvH);
+        if (!ran) {
+            // 会话已把候选序列试到底了（GPU → CPU / 专用运行时单档），再跑一遍没有意义
+            outs.clear();
+            setError(sess->error().isEmpty() ? QStringLiteral("模型推理输出异常") : sess->error());
+            return false;
+        }
+        if (sessGpu && !sess->gpuActive())
+            markGpuDisabled(mode);
+        // CHW float → HWC u8 → 取内容区 →（必要时）放回原生分辨率（除 MI-GAN 外五档共用）
         std::vector<uchar> filled(size_t(cvW) * size_t(cvH) * 3);
         for (int c = 0; c < 3; ++c)
             for (int i = 0; i < cvW * cvH; ++i) {
@@ -917,7 +761,7 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
         } else {
             back = std::move(filled);
         }
-        dbgSaveU8(("lama_out_" + std::string(tag.constData())).c_str(), back.data(), wwO, whO, 3, wwO * 3);
+        dbgSaveRgb(QStringLiteral("lama_out_") + tag, back.data(), wwO, whO, wwO * 3);
 
         // 只写洞内像素（洞外一字节不动），alpha 原样保留。
         // ⚠️ QRgb 是 0xAARRGGBB：qRgb(R,G,B) 才能对上——手写位或会 R/B 反（首版踩过）。
@@ -961,26 +805,33 @@ bool fillModel(QImage &img, const std::vector<quint8> &bits, int w, int h, Remov
             for (int x = ax0; x <= ax1; ++x)
                 mChw[size_t(y) * size_t(cw) + size_t(x)] = 0;
     }
-    dbgSaveU8("migan_in_image", imgChw.data(), cw, ch, 3, cw);
-    dbgSaveU8("migan_in_mask", mChw.data(), cw, ch, 1, cw);
+    dbgSavePlanes(QStringLiteral("migan_in_image"), imgChw.data(), cw, ch);
+    dbgSaveU8(QStringLiteral("migan_in_mask"), mChw.data(), cw, ch, 1, cw);
 
     if (dbg) {
-        std::ofstream f("C:/Users/rain/AppData/Local/Temp/dbg_chw_migan.bin", std::ios::binary);
-        f.write(reinterpret_cast<const char *>(imgChw.data()),
-                std::streamsize(imgChw.size() * sizeof(float)));
-        f.write(reinterpret_cast<const char *>(mChw.data()),
-                std::streamsize(mChw.size() * sizeof(float)));
+        QFile f(dbgFile(QStringLiteral("chw_migan"), "bin"));
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(reinterpret_cast<const char *>(imgChw.data()), qsizetype(imgChw.size()));
+            f.write(reinterpret_cast<const char *>(mChw.data()), qsizetype(mChw.size()));
+        }
     }
-    std::vector<superres::OnnxSession::TensorDesc> feeds;
+    std::vector<infer::OnnxSession::TensorDesc> feeds;
     feeds.push_back({"image", {1, 3, ch, cw}, kUint8, imgChw.data()});
     feeds.push_back({"mask", {1, 1, ch, cw}, kUint8, mChw.data()});
-    if (!sess->runGeneric(feeds, {"result"}, outs) || outs.empty()
+    if (!sess->runGenericWithFallback(feeds, {"result"}, outs) || outs.empty()
         || outs[0].size() < size_t(3) * size_t(cw) * size_t(ch)) {
         setError(sess->error().isEmpty()
                      ? QStringLiteral("MI-GAN 推理输出异常") : sess->error());
         return false;
     }
-    dbgSaveF32("migan_out", outs[0].data(), cw, ch, 3, cw);
+    if (sessGpu && !sess->gpuActive())
+        markGpuDisabled(mode);
+    if (dbg) {   // 输出是 0..255 浮点、通道平面优先：按下面写回的同一口径转成 u8 平面再落盘
+        std::vector<uchar> u8(outs[0].size());
+        for (size_t i = 0; i < u8.size(); ++i)
+            u8[i] = uchar(std::clamp(int(outs[0][i] + 0.5f), 0, 255));
+        dbgSavePlanes(QStringLiteral("migan_out"), u8.data(), cw, ch);
+    }
     // UINT8 输出经 runGeneric 转成了 float，写回时还原（qRgb 对齐 0xAARRGGBB，同 LaMa 路径）。
     // ⚠️ 输出与输入同排布：CHW（通道平面优先）——按 HWC 读会把三个平面混采成灰噪（首版踩过）。
     const size_t plane = size_t(cw) * size_t(ch);

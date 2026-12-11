@@ -1,680 +1,696 @@
 #include "features/improcess/ui/ImProcessPage.h"
 
+#include "features/improcess/ui/ImProcessWatermarkDialog.h"
+
 #include "core/config/AppConfig.h"
 #include "core/io/FileScan.h"
 #include "core/io/ImageIO.h"
 #include "core/util/Format.h"
 #include "ui/Theme.h"
 #include "ui/UiUtils.h"
+#include "ui/widgets/CanvasPane.h"
 #include "ui/widgets/CanvasInfoBar.h"
-#include "ui/widgets/OutputCard.h"
+#include "ui/widgets/ImageListPanel.h"
 #include "ui/widgets/ParamCard.h"
+#include "ui/widgets/CompareCanvas.h"
 
-#include <QAbstractButton>
 #include <QCheckBox>
-#include <QClipboard>
 #include <QComboBox>
 #include <QDir>
-#include <QFileDialog>
-#include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
-#include <QGuiApplication>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QMenu>
-#include <QScrollArea>
-#include <QButtonGroup>
-#include <QSaveFile>
-#include <QStackedWidget>
-#include <QSemaphore>
+#include <QRadioButton>
+#include <QResizeEvent>
 #include <QSet>
-#include <QSettings>
+#include <QShortcut>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
-#include <QToolButton>
+#include <QStackedWidget>
 #include <QTemporaryDir>
-#include <QTreeWidget>
-#include <QVector>
+#include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
-#include <QtConcurrent/QtConcurrentRun>
 #include <QtConcurrent/QtConcurrentMap>
+#include <QtConcurrent/QtConcurrentRun>
 
-#include <algorithm>
+#include <cmath>
 
 namespace {
 
-constexpr int kMaxParallel = 4;
+constexpr int kPreviewDebounceMs = 150;
+constexpr int kPreviewMaxSide = 2560;   // 预览只按显示尺寸解码，原图 8K 也不吃满内存
 
-// 右侧参数控制区宽度（EditPage 同款 300：固定宽，别让队列被挤）。
-constexpr int kControlWidth = 300;
-// 控制区标题行高 = EditPageInternal.h 的 kMiniBarHeight（两区第一条横带等高才齐平）。
-constexpr int kControlTitleHeight = 37;
-
-constexpr int kColCheck = 0;   // 勾选列：只有勾选的行参与预览/确认（新增行默认勾选）
-constexpr int kColFile = 1;
-constexpr int kColCurSize = 2;
-constexpr int kColCurBytes = 3;
-constexpr int kColOutSize = 4;
-constexpr int kColOutBytes = 5;
-constexpr int kColOutFormat = 6;
-constexpr int kColStatus = 7;
-
-// 数值列按 UserRole 排序（文本「1.2 MB」字典序会乱）；文件列 UserRole = 源路径。
-class RowItem : public QTreeWidgetItem
-{
-public:
-    using QTreeWidgetItem::QTreeWidgetItem;
-
-    bool operator<(const QTreeWidgetItem &other) const override
-    {
-        const int col = treeWidget() ? treeWidget()->sortColumn() : 0;
-        if (col >= kColCurSize && col <= kColOutBytes) {
-            const QVariant a = data(col, Qt::UserRole);
-            const QVariant b = other.data(col, Qt::UserRole);
-            if (a.isValid() && b.isValid())
-                return a.toLongLong() < b.toLongLong();
-        }
-        return QTreeWidgetItem::operator<(other);
-    }
+struct ImJob {
+    QString src;
+    QString dst;
+    QString archiveName;
+    algo::ImProcessParams params;
+    qint64 beforeBytes = 0;
+    int seq = 1;
+    int total = 1;
+    bool renameOnly = false;
+    bool move = false;
 };
 
-QString imageSizeText(const QSize &sz)
+// 摘要里的体积增减：只有「省了」才值得给百分比 —— 小图转大图能差出五位数的「增大 25720%」，
+// 那种数字除了占地方没有信息量，体积本身已经写在箭头右边了。
+QString sizeDelta(qint64 before, qint64 after)
 {
-    return sz.isValid() && !sz.isEmpty()
-               ? QStringLiteral("%1×%2").arg(sz.width()).arg(sz.height())
-               : QStringLiteral("—");
-}
-
-QString formatDisplayText(const QString &suffix)
-{
-    if (suffix == QLatin1String("jpg"))
-        return QStringLiteral("JPEG");
-    if (suffix == QLatin1String("webp"))
-        return QStringLiteral("WebP");
-    if (suffix == QLatin1String("png"))
-        return QStringLiteral("PNG");
-    return suffix.toUpper();
-}
-
-QString humanBytes(qint64 bytes)
-{
-    return bytes > 0 ? util::humanSize(bytes) : QStringLiteral("—");
+    if (before <= 0 || after <= 0)
+        return QString();
+    const double saved = (1.0 - double(after) / double(before)) * 100.0;
+    if (saved >= 0.5)
+        return ImProcessPage::tr("（节省 %1%）").arg(qRound(saved));
+    if (saved <= -0.5)
+        return ImProcessPage::tr("（增大）");
+    return ImProcessPage::tr("（体积持平）");
 }
 
 } // namespace
 
 ImProcessPage::ImProcessPage(QWidget *parent)
-    : WorkbenchPage(ImProcessPage::tr("图像处理"), parent)
+    : SidebarPage(ImProcessPage::tr("图像处理"), parent)
 {
     setShellModule(binder_.module());
-
-    // 版式（图像编辑/印章页同款三区骨架）：顶部功能标签栏 + 左队列右参数。
-    // 根布局全宽出血（基类定死），标签栏插在根布局第 0 行；下方内容边距由 buildWorkArea 补回。
 
     buildParamPages();
     buildActions();
     buildWorkArea();
-    binder_.captureDefaults();
     wireSignals();
 
+    binder_.captureDefaults();
     loadSettings();
-    refreshSummary();
-    updateCountLabel();
 }
 
-// 析构落在 OutputCard 完整可见处（见头文件注释）
+// 析构落在本 .cpp：QTemporaryDir 是不完整类型，隐式析构在这里才实例化得到。
 ImProcessPage::~ImProcessPage() = default;
 
 void ImProcessPage::loadInitialFiles(const QStringList &paths)
 {
-    addPaths(algo::expandImagePaths(paths));
+    files_->addPaths(algo::expandImagePaths(paths));
 }
 
-// ---------------------------------------------------------------- 参数卡
-
-void ImProcessPage::buildParamPages()
+void ImProcessPage::onPageDeactivated()
 {
-    // 右侧控制区（EditPage 同款配方）：固定宽 300、白底 + 左分割线、不套 Panel 盒。
-    controlArea_ = new QWidget;
-    controlArea_->setObjectName(QStringLiteral("ImProcessControlArea"));
-    controlArea_->setFixedWidth(kControlWidth);
-    auto *controlBox = new QVBoxLayout(controlArea_);
-    // ⚠️ 上边距 0 + 间距 0：标题行(37)与左栏表格标题行等高，卡片顶边与队列顶边齐平。
-    controlBox->setContentsMargins(12, 0, 12, 10);
-    controlBox->setSpacing(0);
-
-    controlTitle_ = new QLabel(ImProcessPage::tr("压缩"));   // 首个功能 tab 的名字
-    controlTitle_->setObjectName(QStringLiteral("ImProcessControlTitle"));
-    controlTitle_->setFixedHeight(kControlTitleHeight);
-    controlBox->addWidget(controlTitle_);
-
-    controlStack_ = new QStackedWidget;
-    controlBox->addWidget(controlStack_, 1);
-
-    // 卡片进页面的统一入口（EditPage 同款）：页要钉 objectName（裸 QWidget 会被全局
-    // 灰底规则刷灰），卡片 (Preferred, Maximum) 不许被栈拉高。
-    const auto newPage = [this](ParamCard *card) {
-        auto *page = new QWidget;
-        page->setObjectName(QStringLiteral("ImProcessControlPage"));
-        auto *pageBox = new QVBoxLayout(page);
-        pageBox->setContentsMargins(0, 0, 0, 0);
-        pageBox->setSpacing(0);
-        card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-        pageBox->addWidget(card);
-        pageBox->addStretch(1);
-        controlStack_->addWidget(ui::wrapParamScroll(page));
-        return page;
-    };
-
-    {
-        auto *card = new ParamCard(ImProcessPage::tr("压缩算法"));
-
-        // 四档平铺、互斥：档位自带全部编码参数，质量/颜色数不再暴露。
-        // 图标上文字下沿用「编辑方法」大按钮口径；短名进卡，全称与口径进 tooltip。
-        const auto makeAlgoBtn = [this](const QString &glyph, const QString &text,
-                                        const QString &tip) {
-            auto *b = new QToolButton;
-            b->setObjectName(QStringLiteral("EditMethodBtn"));
-            b->setText(text);
-            b->setIcon(theme::icon(glyph, 24, QColor(theme::kText)));
-            b->setIconSize(QSize(24, 24));
-            b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-            b->setCheckable(true);
-            b->setToolTip(tip);
-            b->setAccessibleName(text);
-            return b;
-        };
-        auto *tinyBtn = makeAlgoBtn(QStringLiteral("sparkle"), ImProcessPage::tr("TinyPNG"),
-                                    ImProcessPage::tr("TinyPNG 智能压缩：256 色调色板 + 误差扩散，输出 PNG"));
-        auto *losslessBtn = makeAlgoBtn(QStringLiteral("image"), ImProcessPage::tr("无损"),
-                                        ImProcessPage::tr("PNG 真无损重编码，颜色不变"));
-        auto *webpBtn = makeAlgoBtn(QStringLiteral("convert"), QStringLiteral("WebP"),
-                                    ImProcessPage::tr("WebP 有损压缩，固定质量 80"));
-        auto *jpegBtn = makeAlgoBtn(QStringLiteral("save"), QStringLiteral("JPEG"),
-                                    ImProcessPage::tr("JPEG 有损压缩，固定质量 85"));
-
-        algoGroup_ = new QButtonGroup(card);
-        algoGroup_->setExclusive(true);
-        algoGroup_->addButton(tinyBtn, int(algo::ImCompressAlgo::TinyPng));
-        algoGroup_->addButton(losslessBtn, int(algo::ImCompressAlgo::PngLossless));
-        algoGroup_->addButton(webpBtn, int(algo::ImCompressAlgo::Webp));
-        algoGroup_->addButton(jpegBtn, int(algo::ImCompressAlgo::Jpeg));
-        tinyBtn->setChecked(true);
-        card->addEvenRow({tinyBtn, losslessBtn, webpBtn, jpegBtn}, 4);
-
-        algoHint_ = card->addHint(QString());
-        algoHint_->setWordWrap(true);
-        refreshAlgoHint();
-        newPage(card);
-    }
-
-    {
-        auto *card = new ParamCard(ImProcessPage::tr("尺寸调整"));
-
-        // 调整方式先行：人先想「动不动尺寸、按什么动」，再填数 —— 四档互斥，未选中的输入置灰。
-        sizeMode_ = card->addComboRow(ImProcessPage::tr("调整方式"),
-                                      {ImProcessPage::tr("保持原尺寸"),
-                                       ImProcessPage::tr("按百分比缩放"),
-                                       ImProcessPage::tr("指定宽度"),
-                                       ImProcessPage::tr("指定高度")});
-        sizeMode_->setToolTip(ImProcessPage::tr("仅当前档可输入"));
-
-        const auto srow = card->addSlider(ImProcessPage::tr("缩放"), 20, 200, 100,
-                                          [this](int) { applyParamsFromUi(); });
-        scale_ = srow.slider;
-        scaleValue_ = srow.valueLabel;
-        scale_->setAccessibleName(ImProcessPage::tr("缩放比例"));
-        scale_->setToolTip(ImProcessPage::tr("每张各自缩放"));
-        scale_->setSingleStep(5);
-        scale_->setPageStep(20);
-        scaleValue_->setFixedWidth(
-            QFontMetrics(scaleValue_->font()).horizontalAdvance(QStringLiteral("200%")) + 2);
-
-        const auto halves = card->addHalfRow(6);
-        const auto makeSizeSpin = [](const QString &tip) {
-            auto *spin = new QSpinBox;
-            spin->setRange(0, 30000);
-            spin->setValue(0);
-            spin->setSpecialValueText(ImProcessPage::tr("—"));
-            spin->setToolTip(tip);
-            return spin;
-        };
-        halves.first->addWidget(new QLabel(ImProcessPage::tr("宽")));
-        outWidth_ = makeSizeSpin(ImProcessPage::tr("统一宽，高按比例"));
-        outWidth_->setAccessibleName(ImProcessPage::tr("输出宽度"));
-        halves.first->addWidget(outWidth_, 1);
-        halves.second->addWidget(new QLabel(ImProcessPage::tr("高")));
-        outHeight_ = makeSizeSpin(ImProcessPage::tr("统一输出高度，宽度按各图比例"));
-        outHeight_->setAccessibleName(ImProcessPage::tr("输出高度"));
-        halves.second->addWidget(outHeight_, 1);
-        outWidth_->setKeyboardTracking(false);
-        outHeight_->setKeyboardTracking(false);
-        newPage(card);
-    }
-
-    {
-        auto *card = new ParamCard(ImProcessPage::tr("格式转换"));
-
-        format_ = new QComboBox;
-        // 下拉项带 userData=枚举值（ParamBinder 按 data 模式存取 ini）；数值保留 1/2/3 兼容旧配置，
-        // 旧「保持原格式」档（0）findData 落空即落回出厂默认 JPEG。
-        format_->addItem(QStringLiteral("JPEG"), int(algo::ImOutFormat::Jpeg));
-        format_->addItem(QStringLiteral("PNG"), int(algo::ImOutFormat::Png));
-        format_->addItem(QStringLiteral("WebP"), int(algo::ImOutFormat::Webp));
-        format_->setCurrentIndex(0);   // 与默认压缩算法 TinyPNG 同步（下方 syncFormatFromAlgo 会再校准）
-        format_->setAccessibleName(ImProcessPage::tr("输出格式"));
-        format_->setToolTip(ImProcessPage::tr("与「压缩算法」是同一状态：换格式等于换算法"));
-        ParamCard::hugContents(format_);
-        {
-            auto *row = card->addRowLayout(4);
-            row->addWidget(new QLabel(ImProcessPage::tr("格式")));
-            row->addWidget(format_);
-            row->addStretch(1);
-        }
-
-        newPage(card);
-    }
-
-    {
-        // 输出卡（三档方式/后缀/目录）—— 三个功能 tab 共用这一份输出设置。
-        auto *card = new ParamCard(ImProcessPage::tr("输出"));
-        ui::OutputSpec spec;
-        spec.modeLabel = ImProcessPage::tr("输出方式");
-        spec.modes = {{ImProcessPage::tr("覆盖原图片"), false},
-                      {ImProcessPage::tr("原路径重命名"), false},
-                      {ImProcessPage::tr("指定路径"), true}};
-        spec.defaultMode = int(algo::ImOutputMode::RenameInPlace);
-        spec.suffixLabel = ImProcessPage::tr("后缀");
-        spec.suffixDefault = QStringLiteral("_out");
-        spec.suffixAccessibleName = ImProcessPage::tr("文件名后缀");
-        spec.dirAccessibleName = ImProcessPage::tr("输出目录");
-        spec.dirFallbackName = ImProcessPage::tr("图像处理输出");
-        spec.syncDirButton = [](QPushButton *btn, bool pick, const QString &dir) {
-            if (pick)
-                ui::syncDirButton(btn, dir, ImProcessPage::tr("输出"),
-                                  ImProcessPage::tr("源目录/图像处理输出"));
-            else
-                ui::syncDirButton(btn, QString(), ImProcessPage::tr("输出"),
-                                  ImProcessPage::tr("源目录"));
-        };
-        spec.hintText = [](int mode, const QString &sfx, bool) {
-            if (mode == int(algo::ImOutputMode::Overwrite))
-                return ImProcessPage::tr("直接写回源文件，不可撤销");
-            if (mode == int(algo::ImOutputMode::PickDir))
-                return ImProcessPage::tr("写到上面选的目录，原图不动");
-            return sfx.isEmpty() ? ImProcessPage::tr("后缀为空 → 会覆盖源文件")
-                                 : ImProcessPage::tr("写在源图旁：a.jpg → a%1.jpg").arg(sfx);
-        };
-        outCard_ = std::make_unique<ui::OutputCard>(card, spec);
-        outCard_->modeCombo()->setToolTip(ImProcessPage::tr("覆盖原图不可撤销"));
-        outCard_->suffixEdit()->setToolTip(ImProcessPage::tr("覆盖原图时不生效"));
-        outCard_->dirButton()->setToolTip(
-            ImProcessPage::tr("未选时写「图像处理输出」"));
-        newPage(card);
-    }
-
-    binder_.bindValue("algo",
-                      [this] { return algoGroup_->checkedId(); },
-                      [this](const QVariant &v) {
-                          const int id = v.toInt();
-                          for (QAbstractButton *b : algoGroup_->buttons()) {
-                              const bool on = algoGroup_->id(b) == id;
-                              b->blockSignals(true);
-                              b->setChecked(on);
-                              b->blockSignals(false);
-                          }
-                          refreshAlgoHint();
-                      });
-    binder_.bind("sizeMode", sizeMode_);
-    binder_.bind("scalePercent", scale_);
-    binder_.bind("outWidth", outWidth_);
-    binder_.bind("outHeight", outHeight_);
-    binder_.bind("suffix", outCard_->suffixEdit());
-    binder_.bind("outMode", outCard_->modeCombo());
-    binder_.bindPath("outDir", outCard_->pickedDirPtr());
-    syncFormatFromAlgo();
+    previewGen_++;   // 切走即作废在途试算
 }
 
 // ---------------------------------------------------------------- 操作区
 
 void ImProcessPage::buildActions()
 {
-    previewBtn_ = addAction(ImProcessPage::tr("预览处理"), QStringLiteral("eye"),
-                            ImProcessPage::tr("逐张试跑当前参数，尺寸/大小/格式写进表格"));
-    confirmBtn_ = addAction(ImProcessPage::tr("确认处理"), QStringLiteral("check"),
-                            ImProcessPage::tr("把预览结果写入输出位置（需先预览）"),
-                            /*accent=*/true);
-    // 本页确认钮走 barAction 描边样式（浅底蓝字）—— accentButton 配的白勾会隐身，
-    // 换成「常态 accent 蓝勾 / 禁用灰勾」（accentButton 的白图标是给蓝底实心钮用的）。
-    confirmBtn_->setIcon(theme::iconDual(QStringLiteral("check"), 15,
-                                         QColor(theme::kAccent), QColor(theme::kTextMuted)));
-
-    requireImagesFor({previewBtn_});
-    requireReadyFor(confirmBtn_, [this] { return previewValid_; });
+    runBtn_ = addAction(ImProcessPage::tr("开始处理"), QStringLiteral("run"),
+                        ImProcessPage::tr("按当前参数处理列表里的全部图片"));
+    addResetAction(ImProcessPage::tr("把全部参数恢复为出厂值。"));
+    requireImagesFor({runBtn_});
 }
 
 void ImProcessPage::buildWorkArea()
 {
-    table_ = new QTreeWidget;
-    table_->setHeaderLabels({ImProcessPage::tr("勾选"), ImProcessPage::tr("文件"),
-                             ImProcessPage::tr("当前尺寸"), ImProcessPage::tr("当前大小"),
-                             ImProcessPage::tr("处理后尺寸"), ImProcessPage::tr("处理后大小"),
-                             ImProcessPage::tr("处理后格式"), ImProcessPage::tr("状态")});
-    table_->setRootIsDecorated(false);
-    table_->setAlternatingRowColors(true);
-    table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    table_->setSortingEnabled(true);
-    table_->sortByColumn(kColFile, Qt::AscendingOrder);
-    table_->setColumnWidth(kColCheck, 44);
-    table_->setColumnWidth(kColFile, 220);
-    table_->setColumnWidth(kColCurSize, 90);
-    table_->setColumnWidth(kColCurBytes, 80);
-    table_->setColumnWidth(kColOutSize, 90);
-    table_->setColumnWidth(kColOutBytes, 80);
-    table_->setColumnWidth(kColOutFormat, 80);
-    table_->header()->setStretchLastSection(true);
-    table_->setContextMenuPolicy(Qt::CustomContextMenu);
+    // 左列三段照超分页版式：① 预览标题行 ② 列表⇄画布 ③ 图片列表标题行 + 信息展示区。
+    files_ = new ImageListPanel;
+    files_->setScopeSelectorVisible(false);
+    // 拖入就加图：列表接住拖放后把路径发过来（面板自己不加）。
+    files_->setDropForwarding(true);
+    // 列表底色跟预览画布一致（超分等页的紧凑条仍是白底）。
+    files_->setCanvasBackground(true);
+    // 左栏更宽：卡片放大、标题 11px 两行，选中只换背景、不弹悬浮提示。
+    files_->setLargeCards(true);
+    // 列表顺序就是输出顺序（ZIP/PDF 按它打包）：长按条目拖到新位置改序。
+    files_->setReorderEnabled(true);
 
-    // 队列工具条带（EditPage #EditMiniBar 同款：37 高、白底下边框、全宽出血）。
-    // 处理进度不再设进度条 —— 逐行状态直接写进表格（待预览 → 预览中… → 已预览/失败 → 完成）。
-    // ⚠️ 清空键的 accessibleName 固定「清除列表」—— 与各页文件列表共用同一契约名（actiongate 按它定位）。
-    auto *queueBar = new QWidget;
-    queueBar->setObjectName(QStringLiteral("ImProcessQueueBar"));
-    queueBar->setFixedHeight(kControlTitleHeight);
-    auto *queueRow = new QHBoxLayout(queueBar);
-    queueRow->setContentsMargins(10, 5, 10, 5);
-    queueRow->setSpacing(6);
-    auto *queueTitle = new QLabel(ImProcessPage::tr("处理队列"));
-    queueTitle->setObjectName(QStringLiteral("PanelTitle"));
-    queueTitle->setFixedHeight(theme::kHeadButtonHeight);
-    queueRow->addWidget(queueTitle);
+    canvas_ = new CompareCanvas;
+    // 对比态滚轮缩放当前图（相对倍率，见 CompareCanvas::wheelEvent）。
+    canvas_->setZoomEnabled(true);
+    canvas_->setFitMargin(0);
 
-    // 工具钮带语义图标（theme::icon 语义色：相框蓝/文件夹橙/垃圾桶红/扫帚红），与功能栏 tab 同配方。
-    const auto makeToolBtn = [](const QString &glyph, const QString &text, const QString &tip) {
-        auto *btn = new QPushButton(text);
-        btn->setIcon(theme::icon(glyph, 16));
-        btn->setIconSize(QSize(16, 16));
-        btn->setToolTip(tip);
-        btn->setAccessibleName(text);
-        return btn;
+    // ② 中部：默认列表；双击某张换成这张的前后对比（关闭键再换回来）。
+    leftStack_ = new QStackedWidget;
+    leftStack_->setObjectName(QStringLiteral("ImProcessLeftStack"));
+    leftStack_->addWidget(files_);
+    leftStack_->addWidget(canvas_);
+
+    // ① 预览标题行：口径同超分页预览窗格（kTallPaneHead、12px 内边距、标题墨迹下移 1）。
+    previewPane_ = new CanvasPane(ImProcessPage::tr("预览"), leftStack_);
+    previewPane_->setZoomControlsVisible(false);
+    previewPane_->setHeadHeight(theme::kTallPaneHead);
+    previewPane_->setHeadSpacing(0);
+    previewPane_->setHeadVShift(1);
+    previewPane_->setHeadPadding(12);
+
+    // 视图切换三钮：透镜 / 滑块 / 分屏，口径同超分页预览标题行（ViewModeBtn 30×30、20px 图标、
+    // 勾选态强调色底）。用户滚轮在画布上缩放当前图；没有预览时整组置灰。
+    viewRow_ = new QWidget;
+    viewRow_->setObjectName(QStringLiteral("ActionRow"));
+    auto *viewBox = new QHBoxLayout(viewRow_);
+    viewBox->setContentsMargins(0, 0, 0, 0);
+    viewBox->setSpacing(4);
+    auto makeViewBtn = [&](const QString &iconKey, const QString &acc) {
+        auto *b = new QToolButton;
+        b->setObjectName(QStringLiteral("ViewModeBtn"));
+        // 置灰态：勾选底改浅灰（只加在这组钮上，不动超分页同款钮）；图标颜色由
+        // syncViewButtons 按「勾选 / 置灰」现刷 —— 勾选态是强调色实底，图标必须切白。
+        b->setProperty("dimWhenDisabled", true);
+        b->setProperty("viewIconKey", iconKey);
+        b->setIcon(theme::icon(iconKey, 20, QColor(theme::kText)));
+        b->setIconSize(QSize(20, 20));
+        b->setCheckable(true);
+        b->setAccessibleName(acc);
+        b->setToolTip(acc);
+        b->setFixedSize(30, 30);
+        viewBox->addWidget(b);
+        viewBox->setAlignment(b, Qt::AlignVCenter);
+        return b;
     };
-    addImagesBtn_ = makeToolBtn(QStringLiteral("image"), ImProcessPage::tr("添加图片"),
-                                ImProcessPage::tr("加入处理队列"));
-    addFolderBtn_ = makeToolBtn(QStringLiteral("folder"), ImProcessPage::tr("添加文件夹"),
-                                ImProcessPage::tr("扫描一个文件夹（含子目录）里的全部图片加入队列"));
-    removeBtn_ = makeToolBtn(QStringLiteral("remove"), ImProcessPage::tr("移除所选"),
-                             ImProcessPage::tr("把表格里选中的行移出队列（不删文件）"));
-    removeBtn_->setEnabled(false);
-    clearBtn_ = makeToolBtn(QStringLiteral("clear"), ImProcessPage::tr("清空"),
-                            ImProcessPage::tr("清空处理队列（不删文件）"));
-    clearBtn_->setAccessibleName(ImProcessPage::tr("清除列表"));
-    countLabel_ = new QLabel;
-    countLabel_->setFixedHeight(theme::kHeadButtonHeight);
-    queueRow->addWidget(addImagesBtn_);
-    queueRow->addWidget(addFolderBtn_);
-    queueRow->addWidget(removeBtn_);
-    queueRow->addWidget(clearBtn_);
-    queueRow->addStretch(1);
-    queueRow->addWidget(countLabel_);
+    lensBtn_ = makeViewBtn(QStringLiteral("lens"), ImProcessPage::tr("透镜视图"));
+    sliderBtn_ = makeViewBtn(QStringLiteral("slider"), ImProcessPage::tr("滑块视图"));
+    sideBtn_ = makeViewBtn(QStringLiteral("sideView"), ImProcessPage::tr("分屏视图"));
+    sliderBtn_->setChecked(true);
+    // 关闭键单独一组：与三视图钮之间留一个空槽位。⚠️ 不能按「12px 间距」想 ——
+    // CanvasPane::normalizeHeadRow() 会把行内任何正间距折成整数个 30px 等宽槽位（空槽），
+    // 实际空档 = 30 + 两侧 4px 间隔 = 38。
+    viewBox->addSpacing(theme::kHeadSlotWidth);
+    previewPane_->addHeadWidget(viewRow_);
 
-    // 状态文字改由主窗口标题显示，不再占一行。
-    infoBar_ = new CanvasInfoBar(ImProcessPage::tr(
-        "点「添加图片」或把图片 / 文件夹拖进来；配好参数后先「预览处理」再「确认处理」"), this);
-    infoBar_->hide();
+    // 关闭预览：与同一行的透镜/滑块/分屏钮同一套观感（viewBtn 30×30、20px 单色字形、
+    // 无边框悬停底）；没有预览时置灰并换灰图标。字形用 closeBold（winClose 描边太细）。
+    closePreviewBtn_ = new QPushButton;
+    closePreviewBtn_->setProperty("viewBtn", true);
+    closePreviewBtn_->setIconSize(QSize(20, 20));
+    closePreviewBtn_->setFixedSize(30, 30);
+    closePreviewBtn_->setToolTip(ImProcessPage::tr("关闭预览，回到图片列表"));
+    closePreviewBtn_->setAccessibleName(ImProcessPage::tr("关闭预览"));
+    closePreviewBtn_->setCursor(Qt::PointingHandCursor);
+    previewPane_->addHeadWidget(closePreviewBtn_);
 
-    // 左列：工具条带 + 表格 + 汇总信息条（间距 0，齐平；表格全宽贴边 —— 与队列条带、
-    // ImageListPanel 同一出血语言，不再包一圈留白）。
+    // ③ 底部：图片列表标题行（数据钮由面板外置进来）+ 常驻信息展示区。
+    // 整块高度钉成超分页那条图片列表条（标题行 + 一行缩略图 + 边框/横滚条）——两页的
+    // 横向分割线落在同一条 y 上；用下限而不是定高，超长文件名换行时才不至于被裁掉。
+    auto *bottom = new QWidget;
+    bottom->setMinimumHeight(files_->compactStripHeight());
+    auto *bottomBox = new QVBoxLayout(bottom);
+    bottomBox->setContentsMargins(0, 0, 0, 0);
+    bottomBox->setSpacing(0);
+
+    auto *listBar = new QWidget;
+    listBar->setObjectName(QStringLiteral("ImProcessListBar"));
+    listBar->setFixedHeight(theme::kTallPaneHead);
+    auto *barRow = new QHBoxLayout(listBar);
+    barRow->setContentsMargins(12, 0, 12, 0);
+    barRow->setSpacing(8);   // 照超分紧凑条：竖线两侧各 8，按键不挤
+    files_->detachToolbarTo(barRow);   // 带上 QLabel 标题、四颗数据钮、视图钮、上下张、计数
+    bottomBox->addWidget(listBar);
+
+    auto *infoPane = new QWidget;
+    infoPane->setObjectName(QStringLiteral("ImProcessInfo"));
+    auto *infoBox = new QVBoxLayout(infoPane);
+    infoBox->setContentsMargins(12, 4, 12, 4);
+    infoBox->setSpacing(2);
+
+    infoName_ = new QLabel;
+    infoName_->setObjectName(QStringLiteral("ImProcessFileName"));
+    infoName_->setAccessibleName(ImProcessPage::tr("当前文件名"));
+    infoName_->setText(ImProcessPage::tr("尚未选择图片"));
+    infoName_->setWordWrap(true);
+    infoBox->addWidget(infoName_);
+
+    infoCurrent_ = new QLabel;
+    infoCurrent_->setObjectName(QStringLiteral("Hint"));
+    infoCurrent_->setAccessibleName(ImProcessPage::tr("当前图片信息"));
+    infoCurrent_->setText(ImProcessPage::tr("原图：尚未选择图片"));
+    infoCurrent_->setWordWrap(true);
+    infoBox->addWidget(infoCurrent_);
+
+    infoOutput_ = new QLabel;
+    infoOutput_->setObjectName(QStringLiteral("Hint"));
+    infoOutput_->setAccessibleName(ImProcessPage::tr("输出图片信息"));
+    infoOutput_->setText(ImProcessPage::tr("输出：—"));
+    infoOutput_->setWordWrap(true);
+    infoBox->addWidget(infoOutput_);
+
+    infoResult_ = new QLabel;
+    infoResult_->setObjectName(QStringLiteral("Hint"));
+    infoResult_->setAccessibleName(ImProcessPage::tr("处理结果信息"));
+    infoResult_->setTextFormat(Qt::RichText);
+    infoResult_->setWordWrap(true);
+    infoBox->addWidget(infoResult_);
+    bottomBox->addWidget(infoPane);
+
     auto *left = new QWidget;
     auto *leftBox = new QVBoxLayout(left);
     leftBox->setContentsMargins(0, 0, 0, 0);
     leftBox->setSpacing(0);
-    leftBox->addWidget(queueBar);
-    auto *tableWrap = new QWidget;
-    auto *tableBox = new QVBoxLayout(tableWrap);
-    tableBox->setContentsMargins(0, 0, 0, 0);
-    tableBox->addWidget(table_);
-    leftBox->addWidget(tableWrap, 1);
+    leftBox->addWidget(previewPane_, 1);
+    leftBox->addWidget(bottom);
 
-    // ---- 顶部功能标签栏（EditPage toolTab 同款）：tab 居左，右端「预览 / 确认」。
-    // 两颗按钮经基类 addAction 建出并登记（actionButtons() 契约不变），这里放进栏内。
-    toolBar_ = new QWidget;
-    toolBar_->setObjectName(QStringLiteral("ImProcessToolBar"));
-    auto *barRow = new QHBoxLayout(toolBar_);
-    barRow->setContentsMargins(10, 8, 10, 8);   // 与 EditToolBar 逐项一致（含 QSS 的 toolTab 尺寸）
-    barRow->setSpacing(6);
+    buildSinglePaneWorkArea(left, files_);
+    setPreviewOpen(false);
 
-    const struct TabDef {
-        const char *glyph;
-        const char *text;
-    } tabs[] = {
-        {"compress", "压缩"},
-        {"ruler", "尺寸调整"},
-        {"convert", "格式转换"},
-        {"save", "输出"},
-    };
-    funcGroup_ = new QButtonGroup(toolBar_);
-    funcGroup_->setExclusive(true);
-    int tabId = 0;
-    for (const TabDef &def : tabs) {
-        auto *btn = new QPushButton(ImProcessPage::tr(def.text));
-        btn->setCheckable(true);
-        btn->setChecked(tabId == 0);
-        btn->setProperty("toolTab", true);
-        btn->setIconSize(QSize(20, 20));
-        btn->setCursor(Qt::PointingHandCursor);
-        btn->setStyleSheet(QString());   // 外观交给 QSS（toolTab）
-        btn->setAccessibleName(ImProcessPage::tr(def.text));
-        // 彩色图标（语义色表见 Theme autoIconColor）；选中态不换色，toolTab 的勾选高亮足够表意
-        btn->setIcon(theme::icon(QString::fromLatin1(def.glyph), 20));
-        funcGroup_->addButton(btn, tabId++);
-        barRow->addWidget(btn);
+    // 状态文字只走主窗口标题（不占行）：空态提示 + 每次处理结果的短摘要。
+    statusBar_ = new CanvasInfoBar(ImProcessPage::tr("点「添加图片」或把图片 / 文件夹拖进来"), this);
+    statusBar_->hide();
+}
+
+void ImProcessPage::setPreviewOpen(bool on)
+{
+    previewOpen_ = on;
+    if (leftStack_)
+        leftStack_->setCurrentWidget(on ? static_cast<QWidget *>(canvas_)
+                                       : static_cast<QWidget *>(files_));
+    if (closePreviewBtn_) {
+        closePreviewBtn_->setEnabled(on);
+        closePreviewBtn_->setIcon(
+            theme::icon(QStringLiteral("closeBold"), 20,
+                        QColor(on ? theme::kText : theme::kTextMuted)));
     }
-    barRow->addStretch(1);
+    // 预览态左栏是画布，列表管理钮置灰；左右切换键保留，用来换图。
+    files_->setHeaderActionsEnabled(!on);
+    files_->balanceHeaderNav();
+    syncViewButtons();
+}
 
-    // 栏内按钮走 barAction 外观（与 toolTab 同套几何；确认已带 accent 属性 → 强调色文字）。
-    previewBtn_->setProperty("barAction", true);
-    confirmBtn_->setProperty("barAction", true);
-    for (QPushButton *b : {previewBtn_, confirmBtn_})
-        b->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    barRow->addWidget(previewBtn_);
-    barRow->addWidget(confirmBtn_);
+void ImProcessPage::resizeEvent(QResizeEvent *event)
+{
+    WorkbenchPage::resizeEvent(event);
+    if (files_)
+        files_->balanceHeaderNav();
+}
 
-    // 全宽出血：插到基类根布局第 0 行（工作区在其下）
-    if (auto *root = qobject_cast<QVBoxLayout *>(layout()))
-        root->insertWidget(0, toolBar_);
-
-    // 下半部：左队列右参数，边界只靠控制区的左分割线（EditPage 同款，不再有盒套盒）。
-    auto *body = new QHBoxLayout;
-    body->setContentsMargins(0, 0, 0, 0);
-    body->setSpacing(0);
-    body->addWidget(left, 1);
-    body->addWidget(controlArea_);
-    workArea()->addLayout(body, 1);
+void ImProcessPage::syncViewButtons()
+{
+    // 图标口径与超分/马赛克/拼图页一致：勾选 = 白图标压强调色实底，未勾 = 主文字色，
+    // 无预览置灰 = 弱化灰（单色 QIcon 在 setEnabled(false) 后几乎不淡化，必须换图）。
+    for (QToolButton *b : {lensBtn_, sliderBtn_, sideBtn_}) {
+        if (!b)
+            continue;
+        b->setEnabled(previewOpen_);
+        const QColor c = !previewOpen_ ? QColor(theme::kTextMuted)
+                        : b->isChecked() ? QColor(Qt::white) : QColor(theme::kText);
+        b->setIcon(theme::icon(b->property("viewIconKey").toString(), 20, c));
+    }
 }
 
 // ---------------------------------------------------------------- 接线
 
 void ImProcessPage::wireSignals()
 {
-    setBatchTargets({previewBtn_, confirmBtn_});
-
+    setBatchTargets({runBtn_, resetAction()}, files_);
     setupParamSaving();
+    setupParamDebounce(kPreviewDebounceMs);
+    connect(this, &WorkbenchPage::paramSettled, this, &ImProcessPage::requestPreview);
 
-    // 参数一动：落盘防抖 + 预览作废（确认键随之灰掉，必须重新预览）。
+    // 任何参数一动：按档位置灰、预览随防抖重算（落盘由 touchParams 管）。
     const auto onParamChange = [this] {
+        if (binder_.isLoading())
+            return;
+        applyParamsFromUi();
+        refreshEnabled();
+        refreshFormatHint();
         touchParams();
-        refreshParamEnabled();
-        invalidatePreview();
     };
     for (QWidget *w : binder_.boundWidgets()) {
         if (auto *c = qobject_cast<QComboBox *>(w))
             connect(c, &QComboBox::currentIndexChanged, this, onParamChange);
         else if (auto *s = qobject_cast<QSpinBox *>(w))
             connect(s, &QSpinBox::valueChanged, this, onParamChange);
+        else if (auto *sl = qobject_cast<QSlider *>(w))
+            connect(sl, &QSlider::valueChanged, this, onParamChange);
         else if (auto *k = qobject_cast<QCheckBox *>(w))
             connect(k, &QCheckBox::toggled, this, onParamChange);
+        else if (auto *e = qobject_cast<QLineEdit *>(w))
+            connect(e, &QLineEdit::textChanged, this, onParamChange);
     }
-    // 算法平铺卡与格式下拉是同一状态的两个视图：点算法会同步格式，改格式会落到对应算法。
-    connect(algoGroup_, &QButtonGroup::idClicked, this, &ImProcessPage::onAlgoSelected);
-    connect(format_, &QComboBox::currentIndexChanged, this, &ImProcessPage::onFormatSelected);
+    // 品质/大小、百分比/像素、JPEG/PNG 都是 bindValue 的单选钮（不是绑定控件），信号自己接
+    for (QRadioButton *radio : {qualityRadio_, sizeRadio_, unitPercent_, unitPixel_,
+                                formatJpeg_, formatPng_})
+        connect(radio, &QRadioButton::toggled, this, onParamChange);
+    connect(keepDate_, &QCheckBox::toggled, this, onParamChange);
 
-    connect(scale_, &QSlider::valueChanged, this, [this](int) {
+    // 保持宽高比：改一边，另一边按源图比例跟（放在 onParamChange 之后接，参数先按新值回写）
+    connect(width_, &QSpinBox::valueChanged, this,
+            [this](int) { syncAspect(width_, height_, true); });
+    connect(height_, &QSpinBox::valueChanged, this,
+            [this](int) { syncAspect(height_, width_, false); });
+
+    connect(action_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
+        // 每个动作各自记一份「模板命名」：切走先存，切回来再取（没有就取该动作的出厂值）。
+        if (mask_ && !binder_.isLoading()) {
+            const auto act = algo::ImAction(action_->currentData().toInt());
+            const QString cur = mask_->currentText().trimmed();
+            if (lastAction_ >= 0)
+                maskByAction_.insert(lastAction_, cur);
+            const QString next = maskByAction_.value(int(act), algo::maskDefaultFor(act));
+            if (next != cur) {
+                const QSignalBlocker block(mask_);
+                mask_->setEditText(next);
+                applyParamsFromUi();
+            }
+            lastAction_ = int(act);
+        }
+        refreshActionHelp();
+    });
+    connect(mask_->lineEdit(), &QLineEdit::textChanged, this, [this] {
+        if (binder_.isLoading())
+            return;
         applyParamsFromUi();
         touchParams();
-        invalidatePreview();
+        requestPreview();
     });
-    outCard_->setOnChanged(onParamChange);
-
-    connect(addImagesBtn_, &QPushButton::clicked, this, [this] {
-        const QStringList files = QFileDialog::getOpenFileNames(
-            this, ImProcessPage::tr("添加图片"),
-            QString(),
-            ImProcessPage::tr("图片文件 (*.jpg *.jpeg *.png *.webp *.bmp *.tif *.tiff *.gif *.heic *.heif)"));
-        addPaths(files);
+    connect(watermarkBtn_, &QPushButton::clicked, this, &ImProcessPage::showWatermarkDialog);
+    connect(borderBtn_, &QPushButton::clicked, this, &ImProcessPage::showBorderDialog);
+    connect(maskHelp_, &QToolButton::clicked, this, &ImProcessPage::showMaskHelp);
+    auto *maskF1 = new QShortcut(QKeySequence(Qt::Key_F1), this);
+    maskF1->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(maskF1, &QShortcut::activated, this, [this] {
+        if ((mask_ && mask_->hasFocus()) || (maskHelp_ && maskHelp_->hasFocus()))
+            showMaskHelp();
     });
-    connect(addFolderBtn_, &QPushButton::clicked, this, [this] {
-        const QString dir = ui::pickDirectory(this, ImProcessPage::tr("添加文件夹"));
-        if (dir.isEmpty())
+    connect(dest_->lineEdit(), &QLineEdit::textChanged, this, [this] {
+        if (binder_.isLoading())
             return;
-        addPaths(algo::findImages(dir, true));
+        const QString text = dest_->currentText();
+        if (text == ImProcessPage::tr("自定义目录"))
+            return;   // 哨兵只负责开选目录框，不写进参数
+        destination_ = text;
+        binder_.setPath("destination", destination_);
+        applyParamsFromUi();
+        touchParams();
+        requestPreview();
     });
-    connect(removeBtn_, &QPushButton::clicked, this, [this] { removeSelected(); });
-    connect(clearBtn_, &QPushButton::clicked, this, [this] { clearRows(); });
+    connect(dest_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        if (dest_->itemText(index) == ImProcessPage::tr("自定义目录"))
+            chooseDestination();
+    });
+    connect(closePreviewBtn_, &QPushButton::clicked, this, &ImProcessPage::closePreview);
+    // 透镜 / 滑块 / 分屏三钮互斥：一者恒选中，点已勾的那颗不让它灭掉。
+    const auto bindView = [this](QToolButton *self, CompareCanvas::View view) {
+        connect(self, &QAbstractButton::toggled, this, [this, self, view](bool on) {
+            if (!on) {
+                if (!lensBtn_->isChecked() && !sliderBtn_->isChecked() && !sideBtn_->isChecked()) {
+                    const QSignalBlocker block(self);
+                    self->setChecked(true);
+                }
+                return;
+            }
+            for (QToolButton *other : {lensBtn_, sliderBtn_, sideBtn_}) {
+                if (other == self)
+                    continue;
+                const QSignalBlocker block(other);
+                other->setChecked(false);
+            }
+            canvas_->setView(view);
+            syncViewButtons();   // 勾选态图标切白（与其它模块同款）
+        });
+    };
+    bindView(lensBtn_, CompareCanvas::View::Lens);
+    bindView(sliderBtn_, CompareCanvas::View::Slider);
+    bindView(sideBtn_, CompareCanvas::View::Side);
+    connect(runBtn_, &QPushButton::clicked, this, &ImProcessPage::onRun);
 
-    connect(table_, &QTreeWidget::itemSelectionChanged, this, [this] {
-        removeBtn_->setEnabled(!batchRunning() && !table_->selectedItems().isEmpty());
+    connect(files_, &ImageListPanel::imagesChanged, this, [this](const QStringList &images) {
+        setHasImages(!images.isEmpty());
+        refreshActionState();
+        if (images.isEmpty()) {
+            previewGen_++;
+            setPreviewOpen(false);
+            canvas_->showSingle(QImage());
+            showInfo(QString());
+            showOutputInfo(QString());
+        }
     });
-    connect(table_, &QTreeWidget::itemDoubleClicked, this, [](QTreeWidgetItem *item, int col) {
-        if (item && col == kColFile)
-            ui::revealInExplorer(item->data(kColFile, Qt::UserRole).toString());
+    connect(files_, &ImageListPanel::imageChanged, this, [this](const QString &) {
+        showOutputInfo(QString());
+        refreshCurrentInfo();
+        onCurrentImageChanged(files_->currentImage());
     });
-    // 勾选列：只有勾选的行参与预览/确认。勾选一动 = 参与集合变了，旧预览作废
-    // （确认随之灰掉）；其它列的 itemChanged（状态/结果回填）不进这里。
-    connect(table_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *, int col) {
-        if (col != kColCheck)
-            return;
-        invalidatePreview();
-        updateCountLabel();
-        refreshSummary();
-    });
-    connect(table_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        QTreeWidgetItem *item = table_->itemAt(pos);
-        if (!item)
-            return;
-        const QString path = item->data(kColFile, Qt::UserRole).toString();
-        QMenu menu(this);
-        QAction *revealAct = menu.addAction(ImProcessPage::tr("在资源管理器中定位"));
-        QAction *copyAct = menu.addAction(ImProcessPage::tr("复制路径"));
-        revealAct->setEnabled(QFileInfo::exists(path));
-        QAction *chosen = menu.exec(table_->viewport()->mapToGlobal(pos));
-        if (chosen == revealAct)
-            ui::revealInExplorer(path);
-        else if (chosen == copyAct)
-            QGuiApplication::clipboard()->setText(QDir::toNativeSeparators(path));
-    });
+    // 双击 = 打开这张的预览（单击只改选中，不抢区域）。
+    connect(files_, &ImageListPanel::imageActivated, this, &ImProcessPage::openPreview);
+    // 拖到画布上也算「拖入本页」：画布自己的投放信号在别页是给空态用的，这里统一进列表。
+    connect(canvas_, &CompareCanvas::filesDropped, this, &ImProcessPage::loadInitialFiles);
+    // 拖到图片列表里同理（面板接住拖放后把路径发出来，见 ImageListPanel::setDropForwarding）。
+    connect(files_, &ImageListPanel::filesDropped, this, &ImProcessPage::loadInitialFiles);
 
-    // 功能 tab 切换：右栏参数页栈 + 标题跟随（EditPage refreshControlTitle 同款）
-    connect(funcGroup_, &QButtonGroup::idClicked, this, [this](int id) {
-        controlStack_->setCurrentIndex(id);
-        if (auto *btn = funcGroup_->button(id))
-            controlTitle_->setText(btn->text());
-    });
-
-    connect(previewBtn_, &QPushButton::clicked, this, &ImProcessPage::onPreview);
-    connect(confirmBtn_, &QPushButton::clicked, this, &ImProcessPage::onConfirm);
-
-    previewWatcher_ = new QFutureWatcher<RowResult>(this);
-    connect(previewWatcher_, &QFutureWatcher<RowResult>::resultReadyAt, this, [this](int index) {
-        if (previewRunGen_ != previewGen_)
-            return;   // 跑批期间参数被改 → 本轮结果已作废，不回填
-        const RowResult r = previewWatcher_->resultAt(index);
-        if (QTreeWidgetItem *it = findRow(r.src))
-            setRowPreview(it, r);
-    });
-    connect(previewWatcher_, &QFutureWatcher<RowResult>::finished, this,
+    previewWatcher_ = new QFutureWatcher<PreviewResult>(this);
+    connect(previewWatcher_, &QFutureWatcher<PreviewResult>::finished, this,
             &ImProcessPage::finishPreview);
 
-    confirmWatcher_ = new QFutureWatcher<QList<bool>>(this);
-    connect(confirmWatcher_, &QFutureWatcher<QList<bool>>::finished, this,
-            &ImProcessPage::finishConfirm);
+    runWatcher_ = new QFutureWatcher<PreviewResult>(this);
+    connect(runWatcher_, &QFutureWatcher<PreviewResult>::resultReadyAt, this, [this](int index) {
+        const PreviewResult r = runWatcher_->resultAt(index);
+        files_->setStatusColor(r.src, QColor(r.error.isEmpty() ? theme::kSuccess : theme::kDanger));
+    });
+    connect(runWatcher_, &QFutureWatcher<PreviewResult>::finished, this,
+            &ImProcessPage::finishRun);
 }
 
 // ---------------------------------------------------------------- 参数
 
 void ImProcessPage::applyParamsFromUi()
 {
-    params_.algo = algo::ImCompressAlgo(algoGroup_->checkedId());
-    params_.format = algo::algoFormat(params_.algo);
-    params_.sizeMode = algo::ImSizeMode(sizeMode_->currentIndex());
+    params_.unit = unitPercent_->isChecked() ? algo::ImUnit::Percent : algo::ImUnit::Pixel;
+    params_.width = width_->value();
+    params_.height = height_->value();
     params_.scalePercent = scale_->value();
-    params_.outWidth = outWidth_->value();
-    params_.outHeight = outHeight_->value();
-    params_.suffix = outCard_->suffixEdit()->text();
-    params_.outputMode = algo::ImOutputMode(outCard_->modeIndex());
+    params_.fit = algo::ImFitMode(fit_->currentData().toInt());
+    params_.policy = algo::ImPolicy(policy_->currentData().toInt());
+    params_.filter = algo::ImFilter(filter_->currentData().toInt());
+
+    params_.format = chosenFormat();
+    params_.qualityMode = qualityRadio_->isChecked() ? algo::ImQualityMode::Quality
+                                                     : algo::ImQualityMode::TargetSize;
+    params_.quality = quality_->value();
+    params_.targetKb = targetKb_->value();
+    params_.keepOriginalQuality = keepQuality_->isChecked();
+    params_.progressive = progressive_->isChecked();
+    params_.pngOptimize = pngOptimize_->isChecked();
+    params_.pngOptimizeLevel = pngOptimizeLevel_->currentData().toInt();
+    params_.jpegOptimize = jpegOptimize_->isChecked();
+
+    params_.grayscale = grayscale_->isChecked();
+    params_.sepia = sepia_->isChecked();
+    params_.invert = invert_->isChecked();
+    params_.autoEnhance = autoEnhance_->isChecked();
+    params_.adjustLevels = adjustLevels_->isChecked();
+    params_.brightness = brightness_->value();
+    params_.contrast = contrast_->value();
+    // 水印/边框的详细字段由各自的对话框写进 params_，这里只收卡上的开关与圆边值。
+    params_.watermarkEnabled = watermarkCheck_ && watermarkCheck_->isChecked()
+                               && (params_.watermarkImageOn || params_.watermarkTextOn);
+    params_.borderEnabled = borderCheck_ && borderCheck_->isChecked();
+    params_.roundEdges = roundSpin_ ? roundSpin_->value() : 0;
+    params_.rotateEnabled = rotateEnabled_->isChecked();
+    // 原版即使没勾也保留角度便于下次打开；真正生效的角度由勾选框把关。
+    params_.rotate = params_.rotateEnabled
+                         ? algo::ImRotate(rotate_->currentData().toInt())
+                         : algo::ImRotate::None;
+    params_.flipHorizontal = flipH_->isChecked();
+    params_.flipVertical = flipV_->isChecked();
+    params_.flip = params_.flipHorizontal ? algo::ImFlip::Horizontal
+                   : params_.flipVertical ? algo::ImFlip::Vertical
+                                          : algo::ImFlip::None;
+
+    params_.action = algo::ImAction(action_->currentData().toInt());
+    params_.destination = destination_.trimmed();
+    params_.nameMask = mask_ ? mask_->currentText().trimmed() : QString();
+    params_.keepFileDate = keepDate_ && keepDate_->isChecked();
+    params_.outDir = outDir_;
 }
 
-void ImProcessPage::refreshAlgoHint()
+algo::ImFormat ImProcessPage::chosenFormat() const
 {
-    if (!algoHint_)
+    return formatPng_->isChecked() ? algo::ImFormat::Png : algo::ImFormat::Jpeg;
+}
+
+void ImProcessPage::syncAspect(QSpinBox *from, QSpinBox *to, bool widthDriven)
+{
+    if (ratioSync_ || !lockRatio_ || !lockRatio_->isChecked() || !srcSize_.isValid())
         return;
-    switch (algoGroup_->checkedId()) {
-    case int(algo::ImCompressAlgo::TinyPng):
-        algoHint_->setText(ImProcessPage::tr(
-            "TinyPNG 档：自动压到 256 色并做误差扩散，输出 PNG、保留透明；颜色与质量无需设置。"));
-        break;
-    case int(algo::ImCompressAlgo::PngLossless):
-        algoHint_->setText(ImProcessPage::tr(
-            "无损档：PNG 原色重编码，一个像素都不改；体积收益取决于图片本身。"));
-        break;
-    case int(algo::ImCompressAlgo::Webp):
-        algoHint_->setText(ImProcessPage::tr(
-            "WebP 档：固定质量 80 的有损编码，通常比 JPEG 更小。"));
-        break;
-    case int(algo::ImCompressAlgo::Jpeg):
-        algoHint_->setText(ImProcessPage::tr(
-            "JPEG 档：固定质量 85 的有损编码，透明通道会被拼成白底。"));
+    const int v = from->value();
+    if (v <= 0)
+        return;   // 0 = 自动（按另一边与源比例推），没有比例可守
+    const int derived = widthDriven
+                            ? int(std::lround(double(v) * srcSize_.height() / srcSize_.width()))
+                            : int(std::lround(double(v) * srcSize_.width() / srcSize_.height()));
+    if (derived < 1 || derived == to->value())
+        return;
+    ratioSync_ = true;
+    to->setValue(derived);   // 会顺带触发 to 的 valueChanged（回写参数），反向同步被 ratioSync_ 挡住
+    ratioSync_ = false;
+}
+
+void ImProcessPage::setQualitySilently(int v)
+{
+    const QSignalBlocker block(quality_);
+    quality_->setValue(v);
+    if (qualityValue_)
+        qualityValue_->setText(QStringLiteral("%1%").arg(v));
+    params_.quality = v;
+}
+
+void ImProcessPage::refreshEnabled()
+{
+    const auto fmt = chosenFormat();
+    const bool percent = unitPercent_->isChecked();
+    const bool keep = keepQuality_->isChecked();
+    const bool byQuality = qualityRadio_->isChecked();
+
+    // 这两档实际都按质量 100 编码（planEncode：keep → 100；PNG 无损 → 100）：
+    // 滑块必须跟着搬到 100 并记住原值，否则界面还写着 81% 而落盘按 100 —— 显示与实际不符。
+    const bool forceMax = keep || fmt == algo::ImFormat::Png;
+    if (forceMax != qualityForced_) {
+        qualityForced_ = forceMax;
+        if (forceMax) {
+            qualityBeforeForce_ = quality_->value();
+            setQualitySilently(100);
+        } else if (qualityBeforeForce_ > 0) {
+            setQualitySilently(qualityBeforeForce_);
+            qualityBeforeForce_ = -1;
+        }
+    }
+
+    width_->setEnabled(!percent);
+    height_->setEnabled(!percent);
+    lockRatio_->setEnabled(!percent);   // 百分比档用不到宽高，比例钮一起灰
+    scale_->setEnabled(percent);
+    if (scaleValue_)
+        scaleValue_->setEnabled(percent);
+
+    // PNG 无损：没有码率旋钮，品质/大小两档对它都不生效。
+    const bool hasRateKnob = fmt != algo::ImFormat::Png;
+    const bool knob = hasRateKnob && !keep;   // 「保持原始品质」勾上后整组让位
+    qualityRadio_->setEnabled(knob);
+    sizeRadio_->setEnabled(knob);
+    quality_->setEnabled(knob && byQuality);
+    if (qualityValue_)
+        qualityValue_->setEnabled(knob && byQuality);
+    targetKb_->setEnabled(knob && !byQuality);
+    keepQuality_->setEnabled(hasRateKnob);
+    progressive_->setEnabled(fmt != algo::ImFormat::Png);   // 只对 JPEG 输出有意义
+    // 两档无损优化各管自己的格式：档位下拉只在 OptiPNG 勾上时可用（名称跟着一起灰）。
+    const bool pngOn = fmt == algo::ImFormat::Png;
+    pngOptimize_->setEnabled(pngOn);
+    pngOptimizeLevelLabel_->setEnabled(pngOn && pngOptimize_->isChecked());
+    pngOptimizeLevel_->setEnabled(pngOn && pngOptimize_->isChecked());
+    jpegOptimize_->setEnabled(fmt == algo::ImFormat::Jpeg);
+
+    // 原版效果页：参数钮随勾选放行（没勾时按钮灰），滑块/角度各由自己的总开关放行。
+    if (watermarkBtn_)
+        watermarkBtn_->setEnabled(watermarkCheck_ && watermarkCheck_->isChecked());
+    if (borderBtn_)
+        borderBtn_->setEnabled(borderCheck_ && borderCheck_->isChecked());
+    const bool levelsOn = adjustLevels_ && adjustLevels_->isChecked();
+    brightness_->setEnabled(levelsOn);
+    contrast_->setEnabled(levelsOn);
+    if (brightnessValue_)
+        brightnessValue_->setEnabled(levelsOn);
+    if (contrastValue_)
+        contrastValue_->setEnabled(levelsOn);
+    rotate_->setEnabled(rotateEnabled_ && rotateEnabled_->isChecked());
+
+    // 原版「替换原件」锁死目标：输出目录整行只读，其余动作都能改。
+    const auto act = algo::ImAction(action_->currentData().toInt());
+    const bool locked = act == algo::ImAction::Overwrite;
+    dest_->setEnabled(!locked);
+
+    // 「重命名」不动图像内容：原版把尺寸/高级整块灰掉，只留定位卡，并多出一行「模板命名」。
+    const bool rename = act == algo::ImAction::Rename;
+    for (ParamCard *card : processCards_)
+        card->setEnabled(!rename);
+    if (maskRow_) {
+        if (rename && mask_->currentText().trimmed().isEmpty()) {
+            const QSignalBlocker block(mask_);
+            mask_->setEditText(algo::maskDefaultFor(act));
+        }
+        maskRow_->setVisible(rename);
+    }
+    refreshActionHelp();
+}
+
+void ImProcessPage::refreshActionHelp()
+{
+    if (!action_)
+        return;
+    const QString desc = actionDescription(algo::ImAction(action_->currentData().toInt()));
+    // 收起状态下拉只显示条目名：说明得挂在控件本身，悬停才看得到
+    action_->setToolTip(desc);
+    if (actionHelp_)
+        actionHelp_->setToolTip(ImProcessPage::tr("操作将被执行在您的图片上\n") + desc);
+}
+
+void ImProcessPage::refreshDestinationItems(const QString &keepText)
+{
+    if (!dest_)
+        return;
+    QString current = keepText.isEmpty() ? dest_->currentText() : keepText;
+    if (current == QStringLiteral("<与原始文件同目录>")
+        || current == QStringLiteral("<Same Folder as Original>")
+        || current == QStringLiteral("原图目录"))
+        current = ImProcessPage::tr("<与原始文件同目录>");
+    if (current == QStringLiteral("<桌面>") || current == QStringLiteral("<Desktop>"))
+        current = ImProcessPage::tr("桌面");
+    if (current == ImProcessPage::tr("自定义目录"))
+        current.clear();
+    const QSignalBlocker block(dest_);
+    dest_->clear();
+    dest_->addItem(ImProcessPage::tr("<与原始文件同目录>"));
+    dest_->addItem(ImProcessPage::tr("桌面"));
+    dest_->addItem(ImProcessPage::tr("自定义目录"));
+    setDestinationText(current);
+}
+
+void ImProcessPage::setDestinationText(const QString &text)
+{
+    if (!dest_)
+        return;
+    destination_ = text;
+    binder_.setPath("destination", text);
+    const QSignalBlocker block(dest_->lineEdit());
+    dest_->lineEdit()->setText(text);
+}
+
+void ImProcessPage::chooseDestination()
+{
+    const QString start = QFileInfo(destination_).isDir() ? destination_ : outDir_;
+    const QString dir = ui::pickDirectory(this, ImProcessPage::tr("选择输出目录"), start);
+    if (dir.isEmpty()) {
+        setDestinationText(destination_);
+        return;
+    }
+    setDestinationText(dir);
+    touchParams();
+    requestPreview();
+}
+
+void ImProcessPage::showWatermarkDialog()
+{
+    // 预览按当前选中的图展开标签（%F / %X-* / %I-*），否则用户看到的是裸占位符。
+    const QString previewSrc = files_ ? files_->currentImage() : QString();
+    const bool enabledByCard = watermarkCheck_ && watermarkCheck_->isChecked();
+    if (!improcess_ui::editWatermarkParams(params_, enabledByCard, previewSrc, this))
+        return;
+    touchParams();
+    requestPreview();
+}
+
+void ImProcessPage::refreshFormatHint()
+{
+    if (!formatHint_)
+        return;
+    switch (chosenFormat()) {
+    case algo::ImFormat::Png:
+        formatHint_->setText(ImProcessPage::tr("PNG 无损：品质/体积两档对它不生效。"));
         break;
     default:
-        algoHint_->setText(QString());
+        formatHint_->setText(ImProcessPage::tr("JPEG 有损，透明区会被垫成白底。"));
         break;
     }
-}
-
-void ImProcessPage::syncFormatFromAlgo()
-{
-    const int index = format_->findData(int(algo::algoFormat(
-        algo::ImCompressAlgo(algoGroup_->checkedId()))));
-    if (index < 0)
-        return;
-    const QSignalBlocker block(format_);
-    format_->setCurrentIndex(index);
-}
-
-void ImProcessPage::onAlgoSelected(int)
-{
-    syncFormatFromAlgo();
-    applyParamsFromUi();
-    refreshAlgoHint();
-    touchParams();
-    invalidatePreview();
-}
-
-void ImProcessPage::onFormatSelected(int)
-{
-    const auto fmt = algo::ImOutFormat(format_->currentData().toInt());
-    const auto keepLossless = algo::ImCompressAlgo(algoGroup_->checkedId())
-                              == algo::ImCompressAlgo::PngLossless;
-    const int id = fmt == algo::ImOutFormat::Jpeg ? int(algo::ImCompressAlgo::Jpeg)
-                   : fmt == algo::ImOutFormat::Webp ? int(algo::ImCompressAlgo::Webp)
-                   : keepLossless ? int(algo::ImCompressAlgo::PngLossless)
-                                  : int(algo::ImCompressAlgo::TinyPng);
-    if (QAbstractButton *b = algoGroup_->button(id))
-        b->setChecked(true);   // idClicked 会接着走 onAlgoSelected，统一在那边落盘/作废预览
 }
 
 algo::ImProcessParams ImProcessPage::collectParams()
@@ -683,62 +699,33 @@ algo::ImProcessParams ImProcessPage::collectParams()
     return params_;
 }
 
-void ImProcessPage::refreshParamEnabled()
-{
-    if (!format_)
-        return;
-    // 压缩档位不暴露可调参数，无需门控；尺寸调整四档互斥，只亮当前档的输入。
-    // 「输出」是各功能共用的，不参与任何门控。
-    const int sm = sizeMode_->currentIndex();
-    scale_->setEnabled(sm == int(algo::ImSizeMode::Percent));
-    if (scaleValue_)
-        scaleValue_->setEnabled(sm == int(algo::ImSizeMode::Percent));
-    outWidth_->setEnabled(sm == int(algo::ImSizeMode::Width));
-    outHeight_->setEnabled(sm == int(algo::ImSizeMode::Height));
-}
-
 void ImProcessPage::loadSettings()
 {
-    // 旧配置迁移：压缩方式/质量/颜色数已被固定档位取代，首次加载时按旧「格式 × 有损无损」
-    // 折算成一个算法档位；折算只在没有 algo 键时做，之后删掉旧键，别让废键继续参与加载。
-    {
-        QSettings old = appconfig::settings(QStringLiteral("compress"));
-        QSettings cur = appconfig::settings(binder_.module());
-        cur.beginGroup(binder_.module());
-        if (!cur.contains(QStringLiteral("algo"))) {
-            const auto oldValue = [&old](const QString &key) {
-                QVariant v = old.value(key);
-                if (!v.isValid()) {
-                    old.beginGroup(QStringLiteral("compress"));
-                    v = old.value(key);
-                    old.endGroup();
-                }
-                return v;
-            };
-            const int fmt = cur.contains(QStringLiteral("format"))
-                                ? cur.value(QStringLiteral("format")).toInt()
-                                : (oldValue(QStringLiteral("format")).isValid()
-                                       ? oldValue(QStringLiteral("format")).toInt() : 2);
-            const int mode = cur.contains(QStringLiteral("compressMode"))
-                                 ? cur.value(QStringLiteral("compressMode")).toInt()
-                                 : ((oldValue(QStringLiteral("webpLossless")).toBool()
-                                     || oldValue(QStringLiteral("compressMode")).toInt() == 1) ? 1 : 0);
-            const int algoId = mode == 1 ? int(algo::ImCompressAlgo::PngLossless)
-                               : fmt == 1 ? int(algo::ImCompressAlgo::Jpeg)
-                               : fmt == 3 ? int(algo::ImCompressAlgo::Webp)
-                                          : int(algo::ImCompressAlgo::TinyPng);
-            cur.setValue(QStringLiteral("algo"), algoId);
-        }
-        for (const char *key : { "format", "quality", "compressMode", "pngQuantize", "pngColors" })
-            cur.remove(QLatin1String(key));
-        cur.endGroup();
-    }
-
     binder_.apply(binder_.load());
-    syncFormatFromAlgo();
+    if (keepDate_) {
+        const QSignalBlocker block(keepDate_);
+        keepDate_->setChecked(params_.keepFileDate);
+    }
+    refreshDestinationItems(destination_);
+    setDestinationText(destination_);
     applyParamsFromUi();
-    outCard_->refresh();
-    refreshParamEnabled();
+    lastAction_ = int(params_.action);
+    if (mask_) {
+        // ini 里存的可能还是别的动作的出厂掩码（各动作默认不同）：是出厂值就换成当前动作的。
+        const QString cur = mask_->currentText().trimmed();
+        bool factoryValue = cur.isEmpty();
+        for (const auto a : {algo::ImAction::Copy, algo::ImAction::Overwrite, algo::ImAction::Move,
+                             algo::ImAction::Rename, algo::ImAction::Zip, algo::ImAction::Pdf})
+            if (cur == algo::maskDefaultFor(a))
+                factoryValue = true;
+        if (factoryValue) {
+            const QSignalBlocker block(mask_);
+            mask_->setEditText(algo::maskDefaultFor(params_.action));
+            applyParamsFromUi();
+        }
+    }
+    refreshEnabled();
+    refreshFormatHint();
 }
 
 void ImProcessPage::saveSettings()
@@ -746,429 +733,397 @@ void ImProcessPage::saveSettings()
     binder_.save();
 }
 
-// ---------------------------------------------------------------- 队列表
+// ---------------------------------------------------------------- 单图试算
 
-void ImProcessPage::addPaths(const QStringList &paths)
+void ImProcessPage::openPreview(const QString &path)
 {
-    QSet<QString> have;
-    for (int i = 0; i < table_->topLevelItemCount(); ++i)
-        have.insert(table_->topLevelItem(i)->data(kColFile, Qt::UserRole).toString());
-
-    QStringList uniq;
-    for (const QString &p : paths) {
-        const QString abs = QFileInfo(p).absoluteFilePath();
-        if (!abs.isEmpty() && !have.contains(abs)) {
-            have.insert(abs);
-            uniq << abs;
-        }
-    }
-    if (uniq.isEmpty())
+    if (path.isEmpty())
         return;
-
-    table_->setSortingEnabled(false);   // 插行期间关排序，插入完一次性恢复
-    const QSignalBlocker blockTable(table_);   // 新行逐列 setText/勾选不逐条触发 itemChanged
-    for (const QString &p : uniq) {
-        const QFileInfo fi(p);
-        const QSize sz = algo::imageSize(p);   // 只量尺寸不解码（webp/tiff 走 ImageIO 补齐的口径）
-        auto *it = new RowItem(table_);
-        it->setCheckState(kColCheck, Qt::Checked);   // 默认全部勾选：不加勾选就不参与处理
-        it->setText(kColFile, fi.completeBaseName() + QLatin1Char('.') + fi.suffix());
-        it->setData(kColFile, Qt::UserRole, p);
-        it->setToolTip(kColFile, QDir::toNativeSeparators(p));
-        it->setText(kColCurSize, imageSizeText(sz));
-        it->setData(kColCurSize, Qt::UserRole, qint64(sz.width()) * sz.height());
-        it->setText(kColCurBytes, humanBytes(fi.size()));
-        it->setData(kColCurBytes, Qt::UserRole, fi.size());
-        for (int col : {kColOutSize, kColOutBytes, kColOutFormat})
-            it->setText(col, QStringLiteral("—"));
-        it->setText(kColStatus, ImProcessPage::tr("待预览"));
-    }
-    table_->setSortingEnabled(true);
-
-    invalidatePreview();
-    updateCountLabel();
-    setHasImages(true);
-    refreshActionState();
-    refreshSummary();
+    setPreviewOpen(true);
+    startPreview(path);
 }
 
-void ImProcessPage::removeSelected()
+void ImProcessPage::closePreview()
 {
-    const QList<QTreeWidgetItem *> sel = table_->selectedItems();
-    if (sel.isEmpty())
+    previewGen_++;   // 在途结果作废
+    setPreviewOpen(false);
+    canvas_->showSingle(QImage());
+    showInfo(QString());
+    showOutputInfo(QString());
+    files_->refresh();
+}
+
+void ImProcessPage::onCurrentImageChanged(const QString &path)
+{
+    // 只有预览已经打开时才跟着换图：列表模式下换选中不该把预览区抢出来。
+    if (!previewOpen_)
         return;
-    for (QTreeWidgetItem *it : sel)
-        delete it;
-    invalidatePreview();
-    updateCountLabel();
-    setHasImages(table_->topLevelItemCount() > 0);
-    refreshActionState();
-    refreshSummary();
-}
-
-void ImProcessPage::clearRows()
-{
-    table_->clear();
-    invalidatePreview();
-    updateCountLabel();
-    setHasImages(false);
-    refreshActionState();
-    refreshSummary();
-}
-
-void ImProcessPage::updateCountLabel()
-{
-    int checked = 0;
-    for (int i = 0; i < table_->topLevelItemCount(); ++i)
-        if (table_->topLevelItem(i)->checkState(kColCheck) == Qt::Checked)
-            ++checked;
-    countLabel_->setText(
-        ImProcessPage::tr("%1/%2 张").arg(checked).arg(table_->topLevelItemCount()));
-}
-
-QTreeWidgetItem *ImProcessPage::findRow(const QString &path) const
-{
-    for (int i = 0; i < table_->topLevelItemCount(); ++i) {
-        QTreeWidgetItem *it = table_->topLevelItem(i);
-        if (it->data(kColFile, Qt::UserRole).toString() == path)
-            return it;
+    if (path.isEmpty()) {
+        closePreview();
+        return;
     }
-    return nullptr;
+    startPreview(path);
 }
 
-void ImProcessPage::setRowPreview(QTreeWidgetItem *it, const RowResult &r)
+void ImProcessPage::requestPreview()
+{
+    if (runActive_ || !previewOpen_)
+        return;
+    const QString path = files_->currentImage();
+    if (path.isEmpty()) {
+        previewGen_++;
+        canvas_->showSingle(QImage());
+        showInfo(QString());
+        showOutputInfo(QString());
+        return;
+    }
+    startPreview(path);
+}
+
+void ImProcessPage::startPreview(const QString &path)
 {
     applyParamsFromUi();
-    it->setText(kColOutSize, imageSizeText(r.dims));
-    it->setData(kColOutSize, Qt::UserRole, qint64(r.dims.width()) * r.dims.height());
-    it->setText(kColOutBytes, humanBytes(r.bytes));
-    it->setData(kColOutBytes, Qt::UserRole, r.bytes);
-    // 「处理后格式」以实际写盘的 tempPath 后缀为准（覆盖档被强制回源格式，不能照抄所选格式）；
-    // 预览失败的行没有 tempPath，退回按所选格式展示。
-    const QString outSuffix = r.tempPath.isEmpty()
-        ? algo::formatSuffix(params_.format)
-        : QFileInfo(r.tempPath).suffix().toLower();
-    it->setText(kColOutFormat, formatDisplayText(outSuffix));
-    if (r.error.isEmpty()) {
-        it->setText(kColStatus, ImProcessPage::tr("已预览"));
-        it->setData(kColFile, Qt::UserRole + 1, r.tempPath);
-        it->setToolTip(kColStatus, ImProcessPage::tr("待确认处理"));
-    } else {
-        it->setText(kColStatus, ImProcessPage::tr("失败"));
-        it->setData(kColFile, Qt::UserRole + 1, QString());
-        it->setToolTip(kColStatus, r.error);
-    }
-}
-
-void ImProcessPage::invalidatePreview()
-{
-    previewValid_ = false;
-    previewGen_++;   // 迟到的旧预览结果按代次丢弃
-    for (int i = 0; i < table_->topLevelItemCount(); ++i) {
-        QTreeWidgetItem *it = table_->topLevelItem(i);
-        for (int col : {kColOutSize, kColOutBytes, kColOutFormat})
-            it->setText(col, QStringLiteral("—"));
-        it->setText(kColStatus, it->checkState(kColCheck) == Qt::Checked
-                                    ? ImProcessPage::tr("待预览") : ImProcessPage::tr("未勾选"));
-        it->setData(kColFile, Qt::UserRole + 1, QString());
-        it->setToolTip(kColStatus, QString());
-    }
-    refreshActionState();
-}
-
-void ImProcessPage::refreshSummary()
-{
-    if (table_->topLevelItemCount() == 0) {
-        infoBar_->setInfo(QString());
-        return;
-    }
-    qint64 sumBefore = 0, sumAfter = 0;
-    int previewed = 0, failed = 0;
-    for (int i = 0; i < table_->topLevelItemCount(); ++i) {
-        const QTreeWidgetItem *it = table_->topLevelItem(i);
-        const qint64 before = it->data(kColCurBytes, Qt::UserRole).toLongLong();
-        const QString temp = it->data(kColFile, Qt::UserRole + 1).toString();
-        if (it->text(kColStatus) == ImProcessPage::tr("失败")) {
-            ++failed;
-        } else if (!temp.isEmpty()) {
-            ++previewed;
-            sumBefore += before;
-            sumAfter += it->data(kColOutBytes, Qt::UserRole).toLongLong();
-        }
-    }
-    if (previewed == 0) {
-        infoBar_->setInfo(ImProcessPage::tr("共 %1 张 — 配好参数后点「预览处理」").arg(table_->topLevelItemCount()));
-        return;
-    }
-    const double saved = sumBefore > 0 ? (1.0 - double(sumAfter) / double(sumBefore)) * 100.0 : 0.0;
-    QString text = ImProcessPage::tr("共 %1 张 · 已预览 %2 张 · 预计 %3 → %4（%5%6%）")
-                       .arg(table_->topLevelItemCount())
-                       .arg(previewed)
-                       .arg(util::humanSize(sumBefore), util::humanSize(sumAfter))
-                       .arg(saved >= 0 ? ImProcessPage::tr("节省 ") : ImProcessPage::tr("增大 "))
-                       .arg(qAbs(saved), 0, 'f', 1);
-    if (failed > 0)
-        text += ImProcessPage::tr(" · %1 张失败").arg(failed);
-    infoBar_->setInfo(text);
-}
-
-// ---------------------------------------------------------------- 预览
-
-bool ImProcessPage::ensureOutputSafe()
-{
-    applyParamsFromUi();
-    // 「原路径重命名」+ 空后缀 → 输出路径 = 源文件本身（a.jpg → a.jpg），等于绕过确认覆盖源图。
-    if (params_.outputMode == algo::ImOutputMode::RenameInPlace && params_.suffix.isEmpty()) {
-        QMessageBox::warning(this, ImProcessPage::tr("后缀不能为空"),
-                             ImProcessPage::tr("「原路径重命名」必须有文件名后缀，否则输出文件会与源文件同名、"
-                                               "直接覆盖原图。\n\n请填一个后缀，或改用「覆盖原图片」。"));
-        return false;
-    }
-    return true;
-}
-
-void ImProcessPage::onPreview()
-{
-    if (table_->topLevelItemCount() == 0 || !ensureOutputSafe())
-        return;
-    applyParamsFromUi();
-
-    // 只有勾选的行参与处理；一张没勾就不跑（不建临时目录）。
-    QStringList rows;
-    for (int i = 0; i < table_->topLevelItemCount(); ++i) {
-        QTreeWidgetItem *it = table_->topLevelItem(i);
-        if (it->checkState(kColCheck) == Qt::Checked)
-            rows << it->data(kColFile, Qt::UserRole).toString();
-    }
-    if (rows.isEmpty()) {
-        infoBar_->setInfo(ImProcessPage::tr("没有勾选任何行：勾选后才会参与预览处理与确认处理"));
-        return;
-    }
-
     previewGen_++;
-    previewRunGen_ = previewGen_;
-    previewValid_ = false;
-    previewDir_ = QSharedPointer<QTemporaryDir>::create(
-        appconfig::cacheDir() + QStringLiteral("/improcess-preview-XXXXXX"));
-    if (!previewDir_->isValid()) {
-        infoBar_->setInfo(ImProcessPage::tr("无法创建预览临时目录：%1").arg(previewDir_->path()));
-        previewDir_.reset();
+    previewPath_ = path;
+    showOutputInfo(ImProcessPage::tr("试算中…"));
+
+    // 先把原图放上去，结果回来再切对比 —— 大图也不至于整块空白等着。
+    canvas_->showSingle(algo::loadImageScaled(path, QSize(kPreviewMaxSide, kPreviewMaxSide)));
+
+    const QSize srcSize = algo::imageSize(path);
+    if (!srcSize.isValid()) {
+        showOutputInfo(ImProcessPage::tr("无法读取原图"));
+        showInfo(ImProcessPage::tr("无法读取这张图"));
+        return;
+    }
+    if (!algo::policyAllows(params_, srcSize)) {
+        showOutputInfo(ImProcessPage::tr("按原则跳过"));
+        showInfo(ImProcessPage::tr("按当前原则会跳过（%1×%2）")
+                     .arg(srcSize.width())
+                     .arg(srcSize.height()));
+        return;
+    }
+    if (params_.action == algo::ImAction::Rename) {
+        const QString dst = algo::resolveConflict(algo::outputPathFor(path, params_),
+                                                  params_.conflict);
+        if (dst.isEmpty()) {
+            showOutputInfo(ImProcessPage::tr("按重名原则跳过"));
+            showInfo(ImProcessPage::tr("目标文件已存在，按当前重名原则跳过"));
+            return;
+        }
+        const QImage src = algo::loadImageScaled(path, QSize(kPreviewMaxSide, kPreviewMaxSide));
+        canvas_->showCompare(src, src);
+        showOutputInfo(ImProcessPage::tr("仅重命名 · %1").arg(QFileInfo(dst).fileName()));
+        showInfo(ImProcessPage::tr("仅重命名文件，图像内容不变"));
         return;
     }
 
-    table_->setSortingEnabled(false);
-    removeBtn_->setEnabled(false);
-    // 进度反馈进表格：勾选行整批置「预览中…」，未勾选行标「未勾选」原地不动。
-    for (int i = 0; i < table_->topLevelItemCount(); ++i) {
-        QTreeWidgetItem *it = table_->topLevelItem(i);
-        it->setText(kColStatus, it->checkState(kColCheck) == Qt::Checked
-                                    ? ImProcessPage::tr("预览中…")
-                                    : ImProcessPage::tr("未勾选"));
+    if (!previewDir_ || !previewDir_->isValid()) {
+        previewDir_ = std::make_unique<QTemporaryDir>(
+            appconfig::cacheDir() + QStringLiteral("/improcess-preview-XXXXXX"));
+        if (!previewDir_->isValid()) {
+            showOutputInfo(ImProcessPage::tr("无法试算"));
+            showInfo(ImProcessPage::tr("无法创建预览临时目录"));
+            return;
+        }
     }
-    setBatchRunning(true);
-    batchTimer_.start();
 
-    const auto params = params_;
-    const QString tempBase = previewDir_->path();
-    gate_ = QSharedPointer<QSemaphore>::create(kMaxParallel);
-
-    const auto gate = gate_;   // 成员不能直接按名捕获，拷一份进 lambda（QSharedPointer 保证活得比任务久）
-    previewWatcher_->setFuture(QtConcurrent::mapped(
-        rows, [params, tempBase, gate](const QString &src) -> RowResult {
-            RowResult r;
-            r.src = src;
-            const QFileInfo fi(src);
-            const QString srcSuffix = fi.suffix().toLower();
-            // 覆盖档与实际写盘同口径：目标格式强制按源后缀判（防扩展名与内容不符）
-            algo::ImProcessParams p = params;
-            if (algo::overwritesSource(p.outputMode)) {
-                if (!algo::suffixOverwriteSafe(srcSuffix)) {
-                    r.error = ImProcessPage::tr("覆盖模式不支持 .%1 源（扩展名会与内容不符）").arg(srcSuffix);
-                    return r;
-                }
-                p.format = algo::formatOfSuffix(srcSuffix);
-                p.algo = algo::formatAlgo(p.format);
-            }
-            const QString outPath = tempBase + QLatin1Char('/') + QString::number(uint(qHash(src)))
-                                    + QLatin1Char('_') + fi.completeBaseName() + QLatin1Char('.')
-                                    + algo::formatSuffix(p.format);
-            r.error = algo::processImage(p, src, outPath);
-            if (!r.error.isEmpty())
-                return r;
-            r.tempPath = outPath;
-            r.dims = algo::imageSize(outPath);
-            r.bytes = QFileInfo(outPath).size();
-            return r;
-        }));
+    const auto plan = algo::planEncode(params_, QFileInfo(path).suffix());
+    const QString out = previewDir_->path() + QLatin1Char('/')
+                        + QString::number(uint(qHash(path))) + QLatin1Char('.')
+                        + algo::formatSuffix(plan.target);
+    const auto p = params_;
+    const int gen = previewGen_;
+    previewClock_.start();
+    previewWatcher_->setFuture(QtConcurrent::run([p, path, out, gen] {
+        PreviewResult r;
+        r.src = path;
+        r.dst = out;
+        r.gen = gen;
+        r.error = algo::processImage(p, path, out);
+        if (r.error.isEmpty()) {
+            r.dims = algo::imageSize(out);
+            r.bytes = QFileInfo(out).size();
+        }
+        return r;
+    }));
 }
 
 void ImProcessPage::finishPreview()
 {
-    setBatchRunning(false);
-    removeBtn_->setEnabled(!table_->selectedItems().isEmpty());
-    table_->setSortingEnabled(true);
-
-    if (previewRunGen_ != previewGen_ || table_->topLevelItemCount() == 0) {
-        refreshActionState();   // 结果作废也要恢复按钮态（确认仍灰，等重新预览）
+    const PreviewResult r = previewWatcher_->result();
+    if (r.gen != previewGen_)
+        return;   // 参数/选图已经变过，这一轮结果作废
+    if (!r.error.isEmpty()) {
+        showOutputInfo(ImProcessPage::tr("试算失败"));
+        showInfo(r.error);
         return;
     }
-    previewValid_ = true;
-    refreshActionState();   // ⚠️ 必须在 previewValid_ 置位之后再刷，否则确认键按旧值灰着
-    refreshSummary();
+    const QImage before = algo::loadImageScaled(r.src, QSize(kPreviewMaxSide, kPreviewMaxSide));
+    const QImage after = algo::loadImage(r.dst);
+    if (after.isNull())
+        return;
+    canvas_->showCompare(before, after);
+
+    const qint64 beforeBytes = QFileInfo(r.src).size();
+    const QString fmt = QFileInfo(r.dst).suffix().toUpper();
+    showOutputInfo(ImProcessPage::tr("%1×%2 · %3 · %4%5")
+                       .arg(r.dims.width())
+                       .arg(r.dims.height())
+                       .arg(fmt)
+                       .arg(util::humanSize(r.bytes), sizeDelta(beforeBytes, r.bytes)));
+    showInfo(ImProcessPage::tr("已按当前参数试算这张图"));
 }
 
-// ---------------------------------------------------------------- 确认
+// ---------------------------------------------------------------- 批量
 
-void ImProcessPage::onConfirm()
+void ImProcessPage::onRun()
 {
-    if (!previewValid_ || !ensureOutputSafe())
+    if (runActive_)
         return;
     applyParamsFromUi();
-
-    struct Pending {
-        QString src;
-        QString temp;
-        QString dest;
-        bool overwrite;
-    };
-    QVector<Pending> pending;
-    for (int i = 0; i < table_->topLevelItemCount(); ++i) {
-        QTreeWidgetItem *it = table_->topLevelItem(i);
-        if (it->checkState(kColCheck) != Qt::Checked)   // 未勾选不参与写入
-            continue;
-        const QString temp = it->data(kColFile, Qt::UserRole + 1).toString();
-        if (temp.isEmpty() || it->text(kColStatus) == ImProcessPage::tr("失败"))
-            continue;
-        const QString src = it->data(kColFile, Qt::UserRole).toString();
-        Pending p;
-        p.src = src;
-        p.temp = temp;
-        p.dest = algo::outputPathFor(src, outCard_->outputDir(src, src), params_);
-        p.overwrite = algo::overwritesSource(params_.outputMode);
-        pending << p;
-    }
-    if (pending.isEmpty()) {
-        QMessageBox::information(this, ImProcessPage::tr("没有可执行的结果"),
-                                 ImProcessPage::tr("先点「预览处理」生成结果，再执行确认处理。"));
+    const QStringList srcs = files_->currentImages();
+    if (srcs.isEmpty())
         return;
-    }
 
-    // 覆盖原图片不可撤销 → 执行前确认一次（预览态只落在临时目录，这步才真写盘）
-    if (params_.outputMode == algo::ImOutputMode::Overwrite) {
+    const bool destructive = params_.action == algo::ImAction::Overwrite
+                             || params_.action == algo::ImAction::Move
+                             || params_.action == algo::ImAction::Rename;
+    if (destructive) {
         const auto answer = QMessageBox::warning(
-            this, ImProcessPage::tr("确认覆盖源文件"),
-            ImProcessPage::tr("将直接用处理结果覆盖 %1 张源文件，此操作不可撤销。\n\n是否继续？")
-                .arg(pending.size()),
+            this, ImProcessPage::tr("确认执行操作"),
+            ImProcessPage::tr("当前操作 (%1) 将会永久修改 %2 张图片文件，无法撤销。\n\n是否继续？")
+                .arg(action_->currentText(), QString::number(srcs.size())),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer != QMessageBox::Yes)
             return;
     }
 
-    table_->setSortingEnabled(false);
-    removeBtn_->setEnabled(false);
-    // 进度反馈进表格：整批置「写入中…」，完成后翻成 完成/失败。
-    for (const Pending &p : pending) {
-        if (QTreeWidgetItem *it = findRow(p.src))
-            it->setText(kColStatus, ImProcessPage::tr("写入中…"));
-    }
-    setBatchRunning(true);
-    batchTimer_.start();
-
-    // 行序快照（字符串，不是行指针）：finishConfirm 按 src 找回行回填 —— 跑批期间
-    // 勾选变动/清空把行删了也不串位（行没了就跳过该条结果）。
-    confirmSrcs_.clear();
-    for (const Pending &p : pending)
-        confirmSrcs_ << p.src;
-
-    const auto items = pending;
-    confirmWatcher_->setFuture(QtConcurrent::run([items]() -> QList<bool> {
-        QList<bool> ok;
-        ok.reserve(items.size());
-        for (const Pending &p : items) {
-            bool done = false;
-            QDir().mkpath(QFileInfo(p.dest).absolutePath());
-            if (p.overwrite) {
-                // 写回源路径必须原子替换（先删再改名会留下「删了却没写上」的窗口）
-                QFile in(p.temp);
-                QSaveFile out(p.dest);
-                if (in.open(QIODevice::ReadOnly) && out.open(QIODevice::WriteOnly)) {
-                    char buf[1 << 16];
-                    bool copyOk = true;
-                    while (!in.atEnd()) {
-                        const qint64 n = in.read(buf, sizeof(buf));
-                        if (n <= 0 || out.write(buf, n) != n) {
-                            copyOk = false;
-                            break;
-                        }
-                    }
-                    done = copyOk && out.commit();
-                }
-            } else {
-                // 目标已存在 → 追加序号（a_out.jpg → a_out_1.jpg），不悄悄覆盖
-                QString dest = p.dest;
-                if (QFileInfo::exists(dest)) {
-                    const QFileInfo fi(dest);
-                    for (int n = 1; n < 1000; ++n) {
-                        const QString cand = fi.absolutePath() + QLatin1Char('/')
-                            + fi.completeBaseName() + QStringLiteral("_%1.").arg(n) + fi.suffix();
-                        if (!QFileInfo::exists(cand)) {
-                            dest = cand;
-                            break;
-                        }
-                    }
-                }
-                done = QFile::rename(p.temp, dest)
-                       || (QFile::copy(p.temp, dest) && QFile::remove(p.temp));
-            }
-            ok << done;
+    archiveMode_ = params_.action == algo::ImAction::Zip
+                   || params_.action == algo::ImAction::Pdf;
+    archiveAction_ = params_.action;
+    archivePath_.clear();
+    archiveDir_.reset();
+    if (archiveMode_) {
+        archivePath_ = algo::resolveConflict(algo::archivePathFor(srcs.first(), params_),
+                                             params_.conflict);
+        if (archivePath_.isEmpty()) {
+            showOutputInfo(ImProcessPage::tr("目标压缩包已存在，按重名原则跳过"));
+            showInfo(ImProcessPage::tr("目标压缩包已存在，按当前重名原则跳过"));
+            archiveMode_ = false;
+            return;
         }
-        return ok;
+        archiveDir_ = std::make_unique<QTemporaryDir>(
+            appconfig::cacheDir() + QStringLiteral("/improcess-archive-XXXXXX"));
+        if (!archiveDir_->isValid()) {
+            showOutputInfo(ImProcessPage::tr("无法创建临时目录"));
+            showInfo(ImProcessPage::tr("无法创建打包临时目录"));
+            archiveMode_ = false;
+            return;
+        }
+    }
+
+    QVector<ImJob> jobs;
+    QSet<QString> planned;
+    QSet<QString> usedNames;
+    int skipped = 0;
+    for (int i = 0; i < srcs.size(); ++i) {
+        const QString &src = srcs.at(i);
+        const QSize size = algo::imageSize(src);
+        if (!size.isValid() || !algo::policyAllows(params_, size)) {
+            ++skipped;
+            continue;
+        }
+        ImJob job;
+        job.src = src;
+        job.params = params_;
+        // 覆盖档必须写回源格式：a.jpg 里塞 PNG 字节就是坏文件。
+        if (params_.action == algo::ImAction::Overwrite) {
+            const auto fmt = algo::formatOfSuffix(QFileInfo(src).suffix());
+            if (!algo::formatWritable(fmt)) {
+                ++skipped;
+                continue;
+            }
+            job.params.format = fmt;
+        }
+        job.renameOnly = job.params.action == algo::ImAction::Rename;
+        job.move = job.params.action == algo::ImAction::Move;
+        if (archiveMode_) {
+            const auto plan = algo::planEncode(job.params, QFileInfo(src).suffix());
+            const QString ext = algo::formatSuffix(plan.target);
+            const QString base = QFileInfo(src).completeBaseName();
+            QString name = base + QLatin1Char('.') + ext;
+            for (int n = 2; usedNames.contains(name); ++n)
+                name = base + QLatin1Char('_') + QString::number(n) + QLatin1Char('.') + ext;
+            usedNames.insert(name);
+            job.archiveName = name;
+            job.dst = archiveDir_->path() + QLatin1Char('/') + name;
+        } else {
+            job.dst = algo::resolveConflict(algo::outputPathFor(src, job.params, i + 1,
+                                                               srcs.size()),
+                                            job.params.conflict);
+            if (job.dst.isEmpty() || planned.contains(job.dst)
+                || ((job.renameOnly || job.move)
+                    && QFileInfo(job.dst).absoluteFilePath()
+                           == QFileInfo(src).absoluteFilePath())) {
+                ++skipped;   // 冲突档 / 目标撞车 / 原地搬家 = 跳过
+                continue;
+            }
+            planned.insert(job.dst);
+        }
+        job.beforeBytes = QFileInfo(src).size();
+        job.seq = i + 1;
+        job.total = srcs.size();
+        QDir().mkpath(QFileInfo(job.dst).absolutePath());
+        jobs << job;
+    }
+    if (jobs.isEmpty()) {
+        showOutputInfo(ImProcessPage::tr("0 张（跳过 %1 张）").arg(skipped));
+        showInfo(ImProcessPage::tr("没有需要处理的图片（%1 张按原则跳过）").arg(skipped));
+        return;
+    }
+
+    showOutputInfo(ImProcessPage::tr("处理中…"));
+    for (const ImJob &job : jobs)
+        files_->setStatusColor(job.src, QColor(theme::kWarning));
+
+    runActive_ = true;
+    setBatchRunning(true);
+    runWatcher_->setFuture(QtConcurrent::mapped(jobs, [](const ImJob &job) {
+        PreviewResult r;
+        r.src = job.src;
+        r.dst = job.dst;
+        r.archiveName = job.archiveName;
+        r.beforeBytes = job.beforeBytes;
+        if (job.renameOnly) {
+            // 「仅重命名」= 搬文件，不复制、不重编码；跨盘 rename 失败才退回复制+删源。
+            if (!QFile::rename(job.src, job.dst)
+                && !(QFile::copy(job.src, job.dst) && QFile::remove(job.src))) {
+                r.error = ImProcessPage::tr("重命名失败");
+                QFile::remove(job.dst);
+            } else {
+                r.dims = algo::imageSize(job.dst);
+                r.bytes = QFileInfo(job.dst).size();
+            }
+            return r;
+        }
+        r.error = algo::processImage(job.params, job.src, job.dst, job.seq, job.total);
+        if (r.error.isEmpty()) {
+            r.dims = algo::imageSize(job.dst);
+            r.bytes = QFileInfo(job.dst).size();
+            if (job.move)
+                QFile::remove(job.src);
+        } else {
+            QFile::remove(job.dst);   // 半截文件别留在输出目录
+        }
+        return r;
     }));
 }
 
-void ImProcessPage::finishConfirm()
+void ImProcessPage::finishRun()
 {
+    runActive_ = false;
     setBatchRunning(false);
-    removeBtn_->setEnabled(!table_->selectedItems().isEmpty());
-    table_->setSortingEnabled(true);
 
-    const QList<bool> ok = confirmWatcher_->result();
-
-    int failed = 0;
-    // 逐行回填结果：ok[] 与 confirmSrcs_（确认任务入参行序）一一对应，按路径找回行 ——
-    // 跑批期间勾选变动/清空也不串位；行已不在表格里的结果直接跳过。
-    applyParamsFromUi();
-    for (int i = 0; i < ok.size() && i < confirmSrcs_.size(); ++i) {
-        QTreeWidgetItem *it = findRow(confirmSrcs_.at(i));
-        if (!it)
-            continue;
-        if (ok[i]) {
-            it->setText(kColStatus, ImProcessPage::tr("完成"));
-            it->setToolTip(kColStatus, QString());
-            // 覆盖档源文件已被写回：当前列跟着刷新，反映新字节
-            if (algo::overwritesSource(params_.outputMode)) {
-                const QString src = it->data(kColFile, Qt::UserRole).toString();
-                const QFileInfo fi(src);
-                const QSize sz = algo::imageSize(src);
-                it->setText(kColCurSize, imageSizeText(sz));
-                it->setData(kColCurSize, Qt::UserRole, qint64(sz.width()) * sz.height());
-                it->setText(kColCurBytes, humanBytes(fi.size()));
-                it->setData(kColCurBytes, Qt::UserRole, fi.size());
-            }
+    qint64 before = 0, after = 0;
+    int okCount = 0, failCount = 0;
+    const QList<PreviewResult> results = runWatcher_->future().results();
+    for (const PreviewResult &r : results) {
+        if (r.error.isEmpty()) {
+            ++okCount;
+            before += r.beforeBytes;
+            after += r.bytes;
         } else {
-            ++failed;
-            it->setText(kColStatus, ImProcessPage::tr("失败"));
-            it->setToolTip(kColStatus, ImProcessPage::tr("写入输出位置失败"));
+            ++failCount;
         }
     }
-    confirmSrcs_.clear();
+    files_->refresh();
 
-    previewValid_ = false;
-    refreshActionState();
-    refreshSummary();
-    previewDir_.reset();   // 临时文件已搬走/清掉，目录随即删除
+    if (archiveMode_) {
+        QStringList images;
+        QVector<QPair<QString, QString>> entries;
+        // results 与 jobs 同序（mapped 保序）⇒ 打包顺序 / PDF 页序 = 列表顺序
+        for (const PreviewResult &r : results) {
+            if (r.error.isEmpty() && !r.dst.isEmpty()) {
+                images << r.dst;
+                entries.append(qMakePair(r.archiveName, r.dst));
+            }
+        }
+        QDir().mkpath(QFileInfo(archivePath_).absolutePath());
+        const QString err = archiveAction_ == algo::ImAction::Zip
+                                ? algo::writeZipArchive(archivePath_, entries)
+                                : algo::writePdfDocument(archivePath_, images);
+        if (err.isEmpty()) {
+            const QString name = QFileInfo(archivePath_).fileName();
+            showOutputInfo(ImProcessPage::tr("%1 · %2 张 · %3")
+                               .arg(name)
+                               .arg(images.size())
+                               .arg(util::humanSize(QFileInfo(archivePath_).size())));
+            showInfo(ImProcessPage::tr("已生成 %1").arg(name));
+        } else {
+            QFile::remove(archivePath_);
+            showOutputInfo(ImProcessPage::tr("打包失败"));
+            showInfo(err);
+        }
+        archiveMode_ = false;
+        archiveDir_.reset();
+        archivePath_.clear();
+        return;
+    }
 
-    if (failed > 0)
-        QMessageBox::warning(this, ImProcessPage::tr("处理完成"),
-                             ImProcessPage::tr("有 %1 张写入失败").arg(failed));
+    if (okCount == 0) {
+        showOutputInfo(ImProcessPage::tr("0 张"));
+        showInfo(ImProcessPage::tr("全部失败（%1 张）").arg(failCount));
+    } else {
+        // 覆盖档源文件已被改写，before 只能取不到 —— 退回只报结果体积。
+        showOutputInfo(ImProcessPage::tr("%1 张 · %2%3")
+                           .arg(okCount)
+                           .arg(util::humanSize(after), sizeDelta(before, after)));
+        QString text = ImProcessPage::tr("已处理 %1 张").arg(okCount);
+        if (failCount > 0)
+            text += ImProcessPage::tr(" · %1 张失败").arg(failCount);
+        showInfo(text, ImProcessPage::tr("已处理 %1 张").arg(okCount));
+    }
+
+    if (params_.action != algo::ImAction::Copy)
+        requestPreview();
+}
+
+void ImProcessPage::refreshCurrentInfo()
+{
+    if (!infoName_ || !infoCurrent_)
+        return;
+    const QString path = files_->currentImage();
+    if (path.isEmpty()) {
+        srcSize_ = QSize();
+        infoName_->setText(ImProcessPage::tr("尚未选择图片"));
+        infoCurrent_->setText(ImProcessPage::tr("原图：—"));
+        return;
+    }
+    const QFileInfo fi(path);
+    const QSize size = algo::imageSize(path);
+    srcSize_ = size;   // 「保持宽高比」的基准
+    infoName_->setText(fi.fileName());
+    infoCurrent_->setText(ImProcessPage::tr("原图：%1×%2 · %3 · %4")
+                              .arg(size.width())
+                              .arg(size.height())
+                              .arg(fi.suffix().toUpper())
+                              .arg(util::humanSize(fi.size())));
+}
+
+void ImProcessPage::showOutputInfo(const QString &detail)
+{
+    if (!infoOutput_)
+        return;
+    infoOutput_->setText(detail.isEmpty()
+                             ? ImProcessPage::tr("输出：—")
+                             : ImProcessPage::tr("输出：%1").arg(detail));
+}
+
+void ImProcessPage::showInfo(const QString &text, const QString &status)
+{
+    if (infoResult_)
+        infoResult_->setText(text.isEmpty() ? QString() : QStringLiteral("<b>%1</b>").arg(text.toHtmlEscaped()));
+    if (statusBar_)
+        statusBar_->setInfo(status.isNull() ? text : status);
 }

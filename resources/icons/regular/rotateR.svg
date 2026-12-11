@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- 顺时针旋转 90°（2026-10-30 用户：「旋转和撤销图标不好区分，旋转图标要能直观看出功能」）。
-       设计口径：**整圈弧 + 中间那张图片框 + 大箭头**。
-         · 图片框 = 「要转的是这张图」，与「撤销 / 重做」那种光秃秃的钩形箭头一眼分开；
-         · 弧绕满 240°（缺口留在右侧），箭头落在右上、朝右下 = 顺时针；
-         · 箭头做得**比线宽大三倍**（46×60 单位 ≈ 3.6×4.7 物理像素 @20px）——
-           前两版箭头只有 2 倍线宽，20px 下缩成弧线末端一个小鼓包，看着像挂锁。
-       ⚠️ 框必须整张落在弧的内圈里（内半径 84，框半对角 48），否则又粘在一起。 -->
-  <path d="M174 208 A 92 92 0 1 1 174 48" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/>
-  <path d="M214 71 L154 71 L184 19 Z" fill="currentColor"/>
-  <rect x="94" y="94" width="68" height="68" rx="10" fill="none" stroke="currentColor" stroke-width="14"/>
+  <!-- 顺时针旋转 90°（2026-11-28 家族化加重：2026-10-30 的 16/256 细线弧在 undoArc
+       实心箭头旁边显单薄 —— 证件照标题行、edit 页迷你工具条同病）。
+       设计口径不变：**整圈弧 + 中间那张图片框 + 大箭头**（与撤销/重做的钩形一眼分开）。
+       家族化处理：
+         · 弧 stroke 16→28 圆帽；右侧缺口扩到 140°（防加重后糊成表盘）；
+         · 箭头改**切向**（沿弧末行进方向右下 20°）、加大到 ~2×线宽，
+           fill+stroke(12, round join) 圆角化 —— 尖角三角与全库圆角字形不配，
+           2026-11-28 slider 三角已圆角化的同口径；
+         · 图片框 stroke 14→20、rx 10→16（sideView 同款圆角）。 -->
+  <path d="M159.5 214.5 A 92 92 0 1 1 159.5 41.6" fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round"/>
+  <path d="M150.6 66 L168.4 17.2 L206.5 58.7 Z" fill="currentColor" stroke="currentColor" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="94" y="94" width="68" height="68" rx="16" fill="none" stroke="currentColor" stroke-width="20"/>
 </svg>

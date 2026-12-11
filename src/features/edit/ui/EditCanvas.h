@@ -9,7 +9,6 @@
 #include <QWidget>
 
 class QPainter;
-class QRubberBand;
 class QShowEvent;
 class CanvasDropZone;
 
@@ -23,8 +22,6 @@ public:
     enum class SelectTool { Brush, Eraser, Rect, Polygon, Lasso, SmartPen };
     enum class DrawTool { None, Line, FreeLine, Rect, Ellipse, Arrow };
     enum class NavTool { None, Pan };
-    // 非交互「模式」：裁剪取景 / 文字框选。两者都只有一个开关，不跟其它工具并存。
-    enum class FrameMode { None, Crop, TextBox };
 
     explicit EditCanvas(QWidget *parent = nullptr);
 
@@ -44,6 +41,9 @@ public:
     // ⚠️ 页面切工具必须走这个入口，别直接 setCursor —— 否则松空格时恢复的是旧形状。
     // 选区工具传自绘位图光标（selectCursor），形状枚举仍可直接传（隐式转换）。
     void setIdleCursor(const QCursor &c);
+    // 掩码涂刷总开关：关掉时选区工具不再响应鼠标（平移/缩放仍可用）。
+    void setMaskEditing(bool on);
+    bool maskEditing() const { return maskEditing_; }
     void setCropping(bool on);
     void setTextBoxMode(bool on);
 
@@ -51,9 +51,7 @@ public:
     int brushRadius() const { return brushRadius_; }
 
     void setDrawColor(const QColor &c);
-    QColor drawColor() const { return drawColor_; }
     void setDrawWidth(int w);
-    int drawWidth() const { return drawWidth_; }
 
     // 掩码 = 要抹掉的区域（Grayscale8，白 = 选中）。画布只在其上作画，不负责清空。
     void setMask(const QImage &mask);
@@ -61,6 +59,9 @@ public:
     void clearMask();
     bool maskEmpty() const;
     void setMaskVisible(bool on);
+    // 掩码叠加的着色（叠加透明度不变）。抹除页语义 = 红（要抹掉）；内容感知缩放页
+    // 用它区分「保护层（绿）/移除层（红）」两层掩码。⚠️ 只改色不改语义：白 = 选中恒成立。
+    void setMaskTint(const QColor &c);
 
     // ⚠️ 提示点不是文档状态（撤销栈里没有它），只是「下一次分割的提示」；进撤销栈的是分割出的选区。
     void setSmartPoints(const QVector<QPoint> &pts, const QVector<int> &labels);
@@ -176,6 +177,8 @@ private:
     QPointF imageToView(const QPointF &p) const;
     QRectF imageRectView() const;
     QPoint clampImagePt(const QPointF &p) const;
+    // 视口点是否落在图片本身 —— 图片周围的灰色工作区不算（选区工具只认图片）。
+    bool hitImage(const QPointF &viewPos) const;
 
     // ═══ 裁剪取景 ═══
     int hitCropTarget(const QPointF &viewPos) const;
@@ -189,6 +192,8 @@ private:
 
     QImage image_;
     QImage mask_;
+    // 掩码叠加与画笔圆环光标的着色（出厂 = 选区红）。默认值与原硬编码一致（255,60,60）。
+    QColor maskTint_ = QColor(255, 60, 60);
     bool maskVisible_ = true;
     // 选区叠加的绘制缓存（12MP 图全量重建每帧 ~48MB）。脏标记由 maskChanged 信号置位
     QImage maskOverlay_;
@@ -208,6 +213,7 @@ private:
     bool panning_ = false;
     bool spacePan_ = false;
     QCursor idleCursor_ = Qt::CrossCursor;
+    bool maskEditing_ = true;
     QPointF dragStart_;
 
     bool painting_ = false;

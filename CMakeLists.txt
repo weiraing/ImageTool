@@ -14,9 +14,16 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # CorePrivate：HwSimTextImport 解 docx 用 Qt 私有 QZipReader（见该文件头注释）
+# PngPrivate / JpegPrivate：只有头（Qt 自带 libpng / libjpeg 的 png.h、jpeglib.h），
+# 给 OptiPNG 与 JPEG 无损优化用，见 core/io/ImageOptimize.cpp。
 # QT_NO_PRIVATE_MODULE_WARNING：私有组件在 configure 期会打一条「私有模块」提醒，项目默认静默
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Concurrent Svg PrintSupport LinguistTools CorePrivate)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Concurrent Svg PrintSupport LinguistTools
+             CorePrivate PngPrivate JpegPrivate ZlibPrivate)
+# 这两个包的 target 就是 Qt 编好的静态库本体（libQt6BundledLibpng.a / libQt6BundledLibjpeg.a），
+# 官方包名不带 Qt6:: 前缀可选项，直接单独 find。
+find_package(Qt6BundledLibpng REQUIRED)
+find_package(Qt6BundledLibjpeg REQUIRED)
 
 qt_standard_project_setup()
 
@@ -48,18 +55,42 @@ set(WEBP_BUILD_WEBP_JS OFF CACHE BOOL "" FORCE)
 set(WEBP_USE_THREAD OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/libwebp EXCLUDE_FROM_ALL)
 
+# HEIC/HEIF 输入解码：libheif(容器)+ libde265(HEVC) 预编译静态库，由 tools/build_heif.sh
+# 用与主构建一致的工具链产出 third_party/heif-dist/{include,lib}（与 onnxruntime 同款
+# 「预编译 SDK vendored」模式 —— libheif 的 Findlibde265 走 find_library 找已安装的库，
+# add_subdirectory 的构建期产物在 configure 期拿不到，所以不走源码接入）。
+# 只解码不含编码器（x265 体积大且有专利风险，HEIC 只进不出）；缺失即配置失败，
+# 新 clone 先跑 tools/build_heif.sh。
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/third_party/heif-dist/lib/libheif.a")
+    message(FATAL_ERROR "third_party/heif-dist 缺失（HEIC 输入解码依赖）——先运行 tools/build_heif.sh 重建，见该脚本头注释")
+endif()
+add_library(heif_dist STATIC IMPORTED)
+set_target_properties(heif_dist PROPERTIES
+    IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/third_party/heif-dist/lib/libheif.a"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/third_party/heif-dist/include"
+    # 头文件的 LIBHEIF_API 在 Windows 上默认按 dllimport 展开（__imp_ 前缀），静态库必须关掉
+    INTERFACE_COMPILE_DEFINITIONS "LIBHEIF_STATIC_BUILD")
+add_library(de265_dist STATIC IMPORTED)
+set_target_properties(de265_dist PROPERTIES
+    IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/third_party/heif-dist/lib/libde265.a"
+    INTERFACE_COMPILE_DEFINITIONS "LIBDE265_STATIC_BUILD")
+
 # ---------------------------------------------------------------- 源码分层
 #
-# 四个 target，依赖只允许从下往上指（写反了会直接链接失败，所以这条规则不需要靠自觉）：
+# 六个 target，依赖只允许从下往上指（写反了会直接链接失败，所以这条规则不需要靠自觉）：
 #
 #   imtool_core   src/core/**                        图片读写、目录扫描、格式化。只碰 Qt Core/Gui + libwebp
-#   imtool_algo   src/features/<模块>/**（ui/ 除外）  漂白/压缩/拼图排布/证件照管线。只依赖 core
+#   imtool_infer  src/infer/**                       ONNX 推理底座：GpuAdapters 探测 / DeviceNames 显示名 /
+#                                                    DevicePlan 设备规划 / OrtRuntime 运行时 / OrtTensor 张量 / OnnxSession 会话
+#   imtool_algo   src/features/<模块>/**（ui/ 除外）  漂白/压缩/拼图排布/证件照管线。只依赖 core + infer
 #   imtool_ui     src/ui/**                          画布、主题、目录树、文件列表等通用控件。不认识具体功能
-#   ImageTool     src/app/** + src/features/<模块>/ui/** + main.cpp   把上面三层拼成软件
+#   imtool_pages  src/app/** + src/features/<模块>/ui/**   主窗口、参数绑定与各功能页面。只依赖 ui + algo
+#   ImageTool     main.cpp + 资源(qrc/rc)            入口：链 imtool_pages，再把运行库/素材同步到 exe 旁
 #
 # 归属判据：功能模块的界面代码一律放 <模块>/ui/ 子目录，其余就是纯算法 ——
 # 这正是 coretest / griddump 能脱离界面编译的原因（它们只链 core + algo），
 # 也是「算法不许 include QWidget」的机械保证：真 include 了就在这几个 target 上直接编译失败。
+# infer 单列一层：超分/抠图/抹除/证件照/智能笔都建 ONNX 会话，设备优先级只能有一份真源。
 file(GLOB_RECURSE IMTOOL_SOURCES CONFIGURE_DEPENDS
     "src/*.cpp"
     "src/*.h"
@@ -68,6 +99,9 @@ file(GLOB_RECURSE IMTOOL_SOURCES CONFIGURE_DEPENDS
 set(IMTOOL_CORE_SOURCES ${IMTOOL_SOURCES})
 list(FILTER IMTOOL_CORE_SOURCES INCLUDE REGEX "/src/core/")
 
+set(IMTOOL_INFER_SOURCES ${IMTOOL_SOURCES})
+list(FILTER IMTOOL_INFER_SOURCES INCLUDE REGEX "/src/infer/")
+
 set(IMTOOL_ALGO_SOURCES ${IMTOOL_SOURCES})
 list(FILTER IMTOOL_ALGO_SOURCES INCLUDE REGEX "/src/features/")
 list(FILTER IMTOOL_ALGO_SOURCES EXCLUDE REGEX "/ui/")
@@ -75,79 +109,149 @@ list(FILTER IMTOOL_ALGO_SOURCES EXCLUDE REGEX "/ui/")
 set(IMTOOL_UI_SOURCES ${IMTOOL_SOURCES})
 list(FILTER IMTOOL_UI_SOURCES INCLUDE REGEX "/src/ui/")
 
-# 用「减去前三层」而不是再匹配一次：保证四个集合互不重叠，同一个 .cpp 不会被编两遍
+# 用「减去前四层」而不是再匹配一次：保证五个集合互不重叠，同一个 .cpp 不会被编两遍
 # （静态库重复符号要到最后链接才炸，报错还很难看懂，所以这里宁可用减法兜底）。
 set(IMTOOL_APP_SOURCES ${IMTOOL_SOURCES})
 list(REMOVE_ITEM IMTOOL_APP_SOURCES
-    ${IMTOOL_CORE_SOURCES} ${IMTOOL_ALGO_SOURCES} ${IMTOOL_UI_SOURCES})
+    ${IMTOOL_CORE_SOURCES} ${IMTOOL_INFER_SOURCES} ${IMTOOL_ALGO_SOURCES} ${IMTOOL_UI_SOURCES})
 
 add_library(imtool_core STATIC ${IMTOOL_CORE_SOURCES})
+add_library(imtool_infer STATIC ${IMTOOL_INFER_SOURCES})
 add_library(imtool_algo STATIC ${IMTOOL_ALGO_SOURCES})
 add_library(imtool_ui STATIC ${IMTOOL_UI_SOURCES})
 
-foreach(layer imtool_core imtool_algo imtool_ui)
+# 页面层静态库：主窗口 / 参数绑定 + 各功能页面。这批源文件原先直接编进 ImageTool，需要**真页面**的
+# 门禁只能把同一份源列表抄进各自的 target —— 一个页面 .cpp 被几十个 target 各编一遍
+# （IdPhotoPage.cpp 编 40 遍），改一行就要等全量重编。成库后每个 TU 只编一次，门禁只链库。
+# ⚠️ 静态库成员按需链入：门禁只拉它真用到的页面。有静态初始化副作用的成员才会因此「消失」，
+#    本层没有（页面对象一律按需构造；资源一律挂 exe，见下面 appicons 注释）。
+# main.cpp 属于可执行入口（WinMain / 资源 / 部署步骤都挂在 exe 上），其余全部进库。
+set(IMTOOL_PAGE_LIB_SOURCES ${IMTOOL_APP_SOURCES})
+list(FILTER IMTOOL_PAGE_LIB_SOURCES EXCLUDE REGEX "src/main\\.cpp")
+add_library(imtool_pages STATIC ${IMTOOL_PAGE_LIB_SOURCES})
+
+# 三角画改用 delaunator-cpp（mapbox/delaunator 的 C++ 移植，MIT）；源码留在 third_party 供对照。
+target_include_directories(imtool_algo PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/delaunator-cpp-src/include")
+
+# 内容感知缩放引擎 liblqr 0.4.0（LGPL-3，见 third_party/liblqr/COPYING.LESSER）。
+# 上游是 2007 年的 C 代码且依赖 glib；这里用 lqr_glib_compat.* 顶掉 glib，
+# 另加了逐缝回调/同线程中止两个接口供预览用（见 lqr_carver_pub.h 里的「本项目追加」段）。
+# 第三方代码不满足本项目的警告纪律，-w 整体静音。
+file(GLOB LQR_SOURCES CONFIGURE_DEPENDS "third_party/liblqr/lqr/*.c")
+add_library(lqr STATIC ${LQR_SOURCES})
+target_include_directories(lqr PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/liblqr")
+target_compile_definitions(lqr PRIVATE LQR_STATIC)
+target_compile_options(lqr PRIVATE -w)
+
+# PNG 无损优化引擎 OptiPNG 0.7.8（zlib 许可，见 third_party/optipng/LICENSE.txt）。
+# 只收引擎（optim.c 那套 + opngreduc/pngxtern/pnmio/gifread/minitiff），optipng.c 的 main
+# 与 test/ 不要 —— 本项目的入口是 ImageTool.exe。它自己不带 libpng/zlib：用 Qt 自带的
+# libpng 静态库，z_ 前缀的 zlib 符号由 Qt6Core.dll 导出（libpng 的链接面已经声明了这层依赖）。
+file(GLOB OPTIPNG_SOURCES CONFIGURE_DEPENDS
+    "third_party/optipng/src/optipng/*.c"
+    "third_party/optipng/src/opngreduc/*.c"
+    "third_party/optipng/src/pngxtern/*.c"
+    "third_party/optipng/src/pnmio/*.c"
+    "third_party/optipng/src/gifread/*.c"
+    "third_party/optipng/src/minitiff/*.c")
+add_library(optipng STATIC ${OPTIPNG_SOURCES})
+# PUBLIC：只有 optipng.h 需要外露（ImageOptimize 要 opng_optimize 的声明），其余头只给自己。
+target_include_directories(optipng
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/optipng/src/optipng"
+    PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/optipng/cexcept"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/optipng/src/opngreduc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/optipng/src/pngxtern"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/optipng/src/gifread"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/optipng/src/pnmio"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/optipng/src/minitiff")
+target_compile_options(optipng PRIVATE -w)
+# Qt6::Core 是显式要的：Qt 的 zlib.h 会 #include <qglobal.h>（optim.c 用 crc32）。
+target_link_libraries(optipng PUBLIC Qt6::BundledLibpng Qt6::Core Qt6::PngPrivate Qt6::ZlibPrivate)
+
+# caire 的 facefinder 级联（pigo v1.5.1，MIT）编进算法库，运行时不依赖外部文件。
+qt_add_resources(imtool_algo "seamdata"
+    PREFIX "/seam"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/src/features/seam/data"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/features/seam/data/facefinder")
+
+foreach(layer imtool_core imtool_infer imtool_algo imtool_ui imtool_pages)
     # 全项目统一从 src 根写 include 全路径（"core/io/ImageIO.h"），PUBLIC 让上层直接继承
     target_include_directories(${layer} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     imagetool_strict_warnings(${layer})
 endforeach()
 
-# superres 模块：ONNX Runtime C API 头（运行时经 LoadLibrary 加载 dll，不链导入库）
+# infer 层：ONNX Runtime C API 头（运行时经 LoadLibrary 加载 dll，不链导入库）
 # SYSTEM：第三方头里的宏重定义（_In_reads_ 那一堆 windows.h 已定义过）不该算在我们的
 # -Wall -Wextra 账上 —— 走 -isystem 后这些警告只按「系统头」处理，不再刷屏。
+target_include_directories(imtool_infer SYSTEM PRIVATE "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/include")
+# Sam 的张量 dtype 常量仍直接调 C API（在算法层）—— 头文件路径按需补一份，不外溢到界面层。
 target_include_directories(imtool_algo SYSTEM PRIVATE "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/include")
 
 # webp 只在 ImageIO 内部用（Qt 自带的图片插件没有 WebP），所以是 PRIVATE：
 # 上层看不到 libwebp 的头文件，但静态库的链接依赖照样往下传。
-target_link_libraries(imtool_core PUBLIC Qt6::Core Qt6::Gui PRIVATE webp)
+# heif_dist/de265_dist 同理（heif 依赖 de265，静态链接按序放后面）。
+# optipng / BundledLibjpeg：压缩卡的「OptiPNG 优化 PNG」「优化 JPEG 压缩」两档，
+# 只在 core/io/ImageOptimize.cpp 里用，所以也是 PRIVATE。
+target_link_libraries(imtool_core PUBLIC Qt6::Core Qt6::Gui
+    PRIVATE webp heif_dist de265_dist optipng Qt6::BundledLibjpeg Qt6::JpegPrivate)
 # Concurrent：马赛克素材库的并行解码在算法层里，不在界面层
-# dxgi：超分页要枚举本机显卡（DirectML 的 device_id = DXGI 适配器序号），见 GpuAdapters.cpp
+# dxgi：枚举本机显卡（DirectML 的 device_id = DXGI 适配器序号），见 infer/GpuAdapters.cpp
+target_link_libraries(imtool_infer PUBLIC imtool_core PRIVATE dxgi)
 # CorePrivate：HwSimTextImport 解 docx 复用 Qt 私有 QZipReader（见该文件头注释，项目钉 Qt 6.10）
-target_link_libraries(imtool_algo PUBLIC imtool_core Qt6::Concurrent PRIVATE dxgi Qt6::CorePrivate)
+target_link_libraries(imtool_algo PUBLIC imtool_core imtool_infer lqr Qt6::Concurrent PRIVATE Qt6::CorePrivate)
 # PrintSupport：UiUtils 的 printImageCentered（居中打印一张图，原本文档漂白/证件照各写一份）
 target_link_libraries(imtool_ui PUBLIC imtool_core Qt6::Widgets Qt6::Svg Qt6::PrintSupport)
+# 页面层与重构前 ImageTool 的链接面逐项一致：Qt 模块虽经 imtool_ui / imtool_algo 已经传递，
+# 但页面源文件自己就直接 include 它们，照实声明。
+target_link_libraries(imtool_pages PUBLIC imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent
+                      Qt6::Svg Qt6::PrintSupport)
 
 # Windows 资源管理器/任务栏的 exe 图标来自 RC 资源（app.ico 多尺寸），与代码绘制的窗口图标同图案。
-qt_add_executable(ImageTool WIN32 ${IMTOOL_APP_SOURCES} app.rc)
+# 可执行只留入口 TU 与资源；页面层（含 MainWindow）经 imtool_pages 链入。
+qt_add_executable(ImageTool WIN32 src/main.cpp app.rc)
 
-# resources/ 是仓库里所有资源的根，一级只放目录，分两类，命运完全不同：
-#   · 运行时素材（hwsim/ mosaic/ …）—— 整目录拷进 <exe>/data/<模块>，软件运行时读它
-#   · 构建期输入（icons/ theme/）—— 编进 exe 就完事，分发目录里不该有原件
-# 所以「哪些子目录只服务于构建」在这里说一次，下面两处（图标资源 / 素材同步）都引用它。
-# ⚠️ 仓库里 resources/<模块>/ 的层级与 <exe>/data/<模块>/ 一一对应（预设只放
-#    presets/user 下，目录名一律用英文），同步才可能是一条无脑的 copy_directory。
+# resources/ 一级只放目录：icons/theme 构建期编进 exe，其余是运行时素材同步到 data/。
 set(IMTOOL_ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons")
 set(IMTOOL_THEME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources/theme")
 set(IMTOOL_RESOURCE_BUILD_ONLY icons theme)
 
-# 图标资源（Phosphor Icons v2.1.1，MIT，圆角饱满的 fill 风格 + 窗口按钮 regular）：
-# Theme::icon 经 QSvgRenderer 着色渲染进 QIcon，调用方 API 不变。
-# ⚠️ 资源挂在 exe 上而不是真正使用它的 imtool_ui 上：静态库里的 qrc 只靠一个静态初始化对象
-#    自注册，链接器发现没人引用它会整段丢掉，运行时 ":/icons/…" 就全是空的。
+# qrc 只编一次，object library 的对象文件会进每个链接它的 exe —— 静态库会被链接器丢掉
+# 自注册对象，所以这里不能用 STATIC。
 file(GLOB_RECURSE ICON_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
     CONFIGURE_DEPENDS "${IMTOOL_ICON_DIR}/*.svg")
-qt_add_resources(ImageTool "appicons"
+add_library(imtool_resources_icons OBJECT)
+qt_add_resources(imtool_resources_icons "appicons"
     PREFIX "/icons"
     BASE "${IMTOOL_ICON_DIR}"
     FILES ${ICON_FILES})
-
-# 全局样式表（Theme 的 QSS，{{token}} 占位）：与图标同链路编进 exe，
-# 运行时经 ":/theme/style.qss" 读取 —— C++ 里不内嵌样式文本。
-qt_add_resources(ImageTool "apptheme"
+add_library(imtool_resources_theme OBJECT)
+qt_add_resources(imtool_resources_theme "apptheme"
     PREFIX "/theme"
     BASE "${IMTOOL_THEME_DIR}"
     FILES "${IMTOOL_THEME_DIR}/style.qss")
+target_link_libraries(imtool_resources_icons PRIVATE Qt6::Core)
+target_link_libraries(imtool_resources_theme PRIVATE Qt6::Core)
 
-target_include_directories(ImageTool PRIVATE src)
 imagetool_strict_warnings(ImageTool)
+target_link_libraries(ImageTool PRIVATE imtool_pages imtool_resources_icons imtool_resources_theme)
 
-target_link_libraries(ImageTool PRIVATE
-    imtool_ui
-    imtool_algo
-    Qt6::Widgets
-    Qt6::Concurrent
-    Qt6::Svg
-    Qt6::PrintSupport
-)
+# ---- 门禁 / 探针的公共装配 ----
+# 页面门禁：链 imtool_pages（主窗口 + 全部功能页面，含编辑页），头文件路径与 Qt 模块随库传递。
+# 一个门禁 = 自己那一个 tools/*.cpp + 这一行。
+function(imagetool_page_gate target)
+    target_link_libraries(${target} PRIVATE imtool_pages)
+    imagetool_strict_warnings(${target})
+endfunction()
+
+function(imagetool_gate_resources target)
+    target_link_libraries(${target} PRIVATE imtool_resources_icons imtool_resources_theme)
+endfunction()
+
+function(imagetool_gate_theme target)
+    target_link_libraries(${target} PRIVATE imtool_resources_theme)
+endfunction()
 
 if(BUILD_CORE_TEST)
     # 离线工具只链 core + algo：链不到界面层，所以算法层哪天不小心摸到 QWidget
@@ -166,6 +270,25 @@ if(BUILD_CORE_TEST)
     qt_add_executable(srmodes tools/srmodes.cpp)
     target_link_libraries(srmodes PRIVATE imtool_algo)
     imagetool_strict_warnings(srmodes)
+
+    # 超分切片吞吐探针（tools/srtilebench.cpp 顶部用法）：同一大图多档 tile 计时 +
+    # 输出一致性 + 工作集占用，另支持 upscale/ 下任意文件名（fp16 横评）。
+    qt_add_executable(srtilebench tools/srtilebench.cpp)
+    target_link_libraries(srtilebench PRIVATE imtool_algo psapi)
+    imagetool_strict_warnings(srtilebench)
+
+    # 超分产物**命名与落盘契约**门禁（coretest 风格，断言内联）：2026-11-20 输出卡砍掉
+    # 输出方式/后缀/输出目录/自动保存后，落盘规则收口成硬约定 —— 原图旁、原名_功能.后缀、
+    # 超分带真实倍率、同名退 _1/_2、JPG（质量滑块）/抠图恒 PNG。离线跑，见 tools/srnamegate.cpp。
+    qt_add_executable(srnamegate tools/srnamegate.cpp)
+    target_link_libraries(srnamegate PRIVATE imtool_algo)
+    imagetool_strict_warnings(srnamegate)
+
+    # 固定输入尺寸超分档（HAT 192²）切片门禁：切片边长按会话口径覆盖、小图补边后裁回原尺寸、
+    # 重叠收口不死循环、出图数值健全且可复现。模型是可选项，缺文件即 SKIP 退出 0。
+    qt_add_executable(srhatgate tools/srhatgate.cpp)
+    target_link_libraries(srhatgate PRIVATE imtool_algo)
+    imagetool_strict_warnings(srhatgate)
 
     qt_add_executable(thumb tools/thumb.cpp)
     imagetool_strict_warnings(thumb)
@@ -221,44 +344,44 @@ if(BUILD_CORE_TEST)
     target_link_libraries(auxprobe PRIVATE imtool_algo)
     imagetool_strict_warnings(auxprobe)
 
+    # 内容感知缩放门禁：A 段 seam 纯函数（targetSize 钳位 / outputPathFor 命名避让）；
+    # B 段原生缝裁引擎冒烟（走 seam::resizeFile 全管线，逐字节冻住算法输出），
+    # 见 tools/seamgate.cpp。
+    qt_add_executable(seamgate tools/seamgate.cpp)
+    target_link_libraries(seamgate PRIVATE imtool_algo)
+    imagetool_strict_warnings(seamgate)
+
+    # 内容感知缩放「本模块 vs liblqr」同等条件横评：同一源图/同一目标尺寸，标准档计时 + 落盘，
+    # 源图同步导出 PPM 供 WSL 侧 liblqr 驱动读同一份像素。见 tools/seambench.cpp 顶部用法。
+    qt_add_executable(seambench tools/seambench.cpp)
+    target_link_libraries(seambench PRIVATE imtool_algo)
+    imagetool_strict_warnings(seambench)
+
     # 临时基准：取样修补热点计时（性能调优期间用，调优完成后删除）
     qt_add_executable(samplebench tools/samplebench.cpp)
     target_link_libraries(samplebench PRIVATE imtool_algo)
     imagetool_strict_warnings(samplebench)
 
-    # 页面源列表：页面只活在 ImageTool 可执行里（无库目标），凡是要构造**真页面**的探针
-    # （zoomprobe / paramgate / savegate / sheetgate / …）都复用它。
-    # ⚠️ MainWindow.h 也要排：AUTOMOC 会扫目标里的头文件，moc 出 MainWindow 的代码却链不到
-    #    它的 .cpp ⇒ 一堆 undefined reference。页面不依赖 MainWindow，排掉两头文件安全。
-    # edit 页也排掉：它走 EditSession 会话模型，参数直接喂画布、没有引擎 Params 可对照，
-    # 而且带上它会让每个 gate 都多编 8 个 ui 分片。它自己的参数契约由**单独的**
-    # editgate 目标覆盖（只编 edit 的 ui 源，见下面 paramgate 之后那一块）。
-    set(IMTOOL_PAGE_SOURCES ${IMTOOL_APP_SOURCES})
-    list(FILTER IMTOOL_PAGE_SOURCES EXCLUDE REGEX "src/app/MainWindow\\.cpp|src/app/MainWindow\\.h|src/main\\.cpp|src/features/edit/ui/")
 
     # 画布滚轮缩放上下限探针：手写模拟要求「下限 = 适应窗口、上限 = 适应窗口 × 3」，
     # 证件照预览要求「下限 = 适应窗口、上限 = 填满窗口」（Cut 29）—— 这些取景**量截图量不准**
     # （放大的取景下两个方向都溢出画布被裁，包围盒饱和在画布尺寸上），只能对着
     # ImageCanvas 的算术断言。见 tools/zoomprobe.cpp 顶部用法。
     # ⚠️ Cut 29：滚轮范围是**页面构造时配在画布上**的 ⇒ 为了冻住「证件照页面确实配了」
-    #    这条接线（只验裸画布验不到页面忘调），本探针复用 IMTOOL_PAGE_SOURCES 构造真
+    #    这条接线（只验裸画布验不到页面忘调），本探针链 imtool_pages 构造真
     #    IdPhotoPage（同 paramgate/savegate 口径）。
-    qt_add_executable(zoomprobe tools/zoomprobe.cpp ${IMTOOL_PAGE_SOURCES})
+    qt_add_executable(zoomprobe tools/zoomprobe.cpp)
+    imagetool_page_gate(zoomprobe)
     # ⚠️ Cut 55：⑬「标题行等高」必须**套上真样式表**才有意义 —— QSS 的 min-height /
     #    max-height 量的是**内容区**，`QPushButton[inHead]` 写 22 时图标按钮（padding 0）
     #    算出来 24、文字按钮（基础规则 padding: 2px）算出来 28。探针不套样式表的话两种
     #    按钮都只是 setFixedHeight(24) 的结果，那条坑永远验不出来（假绿）。
     #    资源挂在 exe 上（理由同上面 ImageTool 的 appicons：静态库里的 qrc 会被整段丢掉）。
-    qt_add_resources(zoomprobe "apptheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
-    target_include_directories(zoomprobe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(zoomprobe PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(zoomprobe)
+    #    ⑬ 的「勾选视图钮图标切白」要读图标位图本身 —— 光挂 style.qss 的话
+    #    glyphPixmap 找不到 SVG 只会返回全透明图，那条断言就永远量不到东西（假绿）。
+    imagetool_gate_resources(zoomprobe)
 
-    # 输出卡的**契约探针**：把五页输出卡的下拉条目 / 出厂默认 / 无障碍名 /
+    # 输出卡的**契约探针**：把四页输出卡的下拉条目 / 出厂默认 / 无障碍名 /
     # 每档的目录按钮文字与可用性 / 示例行文案 / 行结构原样打印出来，交给
     # docs/_outcardgate.ps1 与基线比对。这些全是「字符串与布尔」，截图看不出变化，
     # 而外部自动化脚本（docs/_outmode.ps1 等）正是按这些名字与文案定位控件的。
@@ -266,6 +389,27 @@ if(BUILD_CORE_TEST)
     qt_add_executable(outcardprobe tools/outcardprobe.cpp)
     target_link_libraries(outcardprobe PRIVATE imtool_ui)
     imagetool_strict_warnings(outcardprobe)
+
+    # 临时探针：紧凑网格选中描边残留（切到另一张后上一格 spacing 无强调色残留）。
+    qt_add_executable(listresidue tools/listresidue.cpp)
+    target_link_libraries(listresidue PRIVATE imtool_ui Qt6::Widgets)
+    target_include_directories(listresidue PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    imagetool_strict_warnings(listresidue)
+    # apply() 从 qrc 读 style.qss，读不到就静默退化成无样式 —— 挂上才可复现
+    imagetool_gate_theme(listresidue)
+
+    # 图片列表缩略图懒加载门禁：条目只在可视 + 一屏预取内挂图，滑出收回，隐藏全收回。
+    qt_add_executable(thumbgate tools/thumbgate.cpp)
+    target_link_libraries(thumbgate PRIVATE imtool_ui Qt6::Widgets)
+    target_include_directories(thumbgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    imagetool_strict_warnings(thumbgate)
+    # apply() 从 qrc 读 style.qss，读不到就静默退化成无样式 —— 挂上才可复现
+    imagetool_gate_theme(thumbgate)
+
+    # 列表缩略图清晰度探针：量 loadThumbnail 相对整图高质量重采样的偏差/边缘能量。
+    qt_add_executable(thumbquality tools/thumbquality.cpp)
+    target_link_libraries(thumbquality PRIVATE imtool_algo)
+    imagetool_strict_warnings(thumbquality)
 
     # 形状拼图离线探针：6 种形状各跑一遍，把「照片戳出形状的采样点数 / 两两重叠对数 /
     # 排布铺开度 / 形状外是否真被裁掉」变成数字。排布质量**看截图看不准** ——
@@ -279,7 +423,7 @@ if(BUILD_CORE_TEST)
     # save → load → apply」的往返逻辑变成可机器验证的数字。原架构审查判定它「无门禁可验」，
     # 于是任何对 ParamBinder 接口/持久化的改动都没法机器抓回归。这里补上。
     # 链 imtool_core（AppConfig::settings 落 ini）+ Qt6::Widgets（控件需 QApplication），
-    # 直接编 ParamBinder.cpp —— 它只活在 ImageTool 可执行里，没有独立的库目标。
+    # 直接编 ParamBinder.cpp —— 它虽在 imtool_pages 里，但那个库拖着全部页面，这里不需要。
     qt_add_executable(parambindertest tools/parambindertest.cpp
                       ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
     target_include_directories(parambindertest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -291,73 +435,35 @@ if(BUILD_CORE_TEST)
     # 是两条投影——加一个参数要同时改两处，忘改下游没有任何东西会响。本探针把两条投影
     # 冻成基线（docs/_paramgate_baseline.txt），增删键 / 漏 collect / 枚举换序 / 默认漂移
     # 都在 diff 里现形。页面装配对像素光栅化零依赖 ⇒ 探针主动钉 offscreen，完全可移植。
-    # IMTOOL_PAGE_SOURCES（页面源列表，剔掉 main / MainWindow / edit 页）定义见上面 zoomprobe 处。
-    qt_add_executable(paramgate tools/paramgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(paramgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(paramgate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(paramgate)
+    # 链 imtool_pages 构造真页面（主窗口 + 全部功能页，含编辑页）。
+    qt_add_executable(paramgate tools/paramgate.cpp)
+    imagetool_page_gate(paramgate)
 
     # 图像编辑页参数契约门禁（2026-10-18「图像编辑模块相应设置也要落在对应文件中」）：
     # 三段一次冻住 —— A 键表（键 = 出厂默认）、B 接线（每个绑定控件改一次都要点着落盘防抖）、
     # C 往返（apply → flushParams 写盘 → 读盘逐键比对 → 再构造第二个页面读回来）。
-    # ⚠️ 不复用 IMTOOL_PAGE_SOURCES：那个列表**故意排掉** src/features/edit/ui/（见上面注释）。
-    #    这里只编编辑页的 ui 源；算法层（EditSession / Inpaint / Sam / Filters …）在 imtool_algo 里。
     # ⚠️ 这是唯一会**真写盘**的门禁：main() 把 IMTOOL_ROOT 指到 <exe>/cache/editgate/，
     #    并 qunsetenv(IMTOOL_NO_SAVE)，绝不碰用户真实的 config/edit.ini。
-    set(IMTOOL_EDIT_UI_SOURCES ${IMTOOL_APP_SOURCES})
-    list(FILTER IMTOOL_EDIT_UI_SOURCES INCLUDE REGEX "/src/features/edit/ui/")
-    # ParamBinder.cpp 只活在 ImageTool 可执行里（没有独立库目标）⇒ 同 parambindertest，直接编它。
-    qt_add_executable(editgate tools/editgate.cpp ${IMTOOL_EDIT_UI_SOURCES}
-                      ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
-    target_include_directories(editgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(editgate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(editgate)
+    qt_add_executable(editgate tools/editgate.cpp)
+    imagetool_page_gate(editgate)
 
     # 裁剪比例契约门禁：真页面文案/按钮 + 真鼠标事件验证「重新画框 → 自由」。
-    qt_add_executable(cropratiogate tools/cropratiogate.cpp ${IMTOOL_EDIT_UI_SOURCES}
-                      ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
-    target_include_directories(cropratiogate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(cropratiogate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(cropratiogate)
+    qt_add_executable(cropratiogate tools/cropratiogate.cpp)
+    imagetool_page_gate(cropratiogate)
 
     # 套索选区闭合探针：真实鼠标事件序列，排查三段式各条闭合路径。
-    qt_add_executable(lassoprobe tools/lassoprobe.cpp ${IMTOOL_EDIT_UI_SOURCES}
-                      ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
-    target_include_directories(lassoprobe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(lassoprobe PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(lassoprobe)
+    qt_add_executable(lassoprobe tools/lassoprobe.cpp)
+    imagetool_page_gate(lassoprobe)
 
     # 编辑页「清除图片」危险按钮契约：真页面文案 + 真主题下的危险红渲染像素（离屏）。
-    qt_add_executable(clearbuttongate tools/clearbuttongate.cpp ${IMTOOL_EDIT_UI_SOURCES}
-                      ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
-    qt_add_resources(clearbuttongate "clearbuttongateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(clearbuttongate "clearbuttongatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
-    target_include_directories(clearbuttongate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(clearbuttongate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(clearbuttongate)
+    qt_add_executable(clearbuttongate tools/clearbuttongate.cpp)
+    imagetool_page_gate(clearbuttongate)
+    imagetool_gate_resources(clearbuttongate)
 
     # 图标贴合功能门禁：编辑页「移除」橡皮擦 + 印章页四类印章轮廓图标，真页面取 QIcon 对像素。
-    qt_add_executable(iconfitgate tools/iconfitgate.cpp ${IMTOOL_EDIT_UI_SOURCES}
-                      ${IMTOOL_PAGE_SOURCES} ${CMAKE_SOURCE_DIR}/src/app/ParamBinder.cpp)
-    qt_add_resources(iconfitgate "iconfitgateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(iconfitgate "iconfitgatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
-    target_include_directories(iconfitgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(iconfitgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(iconfitgate)
+    qt_add_executable(iconfitgate tools/iconfitgate.cpp)
+    imagetool_page_gate(iconfitgate)
+    imagetool_gate_resources(iconfitgate)
 
     # 「外观 · 预览」小样门禁（形状模块重构**阶段 2** 的前置，gate-first）：
     # `ShapePage::refreshPreviewCard` 里那 134 行绘制（小画布/留白/边框/4 层投影环/背景三态）
@@ -365,11 +471,9 @@ if(BUILD_CORE_TEST)
     # 两层：page/* 走真页面（构造 ShapePage + paramBinder().apply 压控件 + 门禁缝 previewPixmap）
     # 锁「控件→绘制」接线；fn/* 走纯函数 renderAppearancePreview 覆盖 page 够不到的分支
     # （小样里有照片 / 背景照片已装载）。两层同参数必须同哈希。
-    # 复用 IMTOOL_PAGE_SOURCES（页面只活在 ImageTool 可执行里），同 paramgate 的排除口径。
-    qt_add_executable(previewgate tools/previewgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(previewgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(previewgate PRIVATE imtool_ui imtool_algo Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(previewgate)
+    # 链 imtool_pages 构造真页面，同 paramgate。
+    qt_add_executable(previewgate tools/previewgate.cpp)
+    imagetool_page_gate(previewgate)
 
     # edit / idphoto 滤镜链的逐字节回归安全网：把内置滤镜 / 一键增强 / 几何变换 /
     # 色彩调整在固定输入下的像素输出固定成一串 SHA-256，交 docs/_algogate.py 与基线比对。
@@ -379,6 +483,19 @@ if(BUILD_CORE_TEST)
     qt_add_executable(algogate tools/algogate.cpp)
     target_link_libraries(algogate PRIVATE imtool_algo)
     imagetool_strict_warnings(algogate)
+
+    # 磨皮质量门禁：自带断言（✓/✗），既冻「有效果」（纹理幅度必须掉）也冻「不糊五官」
+    # （眼睛对比度保住、单像素最大改动有上界）。合成图确定性，只链 imtool_algo。
+    qt_add_executable(smoothgate tools/smoothgate.cpp)
+    target_link_libraries(smoothgate PRIVATE imtool_algo Qt6::Gui)
+    imagetool_strict_warnings(smoothgate)
+
+    # 磨皮有效性诊断（不是门禁，不参与基线）：拿真实照片跑同一规格的管线，量化各级强度的
+    # 改动像素占比 / 肤色区平均改动 / 拉普拉斯锐度，并落盘对照图 —— 「磨皮到底有没有效果」
+    # 这种问题靠肉眼看缩略图判断不可靠，得有数字。
+    qt_add_executable(smoothprobe tools/smoothprobe.cpp)
+    target_link_libraries(smoothprobe PRIVATE imtool_algo imtool_core Qt6::Gui)
+    imagetool_strict_warnings(smoothprobe)
 
     # 电子印章（seal）纯几何门禁：上/下弧位置角、方形章网格、极坐标、validate 拦截与
     # render 结构断言（尺寸/透明角/环与星真着墨/DPI 落盘）。印章字体是系统字体族名 ⇒
@@ -390,21 +507,17 @@ if(BUILD_CORE_TEST)
     # 电子印章「参数下拉不再被滚轮换项」行为门禁：构造真 SealPage，按 MainWindow 接线
     # 装全局 WheelGuard，给 7 个下拉在「有焦点 / 无焦点」两态真发 QWheelEvent ——
     # 既验当前项不变，也验滚轮真被送进参数面板的滚动区（滚动条必须动）。
-    # 复用 IMTOOL_PAGE_SOURCES（页面只活在 ImageTool 可执行里），同 paramgate 口径；
+    # 链 imtool_pages 构造真页面（主窗口 + 全部功能页），同 paramgate 口径；
     # 探针用 QTemporaryDir 借走 config/，绝不碰用户真实的 config/seal.ini。
-    qt_add_executable(sealwheelgate tools/sealwheelgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(sealwheelgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(sealwheelgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(sealwheelgate)
+    qt_add_executable(sealwheelgate tools/sealwheelgate.cpp)
+    imagetool_page_gate(sealwheelgate)
 
     # 电子印章参数紧凑布局门禁：真页面 + 真主题，冻「名称」参数下线、并排参数同处一行、
     # 控件不裁切、参数面板横向不出滚动条。--shot <dir> 出两页离屏图供人工核对。
-    qt_add_executable(seallayoutgate tools/seallayoutgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(seallayoutgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(seallayoutgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(seallayoutgate)
+    qt_add_executable(seallayoutgate tools/seallayoutgate.cpp)
+    imagetool_page_gate(seallayoutgate)
+    # --shot 截图与控件几何都要真样式：qrc 只能挂 exe（静态库里的会被丢掉）
+    imagetool_gate_resources(seallayoutgate)
 
     # 电子印章「印章厚度」渲染门禁：直接调 seal::render 量外环着墨带宽，冻住
     # ringWidth 真的接到了 QPen 线宽（而不是只改环半径）、外径恒定、方形章框厚度未回退。
@@ -426,27 +539,90 @@ if(BUILD_CORE_TEST)
 
     # 电子印章参数控件接线门禁：真页面里逐个改控件，验证都能触发 paramSettled，
     # 防「算法层修好了、页面里调了不重渲」（Cut 92 的线宽就是漏接）。
-    qt_add_executable(sealwiregate tools/sealwiregate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(sealwiregate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(sealwiregate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(sealwiregate)
+    qt_add_executable(sealwiregate tools/sealwiregate.cpp)
+    imagetool_page_gate(sealwiregate)
 
     # 电子印章「做旧设置」按印章独立门禁：三印章各有独立做旧卡与 r*/s*/e* 键，
     # 改一枚不影响其余、binder 现读各读各控件。
-    qt_add_executable(sealaginggate tools/sealaginggate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(sealaginggate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(sealaginggate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(sealaginggate)
+    qt_add_executable(sealaginggate tools/sealaginggate.cpp)
+    imagetool_page_gate(sealaginggate)
 
     # 操作区按钮「按有无图片置灰」行为门禁：构造五个有图片列表的真页面，
     # 空态全灰 → 载图点亮 → 清空回灰 → 跑批结束不复活；恒可用类按钮单独钉住。
-    qt_add_executable(actiongate tools/actiongate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(actiongate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(actiongate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(actiongate)
+    qt_add_executable(actiongate tools/actiongate.cpp)
+    imagetool_page_gate(actiongate)
+
+    qt_add_executable(doccleantabgate tools/doccleantabgate.cpp)
+    imagetool_page_gate(doccleantabgate)
+    imagetool_gate_resources(doccleantabgate)
+
+    qt_add_executable(idphototabgate tools/idphototabgate.cpp)
+    imagetool_page_gate(idphototabgate)
+    imagetool_gate_resources(idphototabgate)
+
+    # 超分页版式门禁（2026-11-24 左右布局重构）：左列「上预览/下列表」竖向分栏 +
+    # 右参数区固定宽 300（图像编辑页同款），动作按钮收进右栏底部。
+    # 断言全是「接线后可观测值」（几何与父子关系），无基线文件；截图走 IMTOOL_SR_SHOT。
+    qt_add_executable(srlayoutgate tools/srlayoutgate.cpp)
+    imagetool_page_gate(srlayoutgate)
+    # 截图要真样式 + 图标：qrc 挂在静态库会被整段丢掉，必须挂在 exe 上（见 appicons 注释）。
+    imagetool_gate_resources(srlayoutgate)
+
+    # 超分页抠图「编辑」卡门禁：方法切换（擦除/复原）后落笔仍按新方法生效、撤销/重做重放
+    # 口径一致、退出再进编辑时形状/尺寸/掩膜不丢。产物由 fileFinished 直接投喂，不跑推理。
+    qt_add_executable(sreditgate tools/sreditgate.cpp)
+    imagetool_page_gate(sreditgate)
+    imagetool_gate_resources(sreditgate)
+
+    # 预览标题带一致性门禁：从「图像超分」到「手写模拟」七页共用同一标题带口径
+    #（40 高、标题墨迹居中、30×30 图标钮 + 20px 字形）。真页面 + 真样式 + 真图标。
+    qt_add_executable(previewheadgate tools/previewheadgate.cpp)
+    imagetool_page_gate(previewheadgate)
+    imagetool_gate_resources(previewheadgate)
+
+    # 内容感知缩放页级流程探针：真页装载图片 → 调尺寸 → 点开始处理 → 验产物与画布回贴。
+    qt_add_executable(seampageprobe tools/seampageprobe.cpp)
+    imagetool_page_gate(seampageprobe)
+    imagetool_gate_resources(seampageprobe)
+
+    # 图像风格化页级门禁：真页布局几何 / 方法切换 / 自动预览 / 批处理不写盘。
+    qt_add_executable(styleprobe tools/styleprobe.cpp)
+    imagetool_page_gate(styleprobe)
+    imagetool_gate_resources(styleprobe)
+
+    # 三角画剖分基准：同点集对比原 Bowyer-Watson 与 delaunator-cpp（tools/tribench.cpp）。
+    add_executable(tribench tools/tribench.cpp)
+    target_include_directories(tribench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(tribench PRIVATE imtool_algo)
+    imagetool_strict_warnings(tribench)
+
+    # 图标渲染探针：画/改字形时离屏渲染 png 并排落盘逐版目检（iconprobe out.png px key...）。
+    # 图标同 exe 挂 qrc（理由见 appicons 注释）；无断言，纯人工目检工具。
+    qt_add_executable(iconprobe tools/iconprobe.cpp)
+    qt_add_resources(iconprobe "iconprobeicons"
+        PREFIX "/icons"
+        BASE "${IMTOOL_ICON_DIR}"
+        FILES ${ICON_FILES})
+    target_include_directories(iconprobe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(iconprobe PRIVATE imtool_ui Qt6::Widgets Qt6::Svg)
+    imagetool_strict_warnings(iconprobe)
+
+    # 图片列表四入口接线门禁：两条添加提示无省略号、添加文件夹每次都弹选择框、
+    # 删/清后列表/计数/画布/按钮/页脚回空态。断言为接线后可观测值，无基线文件。
+    qt_add_executable(listopgate tools/listopgate.cpp)
+    imagetool_page_gate(listopgate)
+    imagetool_gate_resources(listopgate)
+
+    # 列表模块切图空态门禁：解码期间保留上一帧，只有清空列表才摆空态投放区（文档漂白/超分/证件照三页）；
+    # 另验移除当前图后当前项与预览一起落到下一张。
+    qt_add_executable(switchgate tools/switchgate.cpp)
+    imagetool_page_gate(switchgate)
+    imagetool_gate_resources(switchgate)
+
+    # 用完即释放：列表缩略图缓存与证件照逐图缓存随条目移除/清空回收（自断言，无基线）。
+    qt_add_executable(memgate tools/memgate.cpp)
+    imagetool_page_gate(memgate)
+    imagetool_gate_resources(memgate)
 
     # 现代取色器契约门禁：冻「控件 → 颜色状态 → 渲染像素 → 模态门面」四环，
     # 末段冻「全站只走新取色器」：扫 src/ 验旧实现已删净，环境变量不再改变行为。
@@ -459,22 +635,15 @@ if(BUILD_CORE_TEST)
     target_link_libraries(colorpickergate PRIVATE imtool_ui imtool_algo Qt6::Widgets
                           Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
     imagetool_strict_warnings(colorpickergate)
-    qt_add_resources(colorpickergate "colorpickergateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(colorpickergate "colorpickergatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    imagetool_gate_resources(colorpickergate)
 
     # 证件照「规格设置 / 证照规格搜索」的**契约门禁**：这两个对话框是 idphoto 规格数据的
     # 唯一编辑入口，坏起来全是「截图看不出来」的东西 —— 分组框标题与字段标签、按钮文字、
     # objectName（自动化脚本与门禁按它定位）、毫米/DPI → 像素的自动换算、增/改/删/存后
     # 落盘的 ini（含 SHA-256 与往返等价）。探针跑在临时数据目录，不碰用户真实预设。
     # ⚠️ 两个对话框**只依赖 imtool_ui + imtool_algo**（不认识 IdPhotoPage），所以这里直接
-    #    把它们的 .cpp 编进探针 —— 不必复用 IMTOOL_PAGE_SOURCES 拖上全部页面（省一轮全页重编）。
-    #    哪天对话框反向依赖了页面，这里会先报 undefined reference，正是想要的信号。
+    #    把它们的 .cpp 编进探针、不链 imtool_pages：哪天对话框反向依赖了页面，这里会先报
+    #    undefined reference，正是想要的信号。
     qt_add_executable(sizedlgate tools/sizedlgate.cpp
                       ${CMAKE_SOURCE_DIR}/src/features/idphoto/ui/SizeDialog.cpp
                       ${CMAKE_SOURCE_DIR}/src/features/idphoto/ui/SizeSearchDialog.cpp)
@@ -488,13 +657,12 @@ if(BUILD_CORE_TEST)
     # ③对话框控件契约 + 实时预览信号 + **真页面**的回写通路。
     # ⚠️ 第③段要真 IdPhotoPage 实例（Cut 3 的教训：结构门禁抓不到「接线断了」，
     #    比如「锐度 200 被页面滑杆夹成 100」这种一确定就静默丢值的事故），
-    #    所以复用 IMTOOL_PAGE_SOURCES，同 paramgate/previewgate/silhouettegate 的排除口径。
+    #    所以链 imtool_pages 构造真页面，同 paramgate/previewgate/silhouettegate。
     #    探针**只读不写**：页面 binder 落在真实 config/ 下，绝不 save()。
-    qt_add_executable(adjustgate tools/adjustgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(adjustgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(adjustgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(adjustgate)
+    qt_add_executable(adjustgate tools/adjustgate.cpp)
+    imagetool_page_gate(adjustgate)
+    # --shot 截图与控件几何都要真样式：qrc 只能挂 exe（静态库里的会被丢掉）
+    imagetool_gate_resources(adjustgate)
 
     # 证件照「肤色优化」的门禁（Cut 5；Cut 31 换算法）：三段 —— ①Lab 往返（±1）+ 肤色判据边界
     # + 恒等路径别名返回（无测量区 / 测量区 < 501 px）；②measureSkin（筛肤色）/
@@ -502,13 +670,12 @@ if(BUILD_CORE_TEST)
     # 逐字节一致；③SkinDialog 六框联动
     # （RGB↔Lab 双向）+ 标准照取样 ok 判定 + SkinRegionDialog Ok 禁用/清除
     # + **真页面**入口按钮 / bind 键 / applySkinTarget 夹取 / 区域平移。
-    # ⚠️ 同 adjustgate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 adjustgate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()）。
-    qt_add_executable(skingate tools/skingate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(skingate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(skingate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                      Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(skingate)
+    qt_add_executable(skingate tools/skingate.cpp)
+    imagetool_page_gate(skingate)
+    # --shot 截图与控件几何都要真样式：qrc 只能挂 exe（静态库里的会被丢掉）
+    imagetool_gate_resources(skingate)
 
     # 证件照「细节调整」的门禁（Cut 6）：五段 —— ①三算法恒等（别名返回）/ 边界
     #（strength 与半径夹取、非肤色保护、透明保留、贴边点击）/ 像素哈希；②HighlightDialog
@@ -516,47 +683,31 @@ if(BUILD_CORE_TEST)
     # ④RubberDialog 手势级撤销 + 取色换颜料；⑤真页面 4 入口按钮 + **模态探针**
     #（点按钮必须真弹对话框 —— 接线断了打印空串）+ 烘焙回写（crop 偏移落像素）
     # + 一键磨皮接线（点按钮 → 磨皮滑杆 50）。
-    # ⚠️ 同 skingate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 skingate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()）。
-    qt_add_executable(detailgate tools/detailgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(detailgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(detailgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(detailgate)
+    qt_add_executable(detailgate tools/detailgate.cpp)
+    imagetool_page_gate(detailgate)
     # --shot 分支要真样式（Theme::apply 从 qrc 读 style.qss/svg；理由同 undogate 的资源挂载）
-    qt_add_resources(detailgate "detailgateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(detailgate "detailgatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    imagetool_gate_resources(detailgate)
 
     # 证件照「转黑白照片」的门禁（Cut 16，复刻 PM_Color「转黑白照片(&D)」
     # Item_RemoveColor）：两段 —— ①algo::toGrayscale 空图 / allGray 别名（零拷贝）、
     # 彩色必换、全图 R==G==B、灰度值 = qGray 加权口径（非简单平均）、alpha 保留、
     # 尺寸不变、幂等、整图哈希；②真页面 Btn_BlackWhite 入口 + 点击后 base 全灰度、
     # 裁剪框原样保留（旋转才清空重锚）+ 撤销逐字节恢复源图 + 二次点击恒等（步数不增）。
-    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()）。
-    qt_add_executable(bwgate tools/bwgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(bwgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(bwgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(bwgate)
+    qt_add_executable(bwgate tools/bwgate.cpp)
+    imagetool_page_gate(bwgate)
 
     # 证件照「载图后工具启用」的门禁（Cut 38，复刻 G12）：三段 —— ①空页时 18 个处理类入口
     # 全禁用、系统设置类 4 个恒可用；②真载图（临时 PNG → 后台解码）后 18 个全启用；
     # ③移除后回落禁用 + `setUiReadyForGate()` 驱动口让状态跟随（10 道旧门禁靠它点按钮）。
     # 依据 = 原版 TFRM_MAIN 的 10 个 TSpeedButton 里 8 个 `Enabled = False`
     # （DFM_SUMMARY.txt:1749-1843），载图后才启用。
-    # ⚠️ 同 bwgate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；探针只读不写。
-    qt_add_executable(readygate tools/readygate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(readygate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(readygate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(readygate)
+    # ⚠️ 同 bwgate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；探针只读不写。
+    qt_add_executable(readygate tools/readygate.cpp)
+    imagetool_page_gate(readygate)
 
     # 证件照「照片裁切」的门禁（Cut 39，复刻原版 PM_PhotoCut → 手动裁切 / TFRM_FRAMECUT）：
     # 四段 —— ①初始框规则（200 屏幕像素宽、左上 (10,10)、锁规格比例、整块在图内）；
@@ -564,20 +715,11 @@ if(BUILD_CORE_TEST)
     # 提示文案/缩放读数/确定默认钮/双击=accept/`cropRect()` 的 right−left+1 与按比例反算下界）；
     # ④真页面 —— 规格卡「照片裁切」下拉两项 + 模态探针验「手动裁切真弹框」+ `applyManualCrop()`
     # 落地后裁剪框逐值比对 + 撤销步增量。依据 = 反汇编 `TFrm_FrameCut.FormShow/Btn_OkClick`。
-    # ⚠️ 同 readygate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；探针只读不写。
-    qt_add_executable(framecutgate tools/framecutgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(framecutgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(framecutgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(framecutgate)
-
-    # 证件照「AI复杂背景」（原版 PM_Back → Item_ComBack）的门禁：算法层真推理（u2netp 进程内
-    # ONNX）+ 真页面接线（按钮/撤销/预览真跑出透明像素）+ 裁剪变化重推。推理秒级，门禁可承受。
-    qt_add_executable(combackgate tools/combackgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(combackgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(combackgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                           Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(combackgate)
+    # ⚠️ 同 readygate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；探针只读不写。
+    qt_add_executable(framecutgate tools/framecutgate.cpp)
+    imagetool_page_gate(framecutgate)
+    # --shot 截图与控件几何都要真样式：qrc 只能挂 exe（静态库里的会被丢掉）
+    imagetool_gate_resources(framecutgate)
 
     # 证件照「倾斜矫正」的门禁（Cut 7）：三段 —— ①90°/180° 复用 Filters 的哈希与
     # 尺寸互换 + rotateArbitrary 0° 别名 / 角色补底 / 像素哈希 + autoDeskew 合成
@@ -585,22 +727,12 @@ if(BUILD_CORE_TEST)
     # 契约（−45..45 滑杆 / 数值框同步 / 按钮与初值 / 预览=算法输出 / ctor 夹取）；
     # ③真页面 5 入口按钮 + 模态探针 + applyRotate 重锚（crop 清空重摆、测量区清空、
     # 尺寸互换落点）+ 点按钮验接线。
-    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()）。
-    qt_add_executable(rotategate tools/rotategate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(rotategate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(rotategate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                      Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(rotategate)
+    qt_add_executable(rotategate tools/rotategate.cpp)
+    imagetool_page_gate(rotategate)
     # --shot 分支要真样式（Theme::apply 从 qrc 读 style.qss/svg；理由同 undogate 的资源挂载）
-    qt_add_resources(rotategate "rotategateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(rotategate "rotategatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    imagetool_gate_resources(rotategate)
 
     # 证件照「默认背景设置」的门禁（Cut 13，复刻 TFRM_BACKSET）：四段 —— ①出厂 8 项预设
     # （5 色 + 3 图，含 Delphi TColor 0x00BBGGRR → QRgb 的换算）+ 内置图名/绝对路径两条
@@ -608,13 +740,12 @@ if(BUILD_CORE_TEST)
     # compositeOnImage 逐像素等价 + 两种素材缺失返回空图；③BackSetDialog 契约
     # （objectName / 尺寸 / 文案 / 初选 / 点色板 / 自定色 / 自定图）；④真页面入口 +
     # applyBacksetResult 回写（纯色 / 内置图 / 缺素材不动）+ 模态探针。
-    # ⚠️ 同 rotategate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 rotategate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()）；不打印绝对路径（随构建目录变）。
-    qt_add_executable(backsetgate tools/backsetgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(backsetgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(backsetgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(backsetgate)
+    qt_add_executable(backsetgate tools/backsetgate.cpp)
+    imagetool_page_gate(backsetgate)
+    # --shot 截图与控件几何都要真样式：qrc 只能挂 exe（静态库里的会被丢掉）
+    imagetool_gate_resources(backsetgate)
 
     # 证件照「调整肩膀高低」的门禁（Cut 14，复刻 TFRM_SHOULDER）：四段 —— ①两处校验 + midY
     # 的向零截断口径 + FormShow 的标识牌摆放公式（含 est<0 回退 3/4 高）+ 估肩行；②矫正算法
@@ -622,22 +753,12 @@ if(BUILD_CORE_TEST)
     # 验证重映射；含越界/非法输入的夹取与空图守卫）；③ShoulderDialog 契约（objectName / 尺寸 /
     # 文案 / 初选牌子 / 三个按钮态 / tryCorrect 三场景 / undoCorrection / 点矫正的模态提示）；
     # ④真页面入口 + applyShoulderCorrect 回写（尺寸不符拒绝 / 正常烘回裁剪区）+ 模态探针。
-    # ⚠️ 同 rotategate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 rotategate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()）；不打印绝对路径（随构建目录变）。
-    qt_add_executable(shouldergate tools/shouldergate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(shouldergate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(shouldergate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(shouldergate)
+    qt_add_executable(shouldergate tools/shouldergate.cpp)
+    imagetool_page_gate(shouldergate)
     # --shot 分支要真样式（Theme::apply 从 qrc 读 style.qss/svg；理由同 undogate 的资源挂载）
-    qt_add_resources(shouldergate "shouldergateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(shouldergate "shouldergatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    imagetool_gate_resources(shouldergate)
 
     # 证件照「智能背景替换」的门禁（Cut 15，复刻 TFRM_BACK）：四段 —— ①纯算法：
     # 滚轮半径夹取 [2,100]（复刻 FormMouseWheelUp/Down 的 Min(100,·)/Max(2,·)）、
@@ -646,37 +767,26 @@ if(BUILD_CORE_TEST)
     # 等价 + 素材缺失返回空图）；③BackEditDialog 契约（objectName / 文案 / 出厂按钮态 /
     # 两种笔画 / 撤销恢复重载 / tryRun 空笔画拒绝 / 切页 / 色板与自定入口）；④真页面入口 +
     # applyBackEditResult 回写（尺寸不符拒绝 / 正常烘回裁剪区）+ 模态探针。
-    # ⚠️ 同 shouldergate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 shouldergate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()）；不打印绝对路径（随构建目录变）。
-    qt_add_executable(backeditgate tools/backeditgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(backeditgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(backeditgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(backeditgate)
+    qt_add_executable(backeditgate tools/backeditgate.cpp)
+    imagetool_page_gate(backeditgate)
+    # --shot 分支要真样式（Theme::apply 从 qrc 读 style.qss；理由同 sheetgate 的资源挂载）
+    imagetool_gate_resources(backeditgate)
 
-    # 证件照「排版打印」的门禁（Cut 8）：六段 —— ①PrintStore 往返（temp dir 隔离：
-    # 自建纸/设置集、同名覆盖、删除、坏行跳过）；②PrintTypeDialog 契约；③PressSetDialog
-    # 增/改/删内存工作表 + 落盘往返；④PrintSetupDialog 契约（890 宽、Btn_Ok=dirty、
+    # 证件照「排版打印」的门禁（Cut 8）：五段 —— ①PrintStore 往返（temp dir 隔离：
+    # 自建纸/设置集、同名覆盖、删除、坏行跳过）；②PressSetDialog
+    # 增/改/删内存工作表 + 落盘往返；③PrintSetupDialog 契约（890 宽、Btn_Ok=dirty、
     # CB_Code 门控、控件↔params() 映射、空列表按钮态、Btn_New 模态接线）；
-    # ⑤layoutSheet 像素行为（横纵间距独立、起始 vs 居中、Code39 公式、条码三位置
-    # 落区互斥、codeOn 开关、底版透出、空白底版）；⑥真页面 bind 键 + sheetParams
-    # 往返 + 行列钳制 + 三入口模态接线 + 拒绝后只读。
-    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ④layoutSheet 像素行为（横纵间距独立、起始 vs 居中、Code39 公式、条码三位置
+    # 落区互斥、codeOn 开关、底版透出、空白底版）；⑤真页面 bind 键 + sheetParams
+    # 往返 + 行列钳制 + 打印入口模态接线 + 拒绝后只读 + 不再弹打印类型选择。
+    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针**只读不写**（绝不 save()；会落盘的路径走 temp dir 或被 reject）。
-    qt_add_executable(sheetgate tools/sheetgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(sheetgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(sheetgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(sheetgate)
+    qt_add_executable(sheetgate tools/sheetgate.cpp)
+    imagetool_page_gate(sheetgate)
     # --shot 分支要真样式（Theme::apply 从 qrc 读 style.qss/svg；理由同 undogate 的资源挂载）
-    qt_add_resources(sheetgate "sheetgateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(sheetgate "sheetgatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    imagetool_gate_resources(sheetgate)
 
     # 证件照「保存成品 + 大小上限自适应压缩」的门禁（Cut 9；Cut 27 删对话框后收窄为四段）：
     # ①algo：sizeLimitKb（仓库大小限制原文→上限）+ encodeQualityForLimit（二分降质）；
@@ -686,13 +796,10 @@ if(BUILD_CORE_TEST)
     # ⚠️ Cut 27：TFRM_FILESAVE 对话框与其 5 个设置已彻底删除（与卡片「方式/后缀/目录/质量」
     #    重复）⇒ 原 C 段对话框契约、原 D 段「设置」入口 + 模态探针、原 B/E 段
     #    resolveSaveDir / path·overwrite / effectiveSaveLimitKb 三处断言均删。
-    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 detailgate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针只落 temp dir（绝不 save() 配置）。
-    qt_add_executable(savegate tools/savegate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(savegate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(savegate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(savegate)
+    qt_add_executable(savegate tools/savegate.cpp)
+    imagetool_page_gate(savegate)
 
     # clothgate（服装替换 TFRM_CLOTH）的等价性安全网：①内建 .cloth 线格式（zlib 包 PNG，
     # 标记 = 第 0 行前 6 个像素 alpha 大端组合成 W1/W2/W3，读完清零）在 20 个真素材上逐条
@@ -702,22 +809,12 @@ if(BUILD_CORE_TEST)
     # 不变式；④6 微调（ZoomOut/Up/Left 有下限 10，ZoomIn/Down/Right 无上限 —— 反直觉但已逐条
     # 复核 0x433D68=min）；⑤ClothDialog 契约（15 格 / 4 Tab / 4 风格 / 6 微调 / Btn_Ok 初始禁用）
     # + 画线后 dirty/result；⑥IdPhotoPage 入口 Btn_Cloth 模态探针。
-    # ⚠️ 同 savegate：要真 IdPhotoPage / ClothDialog 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 savegate：要真 IdPhotoPage / ClothDialog 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针只读不写（绝不 save() 配置），素材根走 AppConfig::dataDir()/idphoto 避免 mkpath 写盘。
-    qt_add_executable(clothgate tools/clothgate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(clothgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(clothgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(clothgate)
+    qt_add_executable(clothgate tools/clothgate.cpp)
+    imagetool_page_gate(clothgate)
     # --shot 分支要真样式（Theme::apply 从 qrc 读 style.qss/svg；理由同 undogate 的资源挂载）
-    qt_add_resources(clothgate "clothgateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(clothgate "clothgatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    imagetool_gate_resources(clothgate)
 
     # undogate（撤销 / 恢复，复刻 TFRM_MAIN 的 Item_Undo / Item_Redo）的等价性安全网：
     # ①ui::UndoStack 栈语义（空栈游标 -1 / 越界不动游标 / 回退后推新步截断 redo 尾 /
@@ -728,25 +825,15 @@ if(BUILD_CORE_TEST)
     #  换图清栈）；
     # ④提交点普查：直接读 IdPhotoPage.cpp 源码，把 pushUndo 标签表按**文件序**打出来
     #  —— 漏接一个动作 = 少一行，顺序变了也显形（编译不报的那类静默回归）。
-    # ⚠️ 同 clothgate：要真 IdPhotoPage 实例 ⇒ 复用 IMTOOL_PAGE_SOURCES；
+    # ⚠️ 同 clothgate：要真 IdPhotoPage 实例 ⇒ 链 imtool_pages 构造真页面；
     #    探针只读不写（绝不 save() 配置），临时 PNG 走 temp dir。
-    qt_add_executable(undogate tools/undogate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(undogate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(undogate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(undogate)
+    qt_add_executable(undogate tools/undogate.cpp)
+    imagetool_page_gate(undogate)
     # 布局体检要**真样式**：Theme::apply 从 qrc 读 style.qss、Theme::icon 从 qrc 读 svg。
     # 资源只挂在 ImageTool 上（见上面的说明：静态库里的 qrc 会被链接器整段丢掉）
     # ⇒ 这里照样挂一份。少了它量到的是「无样式」的 sizeHint，与真机不符，
     # 而且 buildStyleSheet 会打一条 missing 警告污染基线。
-    qt_add_resources(undogate "undogateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(undogate "undogatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
+    imagetool_gate_resources(undogate)
 
     # hwsim（手写模拟）的逐字节回归安全网：seed 钉非 0（HwSim.cpp:449 用 mt19937_64 播种）
     # ⇒ 完全可复现；把手写链的像素输出固定成 SHA-256，交 docs/_hwsimgate.py 与基线比对。
@@ -762,69 +849,46 @@ if(BUILD_CORE_TEST)
     imagetool_strict_warnings(inkjittergate)
 
     # 真页面复核新增参数的接线与持久化：改值触发 paramSettled、写进 ini、重建页面读回。
-    qt_add_executable(inkwiregate tools/inkwiregate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(inkwiregate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(inkwiregate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(inkwiregate)
+    qt_add_executable(inkwiregate tools/inkwiregate.cpp)
+    imagetool_page_gate(inkwiregate)
 
     # 手写「墨色」色块与证件照「背景」卡色块同尺寸/同 QSS/同渲染像素：真页面 + 真实主题离屏渲染。
-    qt_add_executable(swatchcardgate tools/swatchcardgate.cpp ${IMTOOL_PAGE_SOURCES})
-    qt_add_resources(swatchcardgate "swatchcardgateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(swatchcardgate "swatchcardgatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
-    target_include_directories(swatchcardgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(swatchcardgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(swatchcardgate)
+    qt_add_executable(swatchcardgate tools/swatchcardgate.cpp)
+    imagetool_page_gate(swatchcardgate)
+    imagetool_gate_resources(swatchcardgate)
 
     # 边距框数字容量门禁：冻外框宽、文字可用宽、单位不压数字，真页面 + 主题离屏渲染。
-    qt_add_executable(marginwidthgate tools/marginwidthgate.cpp ${IMTOOL_PAGE_SOURCES})
-    qt_add_resources(marginwidthgate "marginwidthgateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(marginwidthgate "marginwidthgatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
-    target_include_directories(marginwidthgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(marginwidthgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(marginwidthgate)
+    qt_add_executable(marginwidthgate tools/marginwidthgate.cpp)
+    imagetool_page_gate(marginwidthgate)
+    imagetool_gate_resources(marginwidthgate)
 
-    # 形状拼图左右互换 + 侧栏模块顺序：要构造 MainWindow 量导航按钮的 y 次序，
-    # 所以连 app 层与 edit 页 TU 一起编（IMTOOL_PAGE_SOURCES 排掉了这两处）。
-    set(IMTOOL_LAYOUT_SOURCES ${IMTOOL_APP_SOURCES})
-    list(FILTER IMTOOL_LAYOUT_SOURCES EXCLUDE REGEX "src/main\\.cpp")
-    qt_add_executable(layoutgate tools/layoutgate.cpp ${IMTOOL_LAYOUT_SOURCES})
-    qt_add_resources(layoutgate "layoutgateicons"
-        PREFIX "/icons"
-        BASE "${IMTOOL_ICON_DIR}"
-        FILES ${ICON_FILES})
-    qt_add_resources(layoutgate "layoutgatetheme"
-        PREFIX "/theme"
-        BASE "${IMTOOL_THEME_DIR}"
-        FILES "${IMTOOL_THEME_DIR}/style.qss")
-    target_include_directories(layoutgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(layoutgate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(layoutgate)
+    # 马赛克参数区布局：300 右栏最小窗口下冻页签/卡片顺序、卡片不越界、成对行不重叠、控件文字不裁。
+    qt_add_executable(mosaiclayoutgate tools/mosaiclayoutgate.cpp)
+    imagetool_page_gate(mosaiclayoutgate)
+    imagetool_gate_resources(mosaiclayoutgate)
 
-    # compress（批量压缩）的逐字节回归安全网：此前误判「有编码器版本依赖、不可门禁」，
-    # 实际 compressForPreview = prepareForFormat → encodeToBytes → **解码**，哈希的是**解码后
-    # 的像素**：有损压缩的块效应/量化色带全在这一步定型，且对编码器实现版本不敏感
-    # （版本差异几乎不动像素），同时能抓缩放算法 / 调色板量化 / 质量映射 / 尺寸模式回归。
-    # ⚠️ JPEG/PNG 编解码走 Qt 原生路径的 qjpeg/qpng 插件，WebP 走静态 libwebp
-    # 编码 + Qt 解码（Qt 无 WebP 插件 ⇒ WebP 预览恒为 null 是冻结下来的既有行为）。
-    qt_add_executable(compressgate tools/compressgate.cpp)
-    target_link_libraries(compressgate PRIVATE imtool_algo)
-    imagetool_strict_warnings(compressgate)
+    # 形状拼图左右互换 + 侧栏模块顺序：要构造 MainWindow 量导航按钮的 y 次序。
+    qt_add_executable(layoutgate tools/layoutgate.cpp)
+    imagetool_page_gate(layoutgate)
+    imagetool_gate_resources(layoutgate)
+
+    qt_add_executable(windowwidthgate tools/windowwidthgate.cpp)
+    imagetool_page_gate(windowwidthgate)
+    imagetool_gate_resources(windowwidthgate)
+
+    # 图像处理页（Qt 原生管线）的门禁：断言纯函数层 —— 编码计划 / 尺寸计划 / PNG 量化 /
+    # 端到端处理（写真实临时文件）/ 输出路径与后缀判定 / 覆盖档安全白名单。
+    qt_add_executable(improcessgate tools/improcessgate.cpp)
+    target_include_directories(improcessgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(improcessgate PRIVATE imtool_algo Qt6::Core)
+    imagetool_strict_warnings(improcessgate)
+
+    # HEIC/HEIF 输入解码的门禁：解码桥（libheif+libde265 静态编入）+ Keep 档 JPEG 兜底语义 +
+    # 覆盖守卫 + 端到端三档落盘；样本 docs/testdata/heic/example.heic 入库，缺失即红。
+    qt_add_executable(heifgate tools/heifgate.cpp)
+    target_include_directories(heifgate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(heifgate PRIVATE imtool_algo Qt6::Core)
+    imagetool_strict_warnings(heifgate)
 
     # superres 四条 ONNX 管线的逐字节回归安全网：先决实验已证同模型+同输入+同执行提供者
     # 下输出逐位确定（srmodes 两遍 25 张图逐字节同，Onnx.cpp:145 intra-op 钉 1 线程）。
@@ -833,6 +897,11 @@ if(BUILD_CORE_TEST)
     qt_add_executable(superresgate tools/superresgate.cpp)
     target_link_libraries(superresgate PRIVATE imtool_algo)
     imagetool_strict_warnings(superresgate)
+
+    # 超分会话缓存加速探针：进程内对比冷启动 vs 预热命中的秒数（LRU+预算+进页预热的价值网）。
+    qt_add_executable(srwarmgate tools/srwarmgate.cpp)
+    target_link_libraries(srwarmgate PRIVATE imtool_algo)
+    imagetool_strict_warnings(srwarmgate)
 
     # 「推理设备」选择策略的纯函数门禁（2026-10-27）：原先 DML 的 device_id 写死成 0，
     # 双显卡机器上 0 号是核显 ⇒「选了 GPU」实际跑核显、独显从没被用过，而出图照旧、看不出来。
@@ -965,8 +1034,8 @@ if(BUILD_CORE_TEST)
     # 「观赏布局动画」回放状态机门禁（形状模块重构**阶段 2 ③** 的前置，gate-first）：
     # 把「边算边播 / 算完再放 / 取消 / 落成品 / busy 归属 / 节拍公式」这套编排冻成确定性
     # 序列 —— shapedrawgate 只覆盖引擎的单帧渲染，不覆盖编排。抽类之前先立判据。
-    # 机件（shapeui::ShapeAnimPlayback）活在 features/shape/ui/（只进 ImageTool 可执行、
-    # 不在库目标里）⇒ 直接把它那一个 .cpp + 头一起编进本 target（AUTOMOC 给头生成 moc）。
+    # 机件（shapeui::ShapeAnimPlayback）活在 features/shape/ui/（属 imtool_pages），但探针
+    # 只要 Gui 不要 Widgets ⇒ 直接把它那一个 .cpp + 头一起编进本 target（AUTOMOC 给头生成 moc）。
     # 探针用幻影 Hooks + 幻影时钟、不跑事件循环 ⇒ 纯 Qt Gui、无字体/ONNX/网络/真实文件。
     qt_add_executable(animgate tools/animgate.cpp
                       ${CMAKE_SOURCE_DIR}/src/features/shape/ui/ShapeAnimPlayback.cpp
@@ -981,7 +1050,7 @@ if(BUILD_CORE_TEST)
     # previewgate 只比小样像素）。抽成 shapeui::ShapeAssets 前先把「工厂默认 + ini 键表 +
     # setter→Hooks 归属 + 钩子内可见的新值 + 静默口径」冻成确定性哈希。
     # 机件同样活在 features/shape/ui/ ⇒ 直接编它的 .cpp + 头（AUTOMOC 给头生成 moc）；
-    # ParamBinder 在 src/app/（ImageTool 可执行域，无库目标）⇒ 连 ParamBinder.cpp 一起编。
+    # ParamBinder 在 src/app/（属 imtool_pages，那个库拖着全部页面）⇒ 连 ParamBinder.cpp 一起编。
     # ⚠️ 探针只用到内存态接口（不碰 load/save ⇒ 不读 config/*.ini）⇒ 完全可移植。
     # ParamBinder.cpp 头文件带 QCheckBox/QComboBox/QMessageBox ⇒ 得链 Widgets；
     # 但探针一个控件都不建（只 QCoreApplication）⇒ 仍然不需要 GUI 事件循环。
@@ -1000,12 +1069,9 @@ if(BUILD_CORE_TEST)
     # 约 70 行「重造背景层 → 逐像素比对（容差 8）→ 只压背景像素」改坏了没有任何东西会响。
     # 门禁缝 = `ShapePage::previewSilhouette(base, mask)`（掩膜外部注入：resultMask_ 只有
     # 真跑过一次「创建拼贴」才填，探针造不出来）；控件状态经 `paramBinder().apply()` 压。
-    # 复用 IMTOOL_PAGE_SOURCES（页面只活在 ImageTool 可执行里），同 paramgate/previewgate。
-    qt_add_executable(silhouettegate tools/silhouettegate.cpp ${IMTOOL_PAGE_SOURCES})
-    target_include_directories(silhouettegate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-    target_link_libraries(silhouettegate PRIVATE imtool_ui imtool_algo Qt6::Widgets
-                          Qt6::Concurrent Qt6::Svg Qt6::PrintSupport)
-    imagetool_strict_warnings(silhouettegate)
+    # 链 imtool_pages 构造真页面，同 paramgate/previewgate。
+    qt_add_executable(silhouettegate tools/silhouettegate.cpp)
+    imagetool_page_gate(silhouettegate)
 
     # 「编辑」门禁：形状拼图逐子图编辑的机件（shapeui::ShapeTileEditor）是纯状态 + 纯函数，
     # 命中/拖动/旋转/缩放/渲染口径在这里冻成确定性断言（tools/tileeditgate.cpp 自断言，
@@ -1019,9 +1085,23 @@ if(BUILD_CORE_TEST)
     imagetool_strict_warnings(tileeditgate)
 endif()
 
+get_property(IMTOOL_ALL_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+set(IMTOOL_GATE_TARGETS)
+foreach(_target IN LISTS IMTOOL_ALL_TARGETS)
+    get_target_property(_type ${_target} TYPE)
+    if(_type STREQUAL "EXECUTABLE" AND NOT _target STREQUAL "ImageTool")
+        list(APPEND IMTOOL_GATE_TARGETS ${_target})
+    endif()
+endforeach()
+# 门禁/探针默认不进 ALL：改一行业务代码只重编主程序与四层库，跑电池前显式建 gates。
+set_target_properties(${IMTOOL_GATE_TARGETS} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+add_custom_target(gates DEPENDS ${IMTOOL_GATE_TARGETS})
+
 if(WIN32)
     target_link_libraries(ImageTool PRIVATE user32 dwmapi)
     target_compile_definitions(ImageTool PRIVATE UNICODE _UNICODE)
+    # 页面层的 TU 重构前在 ImageTool 里就是带着这两个宏编的，沿用（对象码口径不变）。
+    target_compile_definitions(imtool_pages PRIVATE UNICODE _UNICODE)
 
     # 本机直接运行 build/ImageTool.exe 需要 Qt 运行库同目录，每次链接后补齐。
     # ⚠️ 漏拷某个 DLL 会让进程「卡在加载器」：进程活着、CPU≈0、但永远没有窗口
@@ -1031,7 +1111,6 @@ if(WIN32)
     add_custom_command(TARGET ImageTool POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/bin/onnxruntime.dll"
-                "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/bin/onnxruntime_cpu.dll"
                 "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/bin/DirectML.dll"
                 "$<TARGET_FILE_DIR:ImageTool>"
         VERBATIM)
@@ -1061,31 +1140,42 @@ if(WIN32)
     endforeach()
 
 
-    # 随软件分发的只读素材（手写字体 / 纸张底图 / presets/system 出厂预设）→ <exe>/data/<模块>。
-    # 只拷 resources/ 下的一级子目录，跳过 IMTOOL_RESOURCE_BUILD_ONLY 里那两类构建期输入 ——
-    # 否则 icons/、theme/ 两类构建期输入会被打进分发包，而运行时根本不看它们。
-    # 拷进 data/ 只新增与覆盖同名素材，不动用户自己写的东西（presets/user、config、cache、output）。
-    # copy_directory 内部按「大小 + 时间戳」跳过未变化的文件，首次之后基本是空操作。
-    # ⚠️ resources/ 的一级只放目录：散文件不在下面的枚举里，不会被同步。
+    # 素材同步按文件比大小+时间戳，未变的直接跳过；copy_directory 每次都会重写整棵树。
     if(EXISTS "${CMAKE_SOURCE_DIR}/resources")
         file(GLOB IMTOOL_RESOURCE_DIRS RELATIVE "${CMAKE_SOURCE_DIR}/resources"
             CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/*")
-        set(IMTOOL_RESOURCE_SYNC_CMDS)
+        set(IMTOOL_RESOURCE_DIRS_TO_SYNC)
         foreach(_dir IN LISTS IMTOOL_RESOURCE_DIRS)
-            if(_dir IN_LIST IMTOOL_RESOURCE_BUILD_ONLY
-               OR NOT IS_DIRECTORY "${CMAKE_SOURCE_DIR}/resources/${_dir}")
-                continue()
+            list(FIND IMTOOL_RESOURCE_BUILD_ONLY "${_dir}" _build_only)
+            if(_build_only EQUAL -1 AND IS_DIRECTORY "${CMAKE_SOURCE_DIR}/resources/${_dir}")
+                list(APPEND IMTOOL_RESOURCE_DIRS_TO_SYNC ${_dir})
             endif()
-            list(APPEND IMTOOL_RESOURCE_SYNC_CMDS
-                COMMAND ${CMAKE_COMMAND} -E copy_directory
-                        "${CMAKE_SOURCE_DIR}/resources/${_dir}"
-                        "$<TARGET_FILE_DIR:ImageTool>/data/${_dir}")
         endforeach()
-        if(IMTOOL_RESOURCE_SYNC_CMDS)
-            add_custom_command(TARGET ImageTool POST_BUILD
-                ${IMTOOL_RESOURCE_SYNC_CMDS}
-                COMMENT "同步 resources/（手写字体、纸张底图、出厂预设 → data/）"
+        if(IMTOOL_RESOURCE_DIRS_TO_SYNC)
+            set(_sync_config "${CMAKE_BINARY_DIR}/resource_sync_config.cmake")
+            file(WRITE "${_sync_config}"
+                "set(IMTOOL_RESOURCE_SRC [=[${CMAKE_SOURCE_DIR}/resources]=])\n"
+                "set(IMTOOL_RESOURCE_DST [=[${CMAKE_CURRENT_BINARY_DIR}/data]=])\n"
+                "set(IMTOOL_RESOURCE_DIRS [=[${IMTOOL_RESOURCE_DIRS_TO_SYNC}]=])\n"
+                "set(IMTOOL_RESOURCE_BUILD_ONLY [=[${IMTOOL_RESOURCE_BUILD_ONLY}]=])\n")
+
+            file(GLOB_RECURSE IMTOOL_RESOURCE_FILES CONFIGURE_DEPENDS
+                LIST_DIRECTORIES false "${CMAKE_SOURCE_DIR}/resources/*")
+            string(REPLACE ";" "|" _build_only_pattern "${IMTOOL_RESOURCE_BUILD_ONLY}")
+            list(FILTER IMTOOL_RESOURCE_FILES EXCLUDE REGEX "/(${_build_only_pattern})/")
+
+            set(_sync_stamp "${CMAKE_BINARY_DIR}/.resource_sync.stamp")
+            add_custom_command(OUTPUT "${_sync_stamp}"
+                COMMAND ${CMAKE_COMMAND} -DRESOURCE_SYNC_CONFIG=${_sync_config}
+                        -P "${CMAKE_SOURCE_DIR}/tools/sync_resources.cmake"
+                COMMAND ${CMAKE_COMMAND} -E touch "${_sync_stamp}"
+                DEPENDS ${IMTOOL_RESOURCE_FILES} "${_sync_config}"
+                        "${CMAKE_SOURCE_DIR}/tools/sync_resources.cmake"
+                COMMENT "同步 resources/ → data/（仅变化的文件）"
                 VERBATIM)
+            add_custom_target(resource_sync ALL DEPENDS "${_sync_stamp}")
+            add_dependencies(ImageTool resource_sync)
+            add_dependencies(gates resource_sync)
         endif()
     endif()
 endif()

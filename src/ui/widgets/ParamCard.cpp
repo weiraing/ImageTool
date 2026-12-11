@@ -8,10 +8,14 @@
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QResizeEvent>
 #include <QSizePolicy>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStyle>
+#include <QStyleOptionFrame>
+#include <QStyleOptionSpinBox>
 #include <QVBoxLayout>
 
 
@@ -86,10 +90,12 @@ int longestSpinWidth(const QAbstractSpinBox *spin)
     return bestW;
 }
 
-// 数字框固定开销（不含文字）：边框 + QSS padding + 余量。箭头按钮已全局隐藏（style.qss），只留输入框。
-constexpr int kSpinChromeBare = 16;
-
-// 半栏里摆「名称 + 控件」：能长大的吃 stretch 填满；长不大的绝不能给 stretch
+// 数字框固定开销（不含文字）：两截内衬都得算。
+//   ① 外圈：QSS 的 padding 5px + border 1px 落在 SE_SpinBoxEditField 之外；
+//   ② 内圈：内部那个裸 QLineEdit 自己也是 QLineEdit，另有一份内衬。
+// 曾经写死 16（只算了①），于是「颜色数 256」只剩 17px 可画、末位被静默裁成「25」。
+// 内衬随 QSS 变，别再用常数猜 —— 下面按样式实测。
+constexpr int kSpinWidthSlack = 2;
 } // namespace
 
 void ParamCard::hugSpin(QAbstractSpinBox *spin)
@@ -102,7 +108,34 @@ void ParamCard::hugSpinBare(QAbstractSpinBox *spin)
     if (!spin)
         return;
     spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    spin->setFixedWidth(longestSpinWidth(spin) + kSpinChromeBare);
+    spin->ensurePolished();   // QSS 字体在 polish 后才生效，不先 polish 量出来的是默认字体
+
+    const int textW = longestSpinWidth(spin);
+    const int probe = textW + 96;
+    spin->setFixedWidth(probe);
+    spin->resize(probe, spin->height());
+
+    QStyleOptionSpinBox so;
+    so.initFrom(spin);
+    so.rect = spin->rect();
+    so.buttonSymbols = QAbstractSpinBox::NoButtons;
+    so.frame = true;
+    so.stepEnabled = QAbstractSpinBox::StepNone;
+    const QRect field = spin->style()->subControlRect(QStyle::CC_SpinBox, &so,
+                                                      QStyle::SC_SpinBoxEditField, spin);
+    const int outer = qMax(0, probe - field.width());
+
+    int inner = 0;
+    if (auto *le = spin->findChild<QLineEdit *>()) {
+        QStyleOptionFrame fo;
+        fo.initFrom(le);
+        fo.rect = QRect(0, 0, qMax(1, field.width()), qMax(1, field.height()));
+        fo.lineWidth = 1;
+        const QRect contents = le->style()->subElementRect(QStyle::SE_LineEditContents, &fo, le);
+        inner = qMax(0, fo.rect.width() - contents.width());
+    }
+
+    spin->setFixedWidth(textW + outer + inner + kSpinWidthSlack);
 }
 
 QSpinBox *ParamCard::makeSpin(int min, int max, int value, const QString &tip)

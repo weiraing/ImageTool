@@ -63,6 +63,9 @@ void maskEraseCircle(QImage &mask, const QPoint &center, int radius)
     stampCircle(mask, center, radius, true);
 }
 
+// 画一条两端带圆帽的粗线。⚠️ 圆帽由画笔自己的 RoundCap 画出；别在 painter 还开着的时候再去补两端的圆 ——
+// 同一块画布同时只允许一个 QPainter，内层 begin 必然失败（每段线刷 12 条 "can only be painted by one
+// painter" 警告，圆也没画上）。
 void maskDrawLine(QImage &mask, const QPoint &a, const QPoint &b, int radius)
 {
     if (mask.isNull() || radius <= 0)
@@ -74,8 +77,6 @@ void maskDrawLine(QImage &mask, const QPoint &a, const QPoint &b, int radius)
     pen.setJoinStyle(Qt::RoundJoin);
     p.setPen(pen);
     p.drawLine(a, b);
-    stampCircle(mask, a, radius, false);
-    stampCircle(mask, b, radius, false);
 }
 
 void maskEraseLine(QImage &mask, const QPoint &a, const QPoint &b, int radius)
@@ -90,8 +91,6 @@ void maskEraseLine(QImage &mask, const QPoint &a, const QPoint &b, int radius)
     pen.setJoinStyle(Qt::RoundJoin);
     p.setPen(pen);
     p.drawLine(a, b);
-    stampCircle(mask, a, radius, true);
-    stampCircle(mask, b, radius, true);
 }
 
 void maskFillRect(QImage &mask, const QRect &rect)

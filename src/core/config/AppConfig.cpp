@@ -32,7 +32,7 @@ QString ensure(const QString &path)
 
 } // namespace
 
-namespace AppConfig {
+namespace appconfig {
 
 QString rootDir()
 {
@@ -110,4 +110,4 @@ QString joinCommaInts(const QList<int> &values)
     return parts.join(QLatin1Char(','));
 }
 
-} // namespace AppConfig
+} // namespace appconfig

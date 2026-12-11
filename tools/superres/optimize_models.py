@@ -39,12 +39,12 @@ def ensure_ddcolor_src() -> None:
     sys.path.insert(0, str(src))
 
 
-def convert_fp16_onnx(input_path: str, output_path: str) -> None:
+def convert_fp16_onnx(input_path: str, output_path: str, keep_io_types: bool = False) -> None:
     import onnx
     from onnxconverter_common import float16
 
     model = onnx.load(input_path)
-    model = float16.convert_float_to_float16(model, keep_io_types=False)
+    model = float16.convert_float_to_float16(model, keep_io_types=keep_io_types)
     onnx.save(model, output_path)
     print(f"saved: {output_path} ({Path(input_path).stat().st_size/1e6:.0f}MB -> "
           f"{Path(output_path).stat().st_size/1e6:.0f}MB)")
@@ -160,8 +160,10 @@ def convert_fp16_pth(input_path: str, output_path: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p1 = sub.add_parser("fp16-onnx", help="ONNX 权重转 FP16（IO 保持 fp32）")
+    p1 = sub.add_parser("fp16-onnx", help="ONNX 权重转 FP16（默认纯 fp16 图，--keep-io 可保 fp32 I/O）")
     p1.add_argument("input"); p1.add_argument("output")
+    p1.add_argument("--keep-io", action="store_true",
+                    help="输入输出保持 fp32（权重仍 fp16），CPU 推理更快")
     p2 = sub.add_parser("ddcolor-onnx", help="DDColor 权重 -> ONNX FP16")
     p2.add_argument("input"); p2.add_argument("output")
     p2.add_argument("--input-size", type=int, default=512)
@@ -172,7 +174,7 @@ def main() -> int:
     p4.add_argument("input"); p4.add_argument("output")
     args = ap.parse_args()
     if args.cmd == "fp16-onnx":
-        convert_fp16_onnx(args.input, args.output)
+        convert_fp16_onnx(args.input, args.output, keep_io_types=args.keep_io)
     elif args.cmd == "ddcolor-onnx":
         export_ddcolor_onnx(args.input, args.output, args.input_size)
     elif args.cmd == "dequant-onnx":

@@ -21,8 +21,6 @@ public:
     // 半径上限（默认 50 = TFRM_STAIN/RUBBER 滚轮上限；TFRM_BACK 的 BackRubber 上限 100，
     // 常量出自 FormMouseWheelDown 的 eax := 100 ⇒ 该对话框构造时改成 100）。下限恒为 2。
     void setRadiusMax(int r);
-    // 画布上的图相对「半径所属坐标系」的放大倍数：BackEditDialog 挂的是 zoomNearest 后的图
-    void setBrushScale(double s) { brushScale_ = s; }
     // 只有 BackEditDialog 打开；其它共用本画布的对话框渲染逐像素不变。
     void setImageFrame(bool on) { imageFrame_ = on; update(); }
     bool imageFrame() const { return imageFrame_; }
@@ -41,6 +39,9 @@ public:
     // setZoom —— 光标位用于「以指针为锚」的缩放（指针下的内容保持原地）。
     std::function<bool()> spaceDown;
     std::function<void(int, const QPointF &)> onZoomRequest;
+    // 平移手势（高倍缩放看边缘）：中键拖动或空格+左键拖动，参数 = 视口滚动增量（像素）。
+    // 画布只报增量，滚动条归外层 QScrollArea；未接回调时中键/空格拖动无副作用。
+    std::function<void(const QPointF &)> onPanRequest;
 
     QSize sizeHint() const override;
 
@@ -55,18 +56,20 @@ protected:
 
 private:
     void finishDrag();
+    void updateCursor();
     QPointF toImage(const QPointF &widgetPos) const;
 
     QImage img_;
     QRectF dst_;
     int radius_ = 5;
     int radiusMax_ = 50;
-    double brushScale_ = 1.0;
     bool imageFrame_ = false;
     bool pixelated_ = false;
     bool hover_ = false;
     QPointF lastImgPos_;
     bool dragging_ = false;
+    bool panning_ = false;
+    QPointF panLastGlobal_;
 };
 
 } // namespace idui

@@ -1,14 +1,18 @@
 #include "features/idphoto/ui/BackSetDialog.h"
+#include "features/idphoto/ui/PresetSwatches.h"
 
-#include "features/idphoto/ui/SwatchStyle.h"
+#include "ui/widgets/DialogFooter.h"
+#include "ui/widgets/DialogStyle.h"
+
+#include "ui/SwatchStyle.h"
 #include "ui/widgets/ColorPickerDialog.h"
+#include "ui/widgets/DialogSize.h"
 
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QLayout>
 #include <QPixmap>
@@ -54,34 +58,20 @@ void BackSetDialog::buildUi()
     root->setContentsMargins(10, 10, 10, 10);
     root->setSpacing(8);
     root->setSizeConstraint(QLayout::SetFixedSize);
-
-    // 与 StainDialog / SkinRegionDialog / FrameCutDialog 同款扁平按钮；三个伪状态写全，
-    // 免得被全局规则反超。
-    const QString btnStyle = QStringLiteral(
-        "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
-        "padding:3px 10px;min-height:20px;}"
-        "QPushButton:hover{border-color:#2F6FEB;color:#1E5AD6;}"
-        "QPushButton:pressed{background:#E9F0FE;}"
-        "QPushButton:disabled{color:#9AA0A8;background:#F0F1F3;border-color:#E4E5E8;}");
-    const QString okStyle = QStringLiteral(
-        "QPushButton#Btn_Ok{background:#2F6FEB;color:#FFFFFF;border:1px solid #2F6FEB;"
-        "border-radius:5px;padding:3px 14px;min-height:20px;font-weight:600;}"
-        "QPushButton#Btn_Ok:hover{background:#1E5AD6;border-color:#1E5AD6;}"
-        "QPushButton#Btn_Ok:pressed{background:#1747B0;border-color:#1747B0;}");
+    ui::disableMaximize(this);
 
     auto *headRow = new QHBoxLayout;
     headRow->setObjectName(QStringLiteral("BackSetHeadRow"));
     headRow->setSpacing(8);
     auto *tip = new QLabel(tr("选择背景，左侧实时预览"), this);
     tip->setObjectName(QStringLiteral("Lbl_Tip"));
-    tip->setStyleSheet(QStringLiteral("color:#5F646C;font-size:12px;"));
+    tip->setStyleSheet(ui::dialogStyle::guide());
     headRow->addWidget(tip);
     headRow->addStretch(1);
     statusLbl_ = new QLabel(this);
     statusLbl_->setObjectName(QStringLiteral("Lbl_Status"));
-    statusLbl_->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#2F6FEB;border-radius:4px;"
-        "padding:2px 8px;font-size:11px;font-weight:600;"));
+    // 动态读数（当前背景）走与半径/工具名同一套强调胶囊；静态引导句才用素色。
+    statusLbl_->setStyleSheet(ui::dialogStyle::badge());
     headRow->addWidget(statusLbl_);
     root->addLayout(headRow);
 
@@ -93,8 +83,8 @@ void BackSetDialog::buildUi()
     constexpr int kSampleH = 354;
     auto *previewBox = new QWidget(this);
     previewBox->setObjectName(QStringLiteral("Pnl_New"));
-    previewBox->setStyleSheet(QStringLiteral(
-        "QWidget#Pnl_New{background:#F0F1F3;border:1px solid #D2D4D9;border-radius:6px;}"));
+    previewBox->setStyleSheet(
+        ui::dialogStyle::canvasFrame(QStringLiteral("QWidget#Pnl_New")));
     auto *pv = new QVBoxLayout(previewBox);
     pv->setContentsMargins(1, 1, 1, 1);
     pv->setSpacing(0);
@@ -109,21 +99,12 @@ void BackSetDialog::buildUi()
     auto *panel = new QWidget(this);
     panel->setObjectName(QStringLiteral("Pnl_Color"));
     panel->setFixedWidth(186);
-    panel->setStyleSheet(QStringLiteral(
-        "QWidget#Pnl_Color{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:6px;}"));
+    panel->setStyleSheet(ui::dialogStyle::panel(QStringLiteral("QWidget#Pnl_Color")));
     auto *pv2 = new QVBoxLayout(panel);
     pv2->setContentsMargins(10, 10, 10, 10);
     pv2->setSpacing(7);
 
-    const QString secStyle = QStringLiteral("color:#9AA0A8;font-size:11px;");
-    const QString sepStyle = QStringLiteral(
-        "QFrame{background:#ECEDEF;border:0;min-height:1px;max-height:1px;}");
-    auto addSec = [panel, pv2, &secStyle](const QString &text, const char *name) {
-        auto *lb = new QLabel(text, panel);
-        lb->setObjectName(QString::fromLatin1(name));
-        lb->setStyleSheet(secStyle);
-        pv2->addWidget(lb);
-    };
+    const QString sepStyle = ui::dialogStyle::separator();
     auto addSep = [panel, pv2, &sepStyle](const char *name) {
         auto *f = new QFrame(panel);
         f->setObjectName(QString::fromLatin1(name));
@@ -142,71 +123,41 @@ void BackSetDialog::buildUi()
     imageRow->setObjectName(QStringLiteral("SecImageRow"));
     imageRow->setSpacing(6);
 
-    swatches_.reserve(presets_.size());
-    for (int i = 0; i < presets_.size(); ++i) {
-        const algo::BackgroundPreset &p = presets_.at(i);
-        auto *sw = new QPushButton(panel);
-        sw->setObjectName(QStringLiteral("Shape%1").arg(i + 1));
-        sw->setAccessibleName(algo::backgroundPresetDisplayName(p));
-        sw->setToolTip(algo::backgroundPresetDisplayName(p));
-        sw->setCheckable(true);
-        sw->setAutoExclusive(false);
-        sw->setFocusPolicy(Qt::NoFocus);
-        if (p.kind == 1) {
-            sw->setFixedSize(39, 39);
-            sw->setIconSize(QSize(35, 35));
-            sw->setStyleSheet(swatchStyle(0, false));
-            const QString img = algo::resolveBackgroundImage(specsDir_, p.imageName);
-            if (!img.isEmpty())
-                sw->setIcon(QIcon(img));
-            imageRow->addWidget(sw);
-        } else {
-            sw->setFixedSize(22, 22);
-            sw->setStyleSheet(swatchStyle(p.color, true));
-            colorRow->addWidget(sw);
-        }
-        connect(sw, &QPushButton::clicked, this, [this, i] { selectPreset(i); });
-        swatches_ << sw;
-    }
-    colorRow->addStretch(1);
-    imageRow->addStretch(1);
+    swatches_ = buildPresetSwatches(presets_, specsDir_, panel, colorRow, imageRow,
+                                    [this](int i) { selectPreset(i); });
 
-    addSec(tr("纯色"), "Lbl_SecColor");
     pv2->addLayout(colorRow);
     addSep("SecSep1");
 
-    addSec(tr("自定义"), "Lbl_SecCustom");
     colorBtn_ = new QPushButton(tr("背景颜色"), panel);
     colorBtn_->setObjectName(QStringLiteral("Btn_BackColor"));
-    colorBtn_->setToolTip(tr("用取色器自选背景色"));
-    colorBtn_->setStyleSheet(btnStyle);
+    colorBtn_->setToolTip(tr("自选颜色"));
+    colorBtn_->setStyleSheet(ui::dialogStyle::button());
     connect(colorBtn_, &QPushButton::clicked, this, &BackSetDialog::pickColor);
     pv2->addWidget(colorBtn_);
 
     fileBtn_ = new QPushButton(tr("背景图片"), panel);
     fileBtn_->setObjectName(QStringLiteral("Btn_BackFile"));
-    fileBtn_->setToolTip(tr("自选背景图，等比铺满裁切"));
-    fileBtn_->setStyleSheet(btnStyle);
+    fileBtn_->setToolTip(tr("自选背景图"));
+    fileBtn_->setStyleSheet(ui::dialogStyle::button());
     connect(fileBtn_, &QPushButton::clicked, this, &BackSetDialog::pickImage);
     pv2->addWidget(fileBtn_);
     addSep("SecSep2");
 
-    addSec(tr("背景图"), "Lbl_SecImage");
     pv2->addLayout(imageRow);
     addSep("SecSep3");
 
-    addSec(tr("渐变"), "Lbl_SecGradient");
     gradientBtn_ = new QPushButton(panel);
     gradientBtn_->setObjectName(QStringLiteral("Btn_GradientTo"));
-    gradientBtn_->setToolTip(tr("渐变的另一端颜色"));
-    gradientBtn_->setStyleSheet(btnStyle);
+    gradientBtn_->setToolTip(tr("另一端颜色"));
+    gradientBtn_->setStyleSheet(ui::dialogStyle::button());
     connect(gradientBtn_, &QPushButton::clicked, this, &BackSetDialog::pickGradientTo);
     pv2->addWidget(gradientBtn_);
 
     horizontalBox_ = new QCheckBox(tr("横向"), panel);
     horizontalBox_->setObjectName(QStringLiteral("Chk_GradientHorizontal"));
-    horizontalBox_->setToolTip(tr("不勾选则上下渐变"));
-    horizontalBox_->setStyleSheet(QStringLiteral("color:#5F646C;font-size:11px;"));
+    horizontalBox_->setToolTip(tr("不勾=上下渐变"));
+    horizontalBox_->setStyleSheet(ui::dialogStyle::section());
     connect(horizontalBox_, &QCheckBox::toggled, this, [this](bool on) {
         gradientHorizontal_ = on;
         gradientActive_ = true;
@@ -219,36 +170,15 @@ void BackSetDialog::buildUi()
 
     syncGradientUi();
 
-    auto *sep = new QFrame(this);
-    sep->setObjectName(QStringLiteral("OpsSep"));
-    sep->setFrameShape(QFrame::HLine);
-    sep->setFixedHeight(1);
-    sep->setStyleSheet(QStringLiteral(
-        "QFrame#OpsSep{background:#E4E5E8;border:0;min-height:1px;max-height:1px;}"));
-    root->addWidget(sep);
-
-    auto *opsRow = new QHBoxLayout;
-    opsRow->setObjectName(QStringLiteral("BackSetOpsRow"));
-    opsRow->setSpacing(6);
-    auto *foot = new QLabel(tr("改动即时预览"), this);
-    foot->setObjectName(QStringLiteral("Lbl_Foot"));
-    foot->setStyleSheet(QStringLiteral("color:#9AA0A8;font-size:11px;"));
-    opsRow->addWidget(foot);
-    opsRow->addStretch(1);
-
-    auto *cancel = new QPushButton(tr("取  消"), this);
-    cancel->setObjectName(QStringLiteral("Btn_Cancel"));
-    cancel->setStyleSheet(btnStyle);
-    cancel->setAutoDefault(false);
-    auto *ok = new QPushButton(tr("确  定"), this);
-    ok->setObjectName(QStringLiteral("Btn_Ok"));
-    ok->setStyleSheet(okStyle);
-    ok->setDefault(true);
-    connect(ok, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-    opsRow->addWidget(cancel);
-    opsRow->addWidget(ok);
-    root->addLayout(opsRow);
+    // 底部操作排（OpsSep + 脚注 + 取消/确定）：公共件 ui::makeDialogFooter（原手抄 ~30 行，
+    // 与 Stain/Rubber/SkinRegion/ColorPicker 同款；按钮样式串唯一拷贝在公共件里）。
+    const ui::DialogFooter footer =
+        ui::makeDialogFooter(QStringLiteral("BackSetOpsRow"), nullptr,
+                             BackSetDialog::tr("改动即时预览"), true, this);
+    connect(footer.ok, &QPushButton::clicked, this, &QDialog::accept);
+    connect(footer.cancel, &QPushButton::clicked, this, &QDialog::reject);
+    root->addWidget(footer.sep);
+    root->addLayout(footer.row);
 }
 
 void BackSetDialog::selectPreset(int index)

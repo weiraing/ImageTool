@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M240,192a8,8,0,0,1-8,8H200v32a8,8,0,0,1-16,0V200H64a8,8,0,0,1-8-8V72H24a8,8,0,0,1,0-16H56V24a8,8,0,0,1,16,0V184H232A8,8,0,0,1,240,192ZM96,72h88v88a8,8,0,0,0,16,0V64a8,8,0,0,0-8-8H96a8,8,0,0,0,0,16Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 裁剪（2026-11-28 用户给定稿，由 128 盒等比放大到 256；斜杠 = 框对角线）。
+       笔画在原稿 14 基础上加厚到 28，与 confirm(40)/rotateFree(26) 一档视觉墨重。
+       文档漂白标题行与图像编辑「裁剪所选」共用。 -->
+  <path d="M80 28 V170 Q80 192 102 192 H222"/>
+  <path d="M34 74 H176 Q198 74 198 96 V216"/>
+  <path d="M80 74 L198 192"/>
+</svg>

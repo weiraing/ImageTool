@@ -14,24 +14,33 @@ Plane resizeBilinear(const Plane &src, QSize from, QSize to)
     // 与 cv2.resize INTER_LINEAR 一致：像素中心对齐，源坐标 = (dst + 0.5) * scale - 0.5
     const double sx = double(from.width()) / to.width();
     const double sy = double(from.height()) / to.height();
+    const int fw = from.width(), fh = from.height();
+    // 列坐标/权重预计算：每列的 fx/x0/x1/wx 与行无关，逐像素重算 double 坐标
+    //（floor/clamp）是全尺寸放大（上色 ab 两平面 × 2）的热点，提出来算一遍。
+    // 表达式与逐像素版一字不差，结果逐位一致。
+    std::vector<int> x0v(size_t(to.width())), x1v(size_t(to.width()));
+    std::vector<double> wxv(size_t(to.width()));
+    for (int x = 0; x < to.width(); ++x) {
+        const double fx = (x + 0.5) * sx - 0.5;
+        const int x0 = int(std::floor(fx));
+        wxv[size_t(x)] = fx - x0;
+        x0v[size_t(x)] = std::clamp(x0, 0, fw - 1);
+        x1v[size_t(x)] = std::clamp(x0 + 1, 0, fw - 1);
+    }
     for (int y = 0; y < to.height(); ++y) {
         const double fy = (y + 0.5) * sy - 0.5;
         const int y0 = int(std::floor(fy));
         const double wy = fy - y0;
-        const int y0c = std::clamp(y0, 0, from.height() - 1);
-        const int y1c = std::clamp(y0 + 1, 0, from.height() - 1);
+        const int y0c = std::clamp(y0, 0, fh - 1);
+        const int y1c = std::clamp(y0 + 1, 0, fh - 1);
+        const float *r0 = &src[size_t(y0c) * fw];
+        const float *r1 = &src[size_t(y1c) * fw];
+        float *d = &dst[size_t(y) * to.width()];
         for (int x = 0; x < to.width(); ++x) {
-            const double fx = (x + 0.5) * sx - 0.5;
-            const int x0 = int(std::floor(fx));
-            const double wx = fx - x0;
-            const int x0c = std::clamp(x0, 0, from.width() - 1);
-            const int x1c = std::clamp(x0 + 1, 0, from.width() - 1);
-            const float p00 = src[size_t(y0c) * from.width() + x0c];
-            const float p01 = src[size_t(y0c) * from.width() + x1c];
-            const float p10 = src[size_t(y1c) * from.width() + x0c];
-            const float p11 = src[size_t(y1c) * from.width() + x1c];
-            dst[size_t(y) * to.width() + x] =
-                float((1 - wy) * ((1 - wx) * p00 + wx * p01) + wy * ((1 - wx) * p10 + wx * p11));
+            const double wx = wxv[size_t(x)];
+            const int x0c = x0v[size_t(x)], x1c = x1v[size_t(x)];
+            d[x] = float((1 - wy) * ((1 - wx) * r0[x0c] + wx * r0[x1c])
+                         + wy * ((1 - wx) * r1[x0c] + wx * r1[x1c]));
         }
     }
     return dst;
@@ -150,15 +159,20 @@ Affine invertAffine(const Affine &m)
     return inv;
 }
 
-Plane warpAffine(const Plane &src, int srcW, int srcH, const Affine &m,
-                 int dstW, int dstH, bool inverse, float borderValue)
+// 限矩形版：采样坐标按全图坐标（gx/gy）计算，与全图版逐像素一致；只写 rect 内。
+Plane warpAffineRect(const Plane &src, int srcW, int srcH, const Affine &m,
+                     int dstW, int dstH, bool inverse, float borderValue, const QRect &rect)
 {
-    Plane dst(size_t(dstW) * dstH, borderValue);
+    Q_UNUSED(dstW);
+    Q_UNUSED(dstH);
+    Plane dst(size_t(rect.width()) * rect.height(), borderValue);
     const Affine mm = inverse ? invertAffine(m) : m;
-    for (int y = 0; y < dstH; ++y) {
-        for (int x = 0; x < dstW; ++x) {
-            const double sx = mm.a() * x + mm.b() * y + mm.tx();
-            const double sy = mm.c() * x + mm.d() * y + mm.ty();
+    for (int y = 0; y < rect.height(); ++y) {
+        const int gy = rect.y() + y;
+        for (int x = 0; x < rect.width(); ++x) {
+            const int gx = rect.x() + x;
+            const double sx = mm.a() * gx + mm.b() * gy + mm.tx();
+            const double sy = mm.c() * gx + mm.d() * gy + mm.ty();
             const int x0 = int(std::floor(sx));
             const int y0 = int(std::floor(sy));
             if (x0 < -1 || x0 >= srcW || y0 < -1 || y0 >= srcH)
@@ -171,7 +185,7 @@ Plane warpAffine(const Plane &src, int srcW, int srcH, const Affine &m,
             };
             const float p00 = at(x0, y0), p01 = at(x0 + 1, y0);
             const float p10 = at(x0, y0 + 1), p11 = at(x0 + 1, y0 + 1);
-            dst[size_t(y) * dstW + x] =
+            dst[size_t(y) * rect.width() + x] =
                 float((1 - wy) * ((1 - wx) * p00 + wx * p01) + wy * ((1 - wx) * p10 + wx * p11));
         }
     }
@@ -200,6 +214,39 @@ std::vector<Plane> warpAffine3(const std::vector<Plane> &src, int srcW, int srcH
                 const float p00 = at(x0, y0), p01 = at(x0 + 1, y0);
                 const float p10 = at(x0, y0 + 1), p11 = at(x0 + 1, y0 + 1);
                 dst[c][size_t(y) * dstW + x] =
+                    float((1 - wy) * ((1 - wx) * p00 + wx * p01) + wy * ((1 - wx) * p10 + wx * p11));
+            }
+        }
+    }
+    return dst;
+}
+
+std::vector<Plane> warpAffine3Rect(const std::vector<Plane> &src, int srcW, int srcH,
+                                   const Affine &m, int dstW, int dstH, bool inverse,
+                                   const std::array<float, 3> &borderValue, const QRect &rect)
+{
+    Q_UNUSED(dstW);
+    Q_UNUSED(dstH);
+    std::vector<Plane> dst(3, Plane(size_t(rect.width()) * rect.height(), 0.f));
+    const Affine mm = inverse ? invertAffine(m) : m;
+    for (int y = 0; y < rect.height(); ++y) {
+        const int gy = rect.y() + y;
+        for (int x = 0; x < rect.width(); ++x) {
+            const int gx = rect.x() + x;
+            const double sx = mm.a() * gx + mm.b() * gy + mm.tx();
+            const double sy = mm.c() * gx + mm.d() * gy + mm.ty();
+            const int x0 = int(std::floor(sx));
+            const int y0 = int(std::floor(sy));
+            const double wx = sx - x0, wy = sy - y0;
+            for (int c = 0; c < 3; ++c) {
+                auto at = [&](int xi, int yi) -> float {
+                    if (xi < 0 || xi >= srcW || yi < 0 || yi >= srcH)
+                        return borderValue[c];
+                    return src[c][size_t(yi) * srcW + xi];
+                };
+                const float p00 = at(x0, y0), p01 = at(x0 + 1, y0);
+                const float p10 = at(x0, y0 + 1), p11 = at(x0 + 1, y0 + 1);
+                dst[c][size_t(y) * rect.width() + x] =
                     float((1 - wy) * ((1 - wx) * p00 + wx * p01) + wy * ((1 - wx) * p10 + wx * p11));
             }
         }
@@ -265,6 +312,28 @@ void rgbToLab(const float *rgb, float *lab)
     const double r = srgbToLinear(std::clamp(rgb[0], 0.f, 1.f));
     const double g = srgbToLinear(std::clamp(rgb[1], 0.f, 1.f));
     const double b = srgbToLinear(std::clamp(rgb[2], 0.f, 1.f));
+    const double X = (0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.95047;
+    const double Y = (0.212671 * r + 0.715160 * g + 0.072169 * b);
+    const double Z = (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.08883;
+    const double fx = fxyz(X), fy = fxyz(Y), fz = fxyz(Z);
+    lab[0] = float(116.0 * fy - 16.0);
+    lab[1] = float(500.0 * (fx - fy));
+    lab[2] = float(200.0 * (fy - fz));
+}
+
+void rgbToLabU8(const uchar *rgb, float *lab)
+{
+    // 建表中间值与 rgbToLab 的调用链逐位同源：生产方喂的都是 `float(byte)/255.0f`
+    // 再提升 double 进 srgbToLinear，查表版必须复刻同一条转换链才逐位一致。
+    static const std::array<double, 256> lut = [] {
+        std::array<double, 256> t;
+        for (int k = 0; k < 256; ++k)
+            t[size_t(k)] = srgbToLinear(double(float(k) / 255.0f));
+        return t;
+    }();
+    const double r = lut[rgb[0]];
+    const double g = lut[rgb[1]];
+    const double b = lut[rgb[2]];
     const double X = (0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.95047;
     const double Y = (0.212671 * r + 0.715160 * g + 0.072169 * b);
     const double Z = (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.08883;

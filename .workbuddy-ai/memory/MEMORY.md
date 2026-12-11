@@ -1,40 +1,31 @@
-# ImageTool 记忆索引（精简 2026-11-18）
+# ImageTool 记忆索引
 
-> 细则见 `.workbuddy-ai/memory/HARDRULES.md`、`RULES.md`、`MODULES.md`、`TOOLING.md`；每刀实测见 `memory/<日期>.md`；逆向见 `docs/_rev/HANDOVER.md`；名词见 `GLOSSARY.md`。改规则先改 RULES.md，再同步一句到这里。
+细则职责：`HARDRULES.md`（构建/编译坑）· `RULES.md`（约定）· `MODULES.md`（模块终态）· `TOOLING.md`（工具与门禁）· `CURRENT_STATE.md`（模块终态全文 + Cut 台账）· `memory/<日期>.md`（历次实测）· `docs/_rev/HANDOVER.md`（逆向）· `GLOSSARY.md`（名词）。本文件只留索引与最易复发的铁律；细节不要堆回这里。
 
 ## 铁律
-- 注释默认不写；仅不写会改错时写一行 `//`（≤80字，函数内≤1行）；禁复述、编号、装饰线、变更记录、死代码。
-- Qt 6.10.2 / MinGW GCC13 / C++17，Qt 根 `D:/Develop/Qt/6.10.2/mingw_64`。真全量重编用 `cmake --build build -j 4`，要求 0 error / 0 warning；默认并行会崩 moc；`sh build.cmd.sh` 忽略 argv 且 `--clean-first` 非真全量。include 从 `src` 根写全路径；重编前确认 GUI 未占 `build/`；`QFile::open()` 要接返回值。
-- 门禁独立编译页面 TU，改页面必须全量重编。冻「接线后可观测值」或「渲染像素」；环境须套主题+字体；断言扫整块别取单点；变异要打生效点，并还原→重编→回绿，还原用内存快照。几何断言必须先 `show()+processEvents()+layout()->activate()`。
-- 未跟踪文件（`src/features/{shape,edit,docclean}/`、新 TU、`tools/`、`docs/_*.txt`）改前备份；删文件用 Python `os.remove`，每批≤10，批后双验并留清单。
-- 字节脚本按原换行写：CRLF 文件包括 `RubberDialog.cpp`、`detailgate.cpp`、`shouldergate.cpp`、`IdPhotoPage.*`；LF 文件包括 `StainDialog*`、`SkinRegionDialog*`、`BackEditDialog*`、`DocCleanPage*`、`ParamBinder*`、`AppConfig*`、`zoomprobe.cpp`、`framecutgate.cpp`；bytes 字面量禁中文。
-- GCC13/Qt6 坑：`std::array<T,N> x={{…}}`；`-Wdangling-reference` 对 `const T&` 误报可按值承接；禁命名 `slots/signals/emit`；`.cpp` 内 Q_OBJECT 要 include 对应 `.moc`；抽出 TU 的 `tr()` 换 `QCoreApplication::translate`；纯算法落 `<模块>/` 而非 `ui/`；无 Q_OBJECT 禁 `findChild<T>`；`QLabel::pixmap()` 按值；`QMouseEvent` 补 globalPos。
 
-## 文案、样式与布局
-- 用户可见文案用 `tr()`，代码读回用 `QStringLiteral`；清单为 `resources/strings/imtool_<语言>.ts` + `tools/strings.py sync`。目前两者物理缺失，Cut 96+ 新 `tr()` 未 sync，恢复后补。
-- 固定尺寸/字号/底色用 objectName 的 min/max 四条 + 控件级 QSS，不用 `setFixedSize/setFont/QPalette`。验像素：ensurePolished→品红打底→render→取样（品红 R>230&&B>230&&G<120）。裸 QWidget 必带父与 objectName；QSS min/max-height 量内容区，外框另加 padding+border；双属性选择器把 hover/pressed/disabled 写全。
-- 自适应宽容器勿让 `setFixedWidth` 泄进 `minimumSizeHint`；参数区不再套 QScrollArea；量宽用 1310×900 沿父链找；滑杆行用 `ParamCard::addSlider/addSliderPair/addSliderWith`。双列等分用 `addPairRow(..., Ignored)`、`kPairGap=16`、名称列 `labelWidth=60`；`UnitSuffixPlacer` 同时听宿主与内部 QLineEdit 的 Resize。
-- 带单位数字框用 `applyUnitForm(QAbstractSpinBox*, unit)`（hugSpinBare→objectName `UnitSpin`→unitCompact→attachUnitSuffix→setFixedWidth(max-8)）+ QSS 内衬 1px。色块唯一源为 `SwatchStyle.h` 的 `cardSwatchSize()`/`cardSwatchStyle()`。删参数要删整条链路：UI、落盘、bind、头成员、默认名。
-- Qt6 QComboBox 仅 hasFocus 滚轮换项，页面装无条件 Wheel 守卫并转发最近 QAbstractScrollArea 的 viewport，下拉弹层仍可用；同父 autoExclusive 单选不能 setChecked(false)，选组里另一个；QDialogButtonBox 在 Windows 是 AcceptRole 居左，需手动 HBox。
+- 注释默认不写；必须写时一行 `//`（≤80 字，函数内≤1 行）。禁复述、编号、装饰线、变更记录、死代码。
+- 构建：Qt 6.10.2 / MinGW GCC13 / C++17，Qt 根 `D:/Develop/Qt/6.10.2/mingw_64`；手工 reconfigure 必须带 `-DCMAKE_PREFIX_PATH=<Qt 根>`（缓存里没存），且 `find_package(Qt6 …)` 组件表要含 `ZlibPrivate`（optipng 链 `Qt6::ZlibPrivate`，漏了任何 reconfigure 都失败）。`cmake --build build -j 4` 只出 ImageTool + 五层库；门禁 `cmake --build build --target gates -j 4` 或 `sh build.cmd.sh gates`。默认高并行会崩 moc；`--clean-first` 非真全量；include 从 `src` 根写全路径；重编前确认 GUI 未占 `build/`。整体验收 `sh tools/battery.sh <outdir> <基线目录>`（自动编 gates、跑登记项、`gatelog.py` 判红绿）。
+- 分层：`imtool_core` → `imtool_infer`（`GpuAdapters`/`DeviceNames`/`DevicePlan`/`OrtRuntime`/`OrtTensor`/`OnnxSession`）→ `imtool_algo` → `imtool_ui` → `imtool_pages` → exe。源码按目录过滤互斥，别跨层 include。
+- 设备串唯一真源 `src/infer/DevicePlan.{h,cpp}`：`auto` / `dgpu` / `igpu` / `cpu` / `dml:<完整显卡名>`，无 CUDA 档，GPU 统一 DirectML；`create` 逐档建会话（末尾恒 `cpu`），运行期降档走 `runMultiWithFallback` / `runGenericWithFallback`，建会话前 `OnnxSession::prepareRuntime(dllDir)`。模块里禁写死 `"dml"`/`"cpu"`；模型级不兼容写进各模块设备偏好表。
+- 参数链路：build → `captureDefaults()` → `loadSettings()`；`bind()` 后必须 `touchParams()`；`bindParams()` 在 `wireSignals()` 前。改出厂默认未必生效（改动即存整表）。删参数要删整条链路（UI / 落盘 / bind / 成员 / 默认名）。
+- UI：控件级 QSS 必须带 `#Obj{...}` 选择器（`QTipLabel` 也中招）；固定尺寸/字号/底色用 objectName min/max 四条 + 控件级 QSS，不用 `setFixedSize/setFont/QPalette`；带单位数字框用 `applyUnitForm`；色块唯一源 `SwatchStyle.h`。QSS 属性 `min/max-height` 会压过 `setFixedSize`；对话框内联样式表的占位符必须写成 `{ID}`/`{BG}` 带花括号，裸写会被 Qt 当非法值**整表丢弃**（`projectDialogStyle` 曾因此一直是死表）；要钉行高 24 就在 QSS 里 min+max 同写 22（内容），别用 `setFixedHeight`——`QSpinBox` 的 sizeHint 会到 28。参数页超高统一 `ui::wrapParamScroll()`；窗口默认 1200 / 最小 1100，nav 56、右栏 300 不随窗缩。
+- `ParamCard`：`addRow` 的 label 与 widget 不联动显隐，藏整行要连 label；`hugSpin` 宽度要算外圈 6px + 内圈 `SC_SpinBoxEditField`/`SE_LineEditContents`，先 `ensurePolished()`。卡内多组单选必须各自显式 `QButtonGroup`，同父 `autoExclusive` 会串组。
+- 居中/几何：`QRect::right()` 是 inclusive，算对中心统一 `x()+width()`；居中守卫用 `isHidden()` 而非 `isVisible()`。预览标题 `#PanelTitle` QSS 不写 padding；`CanvasPane::setHeadVShift` 钉 margins 且 `showEvent` 重钉。
+- 复刻原版像素对话框时几何必须经 `originalPx()` 按屏幕 DPR 折算（150% 屏上逻辑 818×704 → 物理 824×744），别直接把原版物理像素写进 `setGeometry`。颜色选择一律走 `ColorPickerDialog::getColor()` 门面，禁直接 `QColorDialog`（`colorpickergate` 全站扫描）。
+- 门禁：环境须套主题 + 字体；断言扫整块；几何断言先 `show()+processEvents()+layout()->activate()`；变异要打生效点并还原回绿；覆盖不到的分支不算验证过。像素门禁别拿「预乘源 + 平滑缩放」冻数值，随机源按输入定种。纯计时取三轮最小 + 变异阈值行。列表双击要 press→dblclick→release，落点别取列表模式 `visualItemRect` 中心。
+- 未跟踪文件（`tools/`、`docs/` 被忽略）改前备份到 `tmp/refactor_backup/`；删文件用 Python `os.remove`，每批≤10、批后双验。目录约定：`third_party/` 包、`build/` 构建、`tmp/` 临时、`docs/` 文档、`tools/` 自研；根目录不放其它文件。
+- 反编译原版（Delphi/VCL `Resize.exe`）：REA MCP 本机不可用，直接驱动 Ghidra `analyzeHeadless.bat`（`JAVA_HOME=D:/Develop/jdk-21.0.10`），`-process Resize.exe`（程序名非路径）、`-scriptPath` 绝对路径、postScript 用 `.java`（无 Jython）；自定义方法别叫 `findBytes`。算法层用 QFont 会让 `QCoreApplication` 门禁 fail-fast，这类测试放 QApplication 门禁或纯图片夹具。
+- ONNX：工具链用 `D:/Develop/miniconda3/python.exe`；`optimize_models.py fp16-onnx` 后必须接 `fix_onnx_cast_types.py`；ORT 1.24 rank-0 fp16 常量图在 `ORT_ENABLE_ALL` 下 LayerNorm 融合断言失败（RMBG2 fp16 图直接 `ORT_ENABLE_EXTENDED`）。
+- GCC13/Qt6：`std::array<T,N> x={{…}}`；禁命名 `slots/signals/emit`；`.cpp` 内 Q_OBJECT 要 include 对应 `.moc`；抽出 TU 的 `tr()` 换 `QCoreApplication::translate`；无 Q_OBJECT 禁 `findChild<T>`；`QLabel::pixmap()` 按值；QComboBox 仅 hasFocus 滚轮换项 → 页面装无条件 Wheel 守卫；同父 autoExclusive 不能 `setChecked(false)`。
+- 按钮置灰走基类 `addAction` + `requireImages/requireReady` + `refreshActionState`；`batchOneShot_` 必须登记 require。
+- 拖动排序：图片上按下后的 MouseMove 必须吞掉（`pressOnItem_`），否则 `ExtendedSelection` 的跨图拉框连选把多选组拆成一张，还画出粘鼠标矩形；继续交回 Qt 的只有非图片起手/未按左键。
 
-## 状态、交互与门禁
-- 只写 exe 同级 `config/<模块>.ini`、`data/`、`cache/`；预设分 `presets/system`（只读）与 `presets/user`；截图前备份 `build/config/app.ini` 的 `module=` 并还原。
-- ParamBinder 顺序：build→captureDefaults()→loadSettings()，bind() 后必须 touchParams()（300ms 防抖+离散立即+closeEvent flush），bindParams() 在 wireSignals() 前；改出厂默认未必生效（改动即存整张键表），需版本迁移或删行（留备份）。
-- 门禁会设 `IMTOOL_CONFIG_DIR` 重定向，构造真页前务必重定向，否则洗用户 ini；重定向后 `settings()` 返回 `<redirect>/<module>.ini`。验证持久化时在沙箱 `qunsetenv("IMTOOL_NO_SAVE")`；组键用 allKeys() 找。编辑页缩放上限 3×，证件照用 setFitToCoverZoomRange，其余 [0.02,40]。
-- 按钮置灰走基类 addAction + requireImages/requireReady + refreshActionState（且 !batchRunning）；batchOneShot_ 必须登记 require；恒可用出口包括参数重置、打开输出目录、证件照系统设置、编辑模式出口。「参数没效果」按参数×基线矩阵排查，确认真页逐控件接线。
-- 门禁三件套 = `docs/_<x>gate.py` + `_<x>gate_baseline.txt` + `tools/<x>gate.cpp`。验收 = coretest exit 0 且 0 ✗（勿数 ✓）+ 全量重编 + 电池（glob `build/*.exe`）。editgate 是唯一写真实 config 的门禁；inkwiregate 用 QTemporaryDir。gate stdout 为 CRLF，用二进制比较；快照勿文本模式写。
-- 仿真/逆向：bash 禁调 PowerShell；Add-Type 被拦则用 Python ctypes；bash>2min 用后台任务；GUI 用 `QT_QPA_PLATFORM=offscreen`+`QT_PLUGIN_PATH`+`QT_QPA_FONTDIR`；跑 exe 前手动拷插件/data（POST_BUILD 仅真链接触发）。Ghidra：`D:\Develop\ghidra_12.1.4_PUBLIC\support\analyzeHeadless.bat`，JAVA_HOME=`D:\Develop\jdk-21.0.10`；Delphi TColor=`0x00BBGGRR`，VMT=ptrVA+44。
-- ONNX 工具链用 miniconda3 base（`D:/Develop/miniconda3/python.exe`，带 onnx/onnxconverter_common/ort/numpy），默认 workbuddy python 无 onnx。`optimize_models.py fp16-onnx` 转换后**必须**接 `fix_onnx_cast_types.py` 修复 fp16 图的 Cast `to` 属性（转换器只改 value_info 不改节点，ORT 加载报类型不匹配）；`verify_sam2_fp16.py` 做数值+IoU 校验。fp16 I/O 只在 DML/GPU 提速，纯 CPU 路径反慢（ORT CPU fp16 转码开销）。
+## 当前状态（索引）
 
-## 当前状态（截至 11-18）
-- 裁剪比例终态（11-18）：参数名「长宽比例」，首项「自由」，无重置/反转按钮；框外重画有效新框自动回落自由（拖手柄/平移/误触不触发）。新增 cropratiogate 三件套。
-- 适应窗口图标终态（11-18）：`regular/fitFrame.svg` = 四个指向四角的箭头，箭头头两翼 90°、中央留空；`Theme.cpp` 的 `fitFrame` 语义名共享，编辑页与 CanvasPane 各模块同时生效。iconfitgate 增 C 段验像素。
-- 最近基线：paramgate 16967 字节（bind 150），sealaginggate 新增于 Cut105；marginwidthgate 439 case；旧 Cut104 的 13836 字节/a93660fd 基线已作废。backsetgate 无运行器/基线，用 tmp/_backset_before.txt 子序列回归。
-- AOT 终态（Cut113）：换 Places2 权重（ee1b465f），辅助洞仅恰好 1 个连通选区触发，只进 mask 不写回；`planAuxHole()` 按最空旷方向推近图边、辅助洞取短边 2%，受 dCap 保主洞≥100px。Cut110–112 的距离方案均作废。
-- LaMa 已真走 DML（rank-5 MatMul 模型 + DML 失败回退 CPU）；`lama_manga.onnx` 无需改，瓶颈曾是 AiAnime 恒 CPU 的过期闸门。
-- SAM2 智能笔终态（11-18）：`models/sam/sam2_{encoder,decoder}.onnx` **已恢复 fp32（用户要求，125MB）**，fp16 版本留档 `tmp/backup/sam_fp16/`（53MB+11MB），fp32 原件另存 `tmp/backup/sam_fp32/`。`Sam.{h,cpp}` 保留 `encFp16_/decFp16_` 自适应探测（fp32 时 inputFp16()=false 走原路径，行为与改动前完全一致，无需回退代码）；恢复后 DML 编码 130ms、掩码与历史 fp32 逐像素相同。fp16 曾实测 DML 编码 75ms（快 43%）、IoU≥0.986，INT8 已否决（多点 IoU 0.889、DML 结果错误 IoU 0.056/慢 20 倍）；MobileSAM 转 fp16 亦否决（三重坑跑不通，且其 fp32 43MB 本就比 SAM2 fp16 小）。若要重新启用 fp16，直接从 `tmp/backup/sam_fp16/` 覆盖回 `models/sam/` 即可。
-- 未 commit：Cut99–113 的新 TU、探针、门禁/基线、页面改动、模型及 tools/。模型与 tools/ 被 .gitignore 忽略。覆盖缺口：多数子页持久化与「另存为」仅人工验；GAP 43✅/4🟡/0❌/5⛔。
-- 台账：Cut1–87 形状/马赛克/手写/证件照/文档漂白；88–106 电子印章系列；107–113 LaMa DML 与 AOT 修复。细节只查 `memory/<日期>.md`，不在本文件续写长台账。
-
-## 作废结论（勿再引用）
-- compress WebP 唯一未覆盖门禁、模块记忆切换即落盘、Cut75/73/62/61/69/54/78/80/81/82/83 布局结论、Cut96「只替换两入口/legacy 回退」均作废。
+- 主窗口 56px 11 图标竖排；七页继承 `SidebarPage`，右栏 300，参数页统一滚动。
+- 抹除六档 AI 全走 `infer::OnnxSession`；设备偏好表在 `FillModel.cpp::aiDevicePreference()`；MAT/big-lama 首建失败落 CPU，环境 `IMTOOL_FILLMODEL_DEVICE` 覆盖一切。会话用完即放（编辑页 15s / 超分 60s + 切页），统一出口 `algo::releaseInpaintSessions()`，门禁 `memgate` D 段。
+- 超分页设备下拉 = 自动（优先独显）/ 仅独显 / 仅核显 / 逐块显卡 / CPU，出厂 `auto`。内容感知缩放精确档用 vendored liblqr 0.4.0。
+- 图像处理页：左列三段（CanvasPane 预览 / QStackedWidget 列表·CompareCanvas / 列表标题行 + 四行信息区）；右栏页签「处理设置」「效果」等。尺寸/压缩/定位/旋转/效果卡细则、拖放排序、分屏、列表底色/大卡片、拖入图片等全部细节见 `CURRENT_STATE.md` 与 `memory/2026-12-09.md`。
+- 紧凑条模块（超分→马赛克→形状→内容感知缩放→风格化→证件照→文档漂白）图片列表标题行**没有**「切换视图」键；该键只属于图像处理页 `detachToolbarTo`。用户 2026-12-08 明确纠正过。
+- 其余模块终态、门禁基线、既有红名单、Cut1–118 台账 → `CURRENT_STATE.md`。

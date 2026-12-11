@@ -596,8 +596,8 @@ void SeamPage::syncRunStopButton()
     const bool running = batchRunning();
     runBtn_->setText(running ? tr("停止处理") : tr("开始处理"));
     runBtn_->setAccessibleName(running ? tr("停止处理") : tr("开始处理"));
-    runBtn_->setToolTip(running ? tr("中止本轮缝裁（已完成的结果保留）")
-                                : tr("逐张处理并只在画布预览；点「保存结果」才写盘"));
+    runBtn_->setToolTip(running ? tr("停止，保留已完成结果")
+                                : tr("生成预览，保存才写盘"));
     runBtn_->setIcon(theme::icon(running ? QStringLiteral("pause") : QStringLiteral("run"), 24));
     if (running)
         runBtn_->setEnabled(true);

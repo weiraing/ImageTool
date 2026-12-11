@@ -1,13 +1,20 @@
 #include "features/idphoto/ui/RubberDialog.h"
 
+#include "ui/widgets/DialogFooter.h"
+#include "ui/widgets/DialogStyle.h"
+#include "ui/widgets/OpsUndoBar.h"
+
 #include "core/config/AppConfig.h"
 #include "ui/Theme.h"
 #include "ui/widgets/ColorPickerDialog.h"
+#include "ui/widgets/DialogSize.h"
 
 #include <QCursor>
 #include <QEvent>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLineF>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
@@ -17,12 +24,12 @@
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QShortcut>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QSettings>
 
 #include <algorithm>
+#include <cmath>
 
 namespace idui {
 
@@ -40,7 +47,6 @@ public:
     {
         setFixedSize(112, 26);
         setCursor(Qt::PointingHandCursor);
-        setToolTip(tr("点击选择替换色"));
     }
     QRgb color = qRgb(255, 255, 255);
     std::function<void()> onClick;
@@ -51,11 +57,11 @@ protected:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
         const QColor fill = QColor::fromRgba(color);
-        p.setPen(QColor(Theme::kBorderStrong));
+        p.setPen(QColor(theme::kBorderStrong));
         p.setBrush(fill);
         p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
         if (hover_) {
-            p.setPen(QPen(QColor(Theme::kAccent), 2));
+            p.setPen(QPen(QColor(theme::kAccent), 2));
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 4, 4);
         }
@@ -109,7 +115,7 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        p.fillRect(rect(), QColor(Theme::kCanvasBg));
+        p.fillRect(rect(), QColor(theme::kCanvasBg));
         if (img_.isNull()) {
             dst_ = QRectF();
             return;
@@ -129,7 +135,7 @@ protected:
         shade.addRect(QRectF(rect()));
         shade.addRect(disp);
         shade.setFillRule(Qt::OddEvenFill);
-        p.fillPath(shade, Theme::kCropShade);
+        p.fillPath(shade, theme::kCropShade);
         p.setPen(QPen(QColor(255, 255, 255, 220), 3));
         p.drawRect(disp);
         p.setPen(QPen(QColor(226, 45, 45), 1));
@@ -201,12 +207,12 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        p.fillRect(rect(), QColor(Theme::kCanvasBg));
+        p.fillRect(rect(), QColor(theme::kCanvasBg));
         if (img_.isNull() || region_.isEmpty())
             return;
-        const QImage crop = img_.copy(region_.toRect());
+        // 直接从源矩形缩放，不再拷贝 region：以前那份拷贝缓存不随 img_/region_ 失效，放大镜会永远停在首帧
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        p.drawImage(rect(), crop);
+        p.drawImage(rect(), img_, region_);
         const QPoint cur = mapFromGlobal(QCursor::pos());
         if (underMouse() && rect().contains(cur)) {
             if (erase_) {
@@ -228,7 +234,7 @@ protected:
             }
         }
         // 与左侧滚动区同一圈边框（自绘，不套中间层，免得被全局 QWidget 刷灰）
-        p.setPen(QColor(Theme::kBorderStrong));
+        p.setPen(QColor(theme::kBorderStrong));
         p.drawRect(rect().adjusted(0, 0, -1, -1));
     }
 
@@ -247,6 +253,7 @@ protected:
             onDrag(toSrc(e->pos()));
     }
     void mouseReleaseEvent(QMouseEvent *) override { pressing_ = false; }
+    void leaveEvent(QEvent *) override { update(); }   // 鼠标移出后把笔刷圈/十字擦掉，别留在画布上
     void wheelEvent(QWheelEvent *e) override
     {
         if (onWheelDelta)
@@ -275,7 +282,7 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     , src_(image)
 {
     {
-        QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
+        QSettings cfg = appconfig::settings(QStringLiteral("idphoto"));
         const int savedR = cfg.value(QStringLiteral("rubberBrushRadius"), 10).toInt();
         if (savedR >= 2 && savedR <= 50)
             radius_ = savedR;
@@ -288,11 +295,25 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     root->setContentsMargins(10, 10, 10, 10);
     root->setSpacing(8);
 
+    // 顶部信息行：与 Stain / BackSet 同口径 —— 引导句靠左，状态与笔刷读数靠右。
+    auto *headRow = new QHBoxLayout;
+    headRow->setObjectName(QStringLiteral("RubberHeadRow"));
+    headRow->setSpacing(8);
     auto *hint = new QLabel(RubberDialog::tr(
         "拖动红框选区域，右侧涂抹擦除；滚动滚轮可调笔刷大小。"));
     hint->setObjectName(QStringLiteral("Lbl_Hint"));
-    hint->setStyleSheet(QStringLiteral("color:#5F646C;font-size:12px;"));
-    root->addWidget(hint);
+    hint->setStyleSheet(ui::dialogStyle::guide());
+    headRow->addWidget(hint);
+    headRow->addStretch(1);
+    statusLbl_ = new QLabel(this);
+    statusLbl_->setObjectName(QStringLiteral("Lbl_Status"));
+    statusLbl_->setStyleSheet(ui::dialogStyle::status());
+    headRow->addWidget(statusLbl_);
+    radiusLbl_ = new QLabel(this);
+    radiusLbl_->setObjectName(QStringLiteral("Lbl_Radius"));
+    radiusLbl_->setStyleSheet(ui::dialogStyle::badge());
+    headRow->addWidget(radiusLbl_);
+    root->addLayout(headRow);
 
     //    与原版 DFM 一致：ScrollBox_Img(8,30,484x644) / GB_Fun(505,39) / Panel_Rub(504,115)
     auto *columns = new QHBoxLayout;
@@ -307,8 +328,7 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     columns->addLayout(leftCol);
     columns->addLayout(rightCol);
 
-    const QString headStyle = QStringLiteral(
-        "color:#5F646C;font-size:11px;font-weight:600;");
+    const QString headStyle = ui::dialogStyle::section();
 
     auto *ovHead = new QLabel(RubberDialog::tr("① 原图 · 拖动红框选区域"), this);
     ovHead->setObjectName(QStringLiteral("Lbl_Overview"));
@@ -318,7 +338,9 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     scroll->setObjectName(QStringLiteral("ScrollArea_Img"));
     scroll->setWidgetResizable(true);
     scroll->setStyleSheet(QStringLiteral(
-        "QScrollArea{border:1px solid #D2D4D9;border-radius:6px;background:#FFFFFF;}"));
+        "QScrollArea{border:1px solid %1;border-radius:6px;background:%2;}")
+                              .arg(QLatin1String(theme::kBorderStrong),
+                                   QLatin1String(theme::kSurface)));
     auto *ov = static_cast<OverviewCanvas *>(overview_ = new OverviewCanvas(this));
     ov->setObjectName(QStringLiteral("ScrollBox_Img"));
     ov->setImage(src_);
@@ -331,8 +353,9 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
 
     auto *funGb = new QGroupBox(RubberDialog::tr("功能选择"), this);
     funGb->setObjectName(QStringLiteral("GB_Fun"));
+    funGb->setStyleSheet(ui::dialogStyle::card());
     auto *funLay = new QVBoxLayout(funGb);
-    funLay->setContentsMargins(8, 4, 8, 6);
+    funLay->setContentsMargins(6, 2, 6, 4);
     funLay->setSpacing(6);
 
     auto *modeRow = new QHBoxLayout;
@@ -344,13 +367,17 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     colorMode_ = new QRadioButton(RubberDialog::tr("取色功能"), funGb);
     colorMode_->setObjectName(QStringLiteral("RB_Color"));
     const QString segStyle = QStringLiteral(
-        "QRadioButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
+        "QRadioButton{background:%1;border:1px solid %2;border-radius:5px;"
         "padding:2px 8px;spacing:4px;min-height:18px;}"
-        "QRadioButton:checked{background:#E9F0FE;border-color:#2F6FEB;"
-        "color:#1E5AD6;font-weight:600;}"
-        "QRadioButton:hover{border-color:#2F6FEB;}"
-        "QRadioButton:pressed{background:#E9F0FE;}"
-        "QRadioButton:disabled{color:#9AA0A8;background:#F0F1F3;border-color:#E4E5E8;}");
+        "QRadioButton:checked{background:%3;border-color:%4;"
+        "color:%5;font-weight:600;}"
+        "QRadioButton:hover{border-color:%4;}"
+        "QRadioButton:pressed{background:%3;}"
+        "QRadioButton:disabled{color:%6;background:%7;border-color:%8;}")
+        .arg(QLatin1String(theme::kSurface), QLatin1String(theme::kBorderStrong),
+             QLatin1String(theme::kAccentSoft), QLatin1String(theme::kAccent),
+             QLatin1String(theme::kAccentHover), QLatin1String(theme::kTextMuted),
+             QLatin1String(theme::kWindowBg), QLatin1String(theme::kBorder));
     eraseMode_->setStyleSheet(segStyle);
     colorMode_->setStyleSheet(segStyle);
     modeRow->addWidget(eraseMode_);
@@ -359,9 +386,9 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     // 不额外插 QWidget 布局项 —— modeRow 的项序仍是门禁冻的那套「色块之后只剩 stretch」。
     auto *colorLbl = new QLabel(RubberDialog::tr("替换色"), funGb);
     colorLbl->setObjectName(QStringLiteral("Lbl_Color"));
-    colorLbl->setStyleSheet(QStringLiteral(
-        "color:#5F646C;font-size:11px;border-left:1px solid #D2D4D9;"
-        "padding-left:8px;margin-left:4px;"));
+    colorLbl->setStyleSheet(ui::dialogStyle::section() + QStringLiteral(
+        "border-left:1px solid %1;padding-left:8px;margin-left:4px;")
+                                .arg(QLatin1String(theme::kBorderStrong)));
     modeRow->addWidget(colorLbl);
     swatch_ = new ColorSwatch(funGb);
     swatch_->setObjectName(QStringLiteral("Shape_Color"));
@@ -376,8 +403,7 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     tipLbl_->setObjectName(QStringLiteral("Lbl_Tip"));
     tipLbl_->setWordWrap(false);
     tipLbl_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    tipLbl_->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#2F6FEB;padding:3px 8px;border-radius:4px;font-size:11px;"));
+    tipLbl_->setStyleSheet(ui::dialogStyle::badge());
     optRow->addWidget(tipLbl_, 1);
     funLay->addLayout(optRow);
     rightCol->addWidget(funGb);
@@ -389,73 +415,33 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
     zoomHead->setStyleSheet(headStyle);
     zoomHeadRow->addWidget(zoomHead);
     zoomHeadRow->addStretch(1);
-    statusLbl_ = new QLabel(this);
-    statusLbl_->setObjectName(QStringLiteral("Lbl_Status"));
-    statusLbl_->setStyleSheet(QStringLiteral("color:#9AA0A8;font-size:11px;"));
-    zoomHeadRow->addWidget(statusLbl_);
     rightCol->addLayout(zoomHeadRow);
 
     mag_ = new MagnifyCanvas(this);
     mag_->setObjectName(QStringLiteral("Rub"));
     rightCol->addWidget(mag_, 0, Qt::AlignLeft);
 
-    auto *opsRow = new QHBoxLayout;
-    opsRow->setSpacing(6);
-    auto *opsGb = new QGroupBox(this);
-    opsGb->setObjectName(QStringLiteral("GB_Operate"));
-    opsGb->setStyleSheet(QStringLiteral(
-        "QGroupBox#GB_Operate{border:0;background:transparent;margin:0;padding:0;}"));
-    auto *ops = new QHBoxLayout(opsGb);
-    ops->setContentsMargins(0, 0, 0, 0);
-    ops->setSpacing(4);
-    const QString btnStyle = QStringLiteral(
-        "QPushButton{background:#FFFFFF;border:1px solid #D2D4D9;border-radius:5px;"
-        "padding:3px 8px;min-height:20px;}"
-        "QPushButton:hover{border-color:#2F6FEB;color:#1E5AD6;}"
-        "QPushButton:pressed{background:#E9F0FE;}"
-        "QPushButton:disabled{color:#9AA0A8;background:#F0F1F3;border-color:#E4E5E8;}");
-    undoBtn_ = new QPushButton(RubberDialog::tr("撤 销"), opsGb);
-    undoBtn_->setObjectName(QStringLiteral("Btn_Undo"));
-    undoBtn_->setToolTip(RubberDialog::tr("撤销（Ctrl+Z）"));
-    undoBtn_->setEnabled(false);
-    undoBtn_->setStyleSheet(btnStyle);
-    redoBtn_ = new QPushButton(RubberDialog::tr("恢 复"), opsGb);
-    redoBtn_->setObjectName(QStringLiteral("Btn_Redo"));
-    redoBtn_->setToolTip(RubberDialog::tr("恢复（Ctrl+Y）"));
-    redoBtn_->setEnabled(false);
-    redoBtn_->setStyleSheet(btnStyle);
-    auto *reloadBtn = new QPushButton(RubberDialog::tr("重 载"), opsGb);
-    reloadBtn->setObjectName(QStringLiteral("Btn_Reload"));
-    reloadBtn->setToolTip(RubberDialog::tr("清空所有擦除，回到原图"));
-    // 重载是「清场」的次要动作，别用实心按钮盖过右侧的主操作
-    reloadBtn->setStyleSheet(btnStyle + QStringLiteral(
-        "QPushButton#Btn_Reload{border-color:transparent;background:transparent;color:#5F646C;}"
-        "QPushButton#Btn_Reload:hover{border-color:#D2D4D9;background:#FFFFFF;color:#1E5AD6;}"
-        "QPushButton#Btn_Reload:pressed{background:#E9F0FE;}"
-        "QPushButton#Btn_Reload:disabled{color:#9AA0A8;background:transparent;"
-        "border-color:transparent;}"));
-    ops->addWidget(undoBtn_);
-    ops->addWidget(redoBtn_);
-    ops->addWidget(reloadBtn);
-    opsRow->addWidget(opsGb);
-    opsRow->addStretch(1);
-    auto *cancel = new QPushButton(RubberDialog::tr("取  消"), this);
-    cancel->setObjectName(QStringLiteral("Btn_Cancel"));
-    cancel->setStyleSheet(btnStyle);
-    okBtn_ = new QPushButton(RubberDialog::tr("确  定"), this);
-    okBtn_->setObjectName(QStringLiteral("Btn_Ok"));
-    okBtn_->setStyleSheet(QStringLiteral(
-        "QPushButton#Btn_Ok{background:#2F6FEB;color:#FFFFFF;border:1px solid #2F6FEB;"
-        "border-radius:5px;padding:3px 12px;min-height:20px;font-weight:600;}"
-        "QPushButton#Btn_Ok:hover{background:#1E5AD6;border-color:#1E5AD6;}"
-        "QPushButton#Btn_Ok:pressed{background:#1747B0;border-color:#1747B0;}"
-        "QPushButton#Btn_Ok:disabled{background:#E4E5E8;color:#9AA0A8;"
-        "border-color:#E4E5E8;}"));
+    // 底部操作排（撤销/恢复/重载 + 取消/确定）：与 Stain / BackSet 同款加 OpsSep 分隔线；
+    // 按钮文案保留本页单空格变体，故在公共件创建后覆盖。
+    auto *sep = new QFrame(this);
+    sep->setObjectName(QStringLiteral("OpsSep"));
+    sep->setFrameShape(QFrame::HLine);
+    sep->setFixedHeight(1);
+    sep->setStyleSheet(ui::dialogStyle::separator());
+    rightCol->addWidget(sep);
+
+    auto *undoBar = new ui::OpsUndoBar(RubberDialog::tr("重 载"),
+                                       RubberDialog::tr("清空所有擦除，回到原图"), this);
+    // 撤销/恢复按钮的使能态仍走页面成员，指回公共件里的按钮；文案保留本页单空格变体。
+    undoBtn_ = undoBar->undoBtn();
+    redoBtn_ = undoBar->redoBtn();
+    undoBtn_->setText(RubberDialog::tr("撤 销"));
+    redoBtn_->setText(RubberDialog::tr("恢 复"));
+    const ui::DialogFooter footer =
+        ui::makeDialogFooter(QString(), undoBar, QString(), false, this);
+    okBtn_ = footer.ok;
     okBtn_->setEnabled(false);
-    okBtn_->setDefault(true);
-    opsRow->addWidget(cancel);
-    opsRow->addWidget(okBtn_);
-    rightCol->addLayout(opsRow);
+    rightCol->addLayout(footer.row);
 
     root->addLayout(columns);
 
@@ -477,11 +463,11 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
         saveColor();
         syncColorSwatch();
     };
-    connect(okBtn_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-    connect(undoBtn_, &QPushButton::clicked, this, &RubberDialog::onUndo);
-    connect(redoBtn_, &QPushButton::clicked, this, &RubberDialog::onRedo);
-    connect(reloadBtn, &QPushButton::clicked, this, &RubberDialog::onReload);
+    connect(footer.ok, &QPushButton::clicked, this, &QDialog::accept);
+    connect(footer.cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(undoBar, &ui::OpsUndoBar::undoRequested, this, &RubberDialog::onUndo);
+    connect(undoBar, &ui::OpsUndoBar::redoRequested, this, &RubberDialog::onRedo);
+    connect(undoBar, &ui::OpsUndoBar::reloadRequested, this, &RubberDialog::onReload);
     connect(colorMode_, &QRadioButton::toggled, this, [this](bool on) {
         if (on)
             syncMode();
@@ -490,13 +476,10 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
         if (on)
             syncMode();
     });
-    auto *undoShortcut = new QShortcut(QKeySequence(QKeySequence::Undo), this);
-    connect(undoShortcut, &QShortcut::activated, this, &RubberDialog::onUndo);
-    auto *redoShortcut = new QShortcut(QKeySequence(QKeySequence::Redo), this);
-    connect(redoShortcut, &QShortcut::activated, this, &RubberDialog::onRedo);
 
     setRadius(radius_);
     syncColorSwatch();
+    syncRadius();
     syncMode();
     refresh();
     syncButtons();
@@ -511,15 +494,28 @@ RubberDialog::RubberDialog(const QImage &image, QWidget *parent)
         center(scroll->verticalScrollBar());
     });
 
-    resize(796, 580);
+    // 固定窗口：左侧整图 + 右侧 4× 放大镜的画布尺寸都是钉死的，
+    // 拉伸只会让一侧多出空白（另一侧画布不跟着变），故不允许拖边缘改大小。
+    ui::disableMaximize(this);
+    setFixedSize(796, 580);
 }
 
 void RubberDialog::setRadius(int r)
 {
-    radius_ = std::clamp(r, 2, 50);
-    static_cast<MagnifyCanvas *>(mag_)->setBrushRadius(radius_);
-    QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
+    const int clamped = std::clamp(r, 2, 50);
+    static_cast<MagnifyCanvas *>(mag_)->setBrushRadius(clamped);
+    if (clamped == radius_)
+        return;   // 滚轮顶到上下限时别再反复写 ini
+    radius_ = clamped;
+    syncRadius();
+    QSettings cfg = appconfig::settings(QStringLiteral("idphoto"));
     cfg.setValue(QStringLiteral("rubberBrushRadius"), radius_);
+}
+
+void RubberDialog::syncRadius()
+{
+    if (radiusLbl_)
+        radiusLbl_->setText(RubberDialog::tr("笔刷 %1 px").arg(radius_));
 }
 
 void RubberDialog::syncMode()
@@ -530,8 +526,6 @@ void RubberDialog::syncMode()
     tipLbl_->setText(erase
         ? RubberDialog::tr("按住左键涂抹擦除，滚动滚轮调节笔刷大小")
         : RubberDialog::tr("点击图像拾取颜色，也可点色块选色"));
-    mag_->setToolTip(erase ? RubberDialog::tr("涂抹擦除；滚轮调大小")
-                           : RubberDialog::tr("点击图像取替换色"));
     drawing_ = false;
 }
 
@@ -583,7 +577,8 @@ void RubberDialog::onPick(const QPointF &pos)
     gestures_ << g;
     drawing_ = true;
     redo_.clear();
-    refresh();
+    extendPreview();
+    syncPreview();
     syncButtons();
 }
 
@@ -592,10 +587,17 @@ void RubberDialog::onDrag(const QPointF &pos)
     if (!drawing_ || gestures_.isEmpty())
         return;
     Gesture &g = gestures_.last();
-    if (!g.pts.isEmpty() && (pos - g.pts.constLast()).manhattanLength() < 2.0)
+    const QPointF from = g.pts.isEmpty() ? pos : g.pts.constLast();
+    if (!g.pts.isEmpty() && (pos - from).manhattanLength() < 2.0)
         return;
-    g.pts << pos;
-    refresh();
+    // 鼠标事件是离散的：按半径 1/4 步进补点（与 ui::stampBrushStroke 同口径），否则快速涂抹会断成点列
+    const double step = std::max(1.0, g.radius / 4.0);
+    const QLineF seg(from, pos);
+    const int n = std::max(1, int(std::ceil(seg.length() / step)));
+    for (int i = 1; i <= n; ++i)
+        g.pts << seg.pointAt(double(i) / n);
+    extendPreview();
+    syncPreview();
 }
 
 void RubberDialog::onUndo()
@@ -626,11 +628,40 @@ void RubberDialog::onReload()
     syncButtons();
 }
 
+// 整份重建（构造 / 撤销 / 恢复 / 重载）：从源图重放全部笔画
 void RubberDialog::refresh()
 {
-    const QImage preview = algo::eraserPaint(src_, strokes());
-    static_cast<OverviewCanvas *>(overview_)->setImage(preview);
-    static_cast<MagnifyCanvas *>(mag_)->setImage(preview);
+    preview_ = src_;
+    applied_.fill(0, gestures_.size());
+    extendPreview();
+    syncPreview();
+}
+
+// 只把还没落进预览的点补上：拖动时逐帧全量重放会随笔数增长越来越卡
+void RubberDialog::extendPreview()
+{
+    if (applied_.size() != gestures_.size())
+        applied_.resize(gestures_.size());
+    QVector<algo::EraserStroke> tail;
+    for (int i = 0; i < gestures_.size(); ++i) {
+        const Gesture &g = gestures_.at(i);
+        for (int k = applied_.at(i); k < g.pts.size(); ++k) {
+            algo::EraserStroke st;
+            st.pos = g.pts.at(k);
+            st.radius = g.radius;
+            st.color = g.color;
+            tail << st;
+        }
+        applied_[i] = int(g.pts.size());
+    }
+    if (!tail.isEmpty())
+        preview_ = algo::eraserPaint(preview_, tail);
+}
+
+void RubberDialog::syncPreview()
+{
+    static_cast<OverviewCanvas *>(overview_)->setImage(preview_);
+    static_cast<MagnifyCanvas *>(mag_)->setImage(preview_);
 }
 
 void RubberDialog::syncButtons()
@@ -653,7 +684,7 @@ void RubberDialog::syncColorSwatch()
 
 void RubberDialog::saveColor()
 {
-    QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
+    QSettings cfg = appconfig::settings(QStringLiteral("idphoto"));
     cfg.setValue(QStringLiteral("rubberColor"), uint(color_));
 }
 

@@ -8,7 +8,7 @@
 #include "features/idphoto/IdPipeline.h"
 #include "features/idphoto/IdSpecs.h"
 #include "features/idphoto/PrintStore.h"
-#include "ui/WorkbenchPage.h"
+#include "ui/SidebarPage.h"
 
 #include <QFutureWatcher>
 #include <QHash>
@@ -16,8 +16,6 @@
 #include <QPair>
 #include <QPolygonF>
 #include <QRectF>
-
-#include <memory>
 
 class CanvasPane;
 class ImageListPanel;
@@ -30,18 +28,14 @@ class QPushButton;
 class QSlider;
 class QTimer;
 
-namespace ui { class OutputCard; }   // 五页共用的「输出卡」深模块（src/ui/widgets/OutputCard.h）
-
-// 证件照制作页（证照之星复刻）：两页参数卡（①规格与抠图 ②调整，各三卡 avail/3 等分）+ 操作区；预览 = 保存 = 排版统一走 algo::runIdPipeline。
-// ⚠️ 卡片宽度按本页实际卡数自然分，绝不用 setPageCardSlots 压窄；绑定表必须在 binder_.captureDefaults() 之前登记完。
-class IdPhotoPage : public WorkbenchPage
+// 证件照制作页（证照之星复刻）：SidebarPage 通用版式 —— 左列「上预览·裁剪 / 下图片列表」+ 右参数区（单页签 + 卡片列）。
+// 预览 = 保存 = 排版统一走 algo::runIdPipeline。
+class IdPhotoPage : public SidebarPage
 {
     Q_OBJECT
 
 public:
     explicit IdPhotoPage(QWidget *parent = nullptr);
-    // ⚠️ 必须显式声明析构：moc 生成的 TU 只 include 本头文件，隐式析构会对不完整的 ui::OutputCard
-    ~IdPhotoPage() override;
 
     // binder 表与 collect 是两条投影，加参数忘改下游无任何反应；探针用这两个只读入口把两条投影冻成基线。
     const ParamBinder &paramBinder() const { return binder_; }
@@ -75,8 +69,14 @@ public:
     bool applyBackEditResult(const QImage &composed);
     // 排版打印设置回写通路（tools/sheetgate.cpp 驱动口）：对话框确定后整份 SheetParams 写回；与 applyAdjustParams 同口径：运行期只有对话框会调它。
     void applySheetParams(const algo::SheetParams &p);
-    static QString saveTargetPath(const QString &dir, const QString &stem,
-                                  const QString &ext);
+    // 默认文件名主干（不含扩展名）= 源文件名 + "_" + 规格名 + "_" + 宽x高（例：a_标准2寸_413x626）。
+    // 保存窗口拿它当默认名，因此「后缀」不再进界面、也不再进 ini。
+    QString defaultSaveStem() const;
+    static QString saveStemFor(const QString &sourcePath, const algo::IdSpec &spec);
+    // 用户在文件名框里自己写了 jpg/png 就照写，否则按当前筛选器补/换扩展名。
+    static QString ensureImageExt(const QString &path, const QString &ext);
+    // 门禁驱动口（tools/savegate.cpp）：按路径扩展名写盘（jpg 走规格大小上限二分降质，png 无损直写），不弹框。运行期由 onSave 调。
+    bool savePhotoAs(const QString &path);
     // 门禁读缝（tools/savegate.cpp D 段）：规格数据当前真源 = algo::specList(<模块数据目录>)。
     QString specsDir() const;
     const algo::IdSpec &currentSpec() const;
@@ -86,19 +86,17 @@ public:
     // 落成裁剪框并记一步撤销。与对话框「确定」走同一条路径；运行期只有 onManualCut() 会调它。
     void applyManualCrop(const QRect &rect);
     bool applyAutoCrop();
-    // 「AI复杂背景」按钮（复刻原版 PM_Back → Item_ComBack）：开本图 AI 抠图（u2netp matte）；门禁口 tools/combackgate.cpp；按钮 checkable，再点 = 关闭（各记一步撤销）。
+    // 「AI复杂背景」按钮（复刻原版 PM_Back → Item_ComBack）：开本图 AI 抠图（modnet matte）；门禁口 tools/combackgate.cpp；按钮 checkable，再点 = 关闭（各记一步撤销）。
     void onAiBack();
-    // 门禁读缝（tools/combackgate.cpp）：本图 AI 抠图是否开启（无图/未开启 = false）。
-    bool aiBackOn() const
-    {
-        return !curPath_.isEmpty() && item(curPath_).aiMatting;
-    }
     // AI matte 供给（保存/排版路径）：命中缓存直接用，未命中同步推理；失败返回空图并提示。
     QImage ensureAiMatte(const QImage &cropped);
     // 产品管线参数（保存/排版/预览共用入口的保存侧）：pipelineParams + AI matte 供给。
     algo::IdPhotoParams productParams(const QImage &cropped);
     // 门禁读缝（tools/zoomprobe.cpp）：预览画布本身；缩放上下限在页面构造时配在画布上。
     ImageCanvas *previewCanvas() const { return srcCanvas_; }
+    // 门禁读缝（tools/memgate.cpp）：逐图缓存条目数，移除列表项后必须跟着缩。
+    int cachedItemCountForGate() const { return items_.size(); }
+    void onPageDeactivated() override;
 
     // ⚠️ 所有「会动图」的处理类入口（共 18 个）一律登记进 needImage_，漏登记 = 无图时仍可点；系统设置类（规格设置/色彩参数/默认背景/排版设置）恒可用；纯参数控件不动（原版主窗无参数控件）。
     bool uiReady() const;
@@ -109,6 +107,7 @@ public:
 
 private slots:
     void onImageChanged(const QString &path);
+    void onImagesChanged(const QStringList &images);
     void onSpecChanged();
     void onParamChanged();
     void onOneClick();
@@ -125,7 +124,6 @@ private slots:
     void onRubberDialog();     // 细节调整：精细橡皮擦（复刻 TFRM_RUBBER）
     void onClothDialog();      // 服装替换（复刻 TFRM_CLOTH / 主菜单 Item_ClothClick）
     void onOneClickSmooth();
-    void onPrintSetupDialog(); // 打印排版设置…（复刻 TFRM_PRINTSETUP：纸张/间距/号码/底版/设置集）
     void onRotateAuto();
     void onRotateCW90();
     void onRotateCCW90();
@@ -145,7 +143,7 @@ private:
         QString path;
         QRectF crop;
         bool matting = false;   // 换底状态（原版无此常驻开关：一键完成 / 背景卡换底动作才开启）
-        bool aiMatting = false; // AI 抠图（复刻原版「AI复杂背景」）：开启后抠图步走 u2netp matte
+        bool aiMatting = false; // AI 抠图（复刻原版「AI复杂背景」）：开启后抠图步走 modnet matte
         bool aiPrevMatting = false;
         QImage aiMatte;        // AI matte 缓存（对应 aiMatteKey 的裁剪框；破坏性回写/裁剪变化失效）
         bool aiMatteValid = false;
@@ -158,6 +156,9 @@ private:
     const Item &item(const QString &path) const;
     QImage croppedSource() const;
     bool editEntryGuard();
+    // 原图还没落地（后台解码中 / 解码失败）。换图的后台解码窗口内处理类入口保持原态可点（见 syncUiEnabled），
+    // 没走 editEntryGuard 的入口靠它把点击变成空操作 —— 等同禁用。
+    bool basePending() const;
     void resetUndoBase();
 
     void reloadSpecs();
@@ -168,17 +169,12 @@ private:
     void buildParamPages();
     void buildSpecPage();
     void buildColorAdjustPage();
-    void buildOutputCard();
     void buildActions();
     void bindParams();
 
     void applyCurrentToCanvas();
-    // 「输出」卡：输出方式 / 建议名实时示例（口径同批量压缩页）。三档界面联动已收进 ui::OutputCard，本页只剩下面这几个读法与「后缀生效值」的口径。
-    int outMode() const;
-    QString productStem() const;
-    QString effectiveSuffix() const;
-    // 同上，但后缀由调用方给（模块递进来的 raw）—— 示例行在 OutputCard **构造期间**就会被调一次，那时 outCard_ 还没赋值，只能走这条。
-    QString suffixFallback(const QString &sfx) const;
+    // 「保存」默认目录：当前图所在目录（保存成功后记进 saveDir_，下次仍开在那里）。
+    QString outputDir() const;
     void updateSpecUi();
     void refillSpecCombo();
     void ensureDefaultCrop();     // 没有裁剪框时给一个居中默认框（自动裁切估不出头位时的兜底）
@@ -193,10 +189,12 @@ private:
     void schedulePreview();
     void loadSettings();
     void saveSettings() override;   // 基类统一落盘口径（见 WorkbenchPage.h）
-    QString outputDir() const;
+    // 打印排版设置对话框（复刻 TFRM_PRINTSETUP）：入口在「排版打印」窗里，确定后写回 sheetParams。返回是否被接受。
+    bool openPrintSetupDialog();
 
     QString curPath_;
-    // 正在后台解码的图片路径（换图不再同步解码全分辨率原图，见 onImageChanged）
+    // 正在后台解码的图片路径（换图不再同步解码全分辨率原图，见 onImageChanged）；
+    // 非空 = 处于「解码窗口」：处理类入口保持原态，不随换图闪灰（见 syncUiEnabled）。
     QString baseLoading_;
     QHash<QString, Item> items_;
     QVector<algo::IdSpec> specs_;
@@ -262,11 +260,9 @@ private:
     QString backPlatePath_;
     QImage backPlate_;             // backPlatePath_ 的加载缓存（不持久化像素）
     QVector<algo::CustomPaper> customPapers_;
-    int printType_ = 1;
-    int deviceDpi_ = 300;
     QString printerName_;
-    // 保存恒 JPG 最高质量（100；有规格大小上限时二分降质，G5 口径）。
-    std::unique_ptr<ui::OutputCard> outCard_;
+    // 最近一次保存目录（bindPath ⇒ 参数重置不动它；没存过就落到源图所在目录）
+    QString saveDir_;
 
     // 裁剪（it.crop 清空 ⇒ 成品 = 整图），无裁剪框时预览整图；裁剪框由「自动/手动裁切」落下，载图/换规格/旋转一律清空（不自动重摆）。
     QPushButton *saveBtn_ = nullptr;

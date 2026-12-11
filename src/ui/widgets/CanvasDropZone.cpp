@@ -35,7 +35,7 @@ void bumpFont(QFont &f, qreal deltaPt, int deltaPx)
 
 QColor zoneFill(bool active)
 {
-    return active ? QColor(Theme::kAccentSoft) : QColor(255, 255, 255, 110);
+    return active ? QColor(theme::kAccentSoft) : QColor(255, 255, 255, 110);
 }
 
 }   // namespace
@@ -49,7 +49,7 @@ CanvasDropZone::CanvasDropZone(QWidget *parent)
     setAcceptDrops(true);
     // 画布上的这块是自绘的，给它一个名字既是为了读屏，也是为了自动化能定位
     setAccessibleName(tr("点击或拖入图片"));
-    setToolTip(tr("点一下从磁盘选图片，或把图片 / 文件夹直接拖进来"));
+    setToolTip(tr("点击或拖入图片"));
 }
 
 QRect CanvasDropZone::geometryIn(const QSize &canvas)
@@ -68,27 +68,27 @@ void CanvasDropZone::paintEvent(QPaintEvent *)
     const QRectF box = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
 
     // 子控件拿不到父控件的背景，必须自己铺一层 —— 不铺的话这里会露出窗口的默认底色
-    p.fillRect(rect(), QColor(Theme::kCanvasBg));
+    p.fillRect(rect(), QColor(theme::kCanvasBg));
 
-    QPen pen(QColor(active ? Theme::kAccent : Theme::kBorderStrong), active ? 2.0 : 1.5);
+    QPen pen(QColor(active ? theme::kAccent : theme::kBorderStrong), active ? 2.0 : 1.5);
     pen.setDashPattern({5, 4});
     pen.setCapStyle(Qt::RoundCap);
     p.setPen(pen);
     p.setBrush(zoneFill(active));
     p.drawRoundedRect(box, 12, 12);
 
-    const QColor ink(active ? Theme::kAccent : Theme::kTextMuted);
+    const QColor ink(active ? theme::kAccent : theme::kTextMuted);
 
-    // 图标：与文案同色系，悬停时一起点亮（Theme::icon 内部按 名字|尺寸|颜色 缓存，绘制不贵）
+    // 图标：与文案同色系，悬停时一起点亮（theme::icon 内部按 名字|尺寸|颜色 缓存，绘制不贵）
     const QRect iconRect(0, int(box.top()) + kPadTop, width(), kIconPx);
-    Theme::icon(QStringLiteral("image"), kIconPx, ink).paint(&p, iconRect, Qt::AlignCenter);
+    theme::icon(QStringLiteral("image"), kIconPx, ink).paint(&p, iconRect, Qt::AlignCenter);
 
     QFont main = font();
     bumpFont(main, kMainFontDelta, kMainFontDeltaPx);
     main.setWeight(QFont::DemiBold);
     const QFontMetrics mainFm(main);
     p.setFont(main);
-    p.setPen(QColor(active ? Theme::kAccent : Theme::kTextSecondary));
+    p.setPen(QColor(active ? theme::kAccent : theme::kTextSecondary));
     const QRect mainRect(0, iconRect.bottom() + kGapIconText, width(), mainFm.height());
     p.drawText(mainRect, Qt::AlignCenter, tr("点击或拖入图片"));
 
@@ -97,7 +97,7 @@ void CanvasDropZone::paintEvent(QPaintEvent *)
     const QRect subRect(int(box.left()) + 12, mainRect.bottom() + kGapTexts,
                         int(box.width()) - 24, fm.height());
     p.setFont(font());
-    p.setPen(QColor(Theme::kTextMuted));
+    p.setPen(QColor(theme::kTextMuted));
     p.drawText(subRect, Qt::AlignCenter,
                fm.elidedText(tr("支持 JPG、PNG、WebP、BMP 等常见格式"), Qt::ElideRight, subRect.width()));
 }

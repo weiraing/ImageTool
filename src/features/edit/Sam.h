@@ -8,7 +8,7 @@
 
 #include <memory>
 
-namespace superres { class OnnxSession; }
+namespace infer { class OnnxSession; }
 
 namespace edit {
 
@@ -41,11 +41,17 @@ public:
 
     QImage segment(const QVector<QPoint> &pts, const QVector<int> &labels);
 
+    // 丢弃当前图的特征驻留（向量 swap 真还内存）；下次 setImage 会重编码。
+    void releaseCache();
+    // 连会话一起释放（切走编辑页时用）。模型目录不记在本类里 —— 下次点击时调用方
+    // 照旧走 ready() 判空 → load(modelDir) 重建，交互路径不变。
+    void releaseSessions();
+
 private:
     enum class Backend { MobileSam, Sam2 };
 
-    std::unique_ptr<superres::OnnxSession> enc_;
-    std::unique_ptr<superres::OnnxSession> dec_;
+    std::unique_ptr<infer::OnnxSession> enc_;
+    std::unique_ptr<infer::OnnxSession> dec_;
 
     QSize srcSize_;
     qint64 srcKey_ = 0;

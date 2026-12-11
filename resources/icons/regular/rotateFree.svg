@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- 任意角度旋转（2026-11-05 用户：「换一个图标」—— 前版「斜框+弧」与 rotateR/rotateL 太像，
-       16px 下三兄弟分不开）。改用**角标记**：顶点 + 水平射线 + 斜射线(38°) + 中间一段小弧，
-       即几何课本的「∠」——「任意角度」的本义，Affinity 拉直/角度输入同款隐喻；
-       与旁边 rotateR/L（弧+图片框）、undoArc/redoArc（实心回转箭头）一眼拉开。
-       描边口径随家族：stroke 16 圆帽，弧 stroke 同宽；不用箭头（带箭头就撞 undoArc 的观感）。 -->
-  <path d="M42 181 L214 181" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/>
-  <path d="M42 181 L176 76" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/>
-  <path d="M134 181 A 92 92 0 0 0 114.5 124.5" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/>
+  <!-- 任意角度旋转（2026-11-05 用户定稿的**角标记**「∠」隐喻：顶点 + 水平射线 + 斜射线(38°)
+       + 中间一段小弧，几何课本同款，与 rotateR/L（弧+图片框）、undoArc/redoArc（实心回转
+       箭头）一眼拉开）。2026-11-28 家族化加重：stroke 16→26 圆帽不变 —— 16/256 在 16px 下
+       只有 1px，与旁边实心 undoArc 同排显单薄；26 在 20px 下 ≈2px，线条字形不吃满。 -->
+  <path d="M42 181 L214 181" fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
+  <path d="M42 181 L176 76" fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
+  <path d="M134 181 A 92 92 0 0 0 114.5 124.5" fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
 </svg>

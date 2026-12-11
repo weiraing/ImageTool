@@ -6,16 +6,11 @@
 #include "ui/Theme.h"
 #include "ui/widgets/CanvasPane.h"
 #include "ui/widgets/ImageListPanel.h"
-#include "ui/widgets/ParamTabs.h"
 
-#include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QDir>
 #include <QMimeData>
-#include <QProgressBar>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSettings>
 #include <QShortcut>
 #include <QSize>
@@ -23,16 +18,13 @@
 #include <QSplitter>
 #include <QStringList>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
 
-constexpr int kProgressLingerMs = 1200;
-
 QList<int> readShellSizes(const QString &module, const QString &key, int paneCount)
 {
-    const QList<int> saved = AppConfig::commaInts(module, QStringLiteral("shell/") + key);
+    const QList<int> saved = appconfig::commaInts(module, QStringLiteral("shell/") + key);
     if (saved.size() != paneCount)
         return {};
     for (int v : saved) {
@@ -48,8 +40,8 @@ void writeShellSizes(const QString &module, const QString &key, const QList<int>
     // 与 ParamBinder::save() 同一个开关：跑测试时设 IMTOOL_NO_SAVE=1。
     if (qEnvironmentVariableIsSet("IMTOOL_NO_SAVE"))
         return;
-    QSettings s = AppConfig::settings(module);
-    s.setValue(QStringLiteral("shell/") + key, AppConfig::joinCommaInts(sizes));
+    QSettings s = appconfig::settings(module);
+    s.setValue(QStringLiteral("shell/") + key, appconfig::joinCommaInts(sizes));
 }
 
 } // namespace
@@ -70,35 +62,16 @@ WorkbenchPage::WorkbenchPage(const QString &title, QWidget *parent)
         loadInitialFiles(paths);
     });
 
+    // 根布局全宽出血：顶部功能标签栏、右栏都贴到页面边缘，不留缝；内容边距由各页的工作区自己补。
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(10, 6, 10, 8);
-    root->setSpacing(7);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
 
-    params_ = new ParamTabs(this);
-    // 直接进根布局：QTabWidget 是 Maximum 策略不长高，剩余竖向空间全部归下方工作区。
-    // ⚠️ 不要再套 QScrollArea：其 sizeHint 比内容高 ⇒ 卡片下面留一大片空白（最小宽度已由 ParamTabs 兜住）。
-    root->addWidget(params_);
-
-    // 竖列面板，按钮自上而下排列；交给参数区挂到卡片行最右侧后与卡片自动等高。
-    actionBar_ = new QWidget(this);
-    actionBar_->setObjectName(QStringLiteral("Panel"));
-    actionBar_->setFixedWidth(kActionColumnWidth);
-    actionBar_->hide();
-    actionColumn_ = new QVBoxLayout(actionBar_);
-    actionColumn_->setContentsMargins(8, 8, 8, 8);
-    actionColumn_->setSpacing(6);
-    actionColumn_->addStretch(1);
-    params_->setSideWidget(actionBar_);
-
+    // 工作区占掉标签栏以下的全部竖向空间；顶部还有功能标签栏的页面把它插在根布局第 0 行。
     workArea_ = new QVBoxLayout;
     workArea_->setSpacing(7);
     workArea_->setContentsMargins(0, 0, 0, 0);
     root->addLayout(workArea_, 1);
-}
-
-void WorkbenchPage::addParamPage(const QString &title)
-{
-    params_->addPage(title);
 }
 
 void WorkbenchPage::setFilePanel(ImageListPanel *panel, int width)
@@ -108,7 +81,9 @@ void WorkbenchPage::setFilePanel(ImageListPanel *panel, int width)
         return;
     // 左栏宽度在这里钉死，六个功能页只有一个来源（页面不必也不该再关心宽度）。
     // ⚠️ 必须是固定宽度而非分栏初始宽度：sizes 只是起点，缩小过一次就会把压窄值写进 ini 回不去；setFixedWidth 令 min==max 夹住这一栏。
-    panel->setFixedWidth(width);
+    // width <= 0 = 不钉宽：列表横跨所在列的整个宽度（超分页底部横条），高度才参与分栏。
+    if (width > 0)
+        panel->setFixedWidth(width);
     // 列表是本页「有没有图片」的唯一状态源；载图/清空都发 imagesChanged。
     connect(panel, &ImageListPanel::imagesChanged, this,
             [this](const QStringList &images) { setHasImages(!images.isEmpty()); });
@@ -151,7 +126,6 @@ void WorkbenchPage::touchParams()
 
 QPushButton *WorkbenchPage::addResetAction(const QString &tip)
 {
-    addActionGap(10);
     resetBtn_ = addAction(tr("参数重置"), QStringLiteral("refresh"), tip);
     connect(resetBtn_, &QPushButton::clicked, this, &WorkbenchPage::onResetParams);
     return resetBtn_;
@@ -159,24 +133,6 @@ QPushButton *WorkbenchPage::addResetAction(const QString &tip)
 
 void WorkbenchPage::onResetParams()
 {
-}
-
-QPushButton *WorkbenchPage::addOpenOutDirAction(const QString &tip,
-                                                const std::function<QString()> &dir,
-                                                const QString &shortText)
-{
-    auto *button = addAction(shortText.isEmpty() ? tr("打开输出目录") : shortText,
-                             QStringLiteral("folder"), tip);
-    // 文字可能被调用方缩短（一行两列的窄场合），无障碍名固定不变 —— 自动化脚本按它定位。
-    button->setAccessibleName(tr("打开输出目录"));
-    connect(button, &QPushButton::clicked, this, [dir] {
-        const QString d = dir();
-        if (d.isEmpty())
-            return;
-        QDir().mkpath(d);
-        QDesktopServices::openUrl(QUrl::fromLocalFile(d));
-    });
-    return button;
 }
 
 // 只做三件事：建按钮、装快捷键、把栈的 canUndo/canRedo 映射到按钮 Enabled（栈语义见 ui/UndoStack.h）。
@@ -203,19 +159,28 @@ void WorkbenchPage::installUndoActions()
 }
 
 // ⚠️ 禁用态必须 iconDual 换灰图：单色 QIcon 在 setEnabled(false) 后 Qt 几乎不淡化
-void WorkbenchPage::addUndoHeadActions(CanvasPane *pane)
+// 2026-11-28 风格与超分预览标题行统一（viewBtn：30×30、20px、无边框悬停底）；钮挂进页面
+// 自建的标题行 ActionRow（行容器吃 addHeadWidget 的行高，钮保持 30），不再各自占一行项。
+// objectName 是门禁契约 Btn_Undo / Btn_Redo（undogate），改要同步。
+void WorkbenchPage::addUndoHeadActions(QHBoxLayout *row)
 {
-    undoBtn_ = Theme::iconButton(QStringLiteral("undoArc"), tr("撤销上一步操作（Ctrl+Z）"), 26);
-    undoBtn_->setIcon(Theme::iconDual(QStringLiteral("undoArc"), 16, QColor(),
-                                      QColor(Theme::kTextMuted)));
-    redoBtn_ = Theme::iconButton(QStringLiteral("redoArc"), tr("重做被撤销的操作（Ctrl+R）"), 26);
-    redoBtn_->setIcon(Theme::iconDual(QStringLiteral("redoArc"), 16, QColor(),
-                                      QColor(Theme::kTextMuted)));
+    const auto makeHeadUndoBtn = [this, &row](const QString &glyph, const QString &objName,
+                                              const QString &tip) {
+        auto *b = new QPushButton;
+        b->setObjectName(objName);
+        b->setProperty("viewBtn", true);
+        b->setIcon(theme::iconDual(glyph, 20, QColor(theme::kText),
+                                   QColor(theme::kTextMuted)));
+        b->setIconSize(QSize(20, 20));
+        b->setFixedSize(30, 30);
+        b->setToolTip(tip);
+        b->setAccessibleName(tip);
+        row->addWidget(b, 0, Qt::AlignVCenter);
+        return b;
+    };
+    undoBtn_ = makeHeadUndoBtn(QStringLiteral("undoArc"), QStringLiteral("Btn_Undo"), tr("Ctrl+Z"));
+    redoBtn_ = makeHeadUndoBtn(QStringLiteral("redoArc"), QStringLiteral("Btn_Redo"), tr("Ctrl+R"));
     installUndoActions();
-    // 标题行顺序 = addHeadWidget 调用序（每次插在「适应窗口」左边）：页面先挂旋转三钮、
-    // 再调这里 ⇒ 「变换工具在左、撤销/恢复收尾」，与图像编辑页迷你工具条的排布同口径。
-    pane->addHeadWidget(undoBtn_);
-    pane->addHeadWidget(redoBtn_);
 }
 
 void WorkbenchPage::pushUndo(const QString &label)
@@ -272,7 +237,7 @@ void WorkbenchPage::refreshUndoActions()
 
 void WorkbenchPage::requireImagesFor(const QList<QPushButton *> &buttons)
 {
-    imageGatedActions_ = buttons;
+    imageGatedActions_ += buttons;
     refreshActionState();
 }
 
@@ -305,11 +270,9 @@ void WorkbenchPage::refreshActionState()
     }
 }
 
-void WorkbenchPage::setBatchTargets(QProgressBar *progress,
-                                    const QList<QPushButton *> &oneShotButtons,
+void WorkbenchPage::setBatchTargets(const QList<QPushButton *> &oneShotButtons,
                                     ImageListPanel *fileList)
 {
-    batchProgress_ = progress;
     batchOneShot_ = oneShotButtons;
     batchFileList_ = fileList;
 }
@@ -322,31 +285,6 @@ void WorkbenchPage::setBatchRunning(bool running)
         if (b)
             b->setEnabled(!running);
     }
-    if (batchProgress_) {
-        // 进度条恒显（没有操作也要显示出来，表明这是一个进度条）
-        if (running) {
-            // 新任务开始：撤掉上一次「跑完停留」的归零计时，否则它会把这一轮又清掉
-            if (batchProgressHide_)
-                batchProgressHide_->stop();
-            batchProgress_->setVisible(true);
-        } else {
-            // 跑完先停在满格，驻留片刻再归零（恒显）。
-            // ⚠️ 只有页面没接管结束文案（format 仍是 %p%）时才推到满格：文档漂白中止后 format 是「已停止」，再填满就自相矛盾。
-            if (batchProgress_->format() == QLatin1String("%p%"))
-                batchProgress_->setValue(batchProgress_->maximum());
-            if (!batchProgressHide_) {
-                batchProgressHide_ = new QTimer(this);
-                batchProgressHide_->setSingleShot(true);
-                connect(batchProgressHide_, &QTimer::timeout, this, [this] {
-                    if (!batchProgress_)
-                        return;
-                    batchProgress_->setValue(batchProgress_->minimum());
-                    batchProgress_->setFormat(QLatin1String("%p%"));
-                });
-            }
-            batchProgressHide_->start(kProgressLingerMs);
-        }
-    }
     if (batchFileList_)
         batchFileList_->setInteractionEnabled(!running);
     // 上面的解冻是无条件的，会把空态本该灰掉的按钮点亮；最后按图片状态纠正回来。
@@ -356,56 +294,20 @@ void WorkbenchPage::setBatchRunning(bool running)
 QPushButton *WorkbenchPage::addAction(const QString &text, const QString &glyph, const QString &tip,
                                       bool accent)
 {
-    auto *button = accent ? Theme::accentButton(glyph, text, tip)
-                          : Theme::glyphButton(glyph, text, tip);
+    auto *button = accent ? theme::accentButton(glyph, text, tip)
+                          : theme::glyphButton(glyph, text, tip);
     button->setCursor(Qt::PointingHandCursor);
     button->setMinimumHeight(24);
     button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     actionButtons_.append(button);
-    // 插到末尾弹性项之前，保证按钮始终从列顶开始堆叠
-    actionColumn_->insertWidget(actionColumn_->count() - 1, button);
     return button;
 }
 
-void WorkbenchPage::addActionGap(int px)
-{
-    actionColumn_->insertSpacing(actionColumn_->count() - 1, px);
-}
-
-void WorkbenchPage::addActionWidget(QWidget *widget)
-{
-    // 同样插到末尾弹性项之前，让控件紧跟在按钮下面而不是掉到列底
-    actionColumn_->insertWidget(actionColumn_->count() - 1, widget);
-}
-
-void WorkbenchPage::addActionRow(QPushButton *left, QPushButton *right)
-{
-    if (!left || !right)
-        return;
-
-    // 两个按钮此前已被 addAction() 插进竖列 —— 先摘出来。removeWidget 只把它们移出布局，
-    // 父控件仍是 actionBar_（insertWidget 当时 reparent 过），所以下面要显式改父到行容器。
-    actionColumn_->removeWidget(left);
-    actionColumn_->removeWidget(right);
-
-    auto *row = new QWidget(actionBar_);
-    row->setObjectName(QStringLiteral("ActionRow"));
-    auto *box = new QHBoxLayout(row);
-    box->setContentsMargins(0, 0, 0, 0);
-    box->setSpacing(6);
-    left->setParent(row);
-    right->setParent(row);
-    left->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    right->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    box->addWidget(left, 1);
-    box->addWidget(right, 1);
-    addActionWidget(row);
-}
-
 QSplitter *WorkbenchPage::makeSplitter(const QList<QWidget *> &panes, const QList<int> &stretch,
-                                       const QList<int> &sizes, const QString &key)
+                                       const QList<int> &sizes, const QString &key,
+                                       Qt::Orientation orientation)
 {
-    auto *splitter = new QSplitter(Qt::Horizontal);
+    auto *splitter = new QSplitter(orientation);
     splitter->setChildrenCollapsible(false);
     splitter->setHandleWidth(6);
     for (int i = 0; i < panes.size(); ++i) {

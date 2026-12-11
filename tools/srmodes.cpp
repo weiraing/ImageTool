@@ -1,6 +1,7 @@
 // 超分四模式端到端验证 + 效果对比：对 upscale / matting / face / color 各跑真实 ONNX 管线，输出结果图与客观指标（尺寸倍率、alpha 档数、人脸数、饱和度变化、与输入的像素差），并把同一模式的...
 // 只链 imtool_algo（core + 算法层），不依赖界面 —— 与 coretest 同一套路数。
-#include "features/superres/Onnx.h"
+#include "GateKit.h"
+#include "infer/OnnxSession.h"
 #include "features/superres/Pipelines.h"
 #include "features/superres/SuperRes.h"
 #include "features/superres/SuperResImg.h"
@@ -22,6 +23,7 @@
 #include <vector>
 
 using namespace superres;
+using namespace infer;
 
 namespace {
 
@@ -312,15 +314,13 @@ QString num(double v, int prec = 2)
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
-        + QString::number(QCoreApplication::applicationPid());
-    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
-    QDir().mkpath(gateCfgDir);
+    const gatekit::ConfigSandbox gateConfig;
     QTextStream out(stdout);
 
     QString modelsRoot = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
+    // 结果图默认落系统临时目录（不往仓库里写）；样本按可执行文件位置回到仓库的 docs/superres/testdata。
     const QString outDir = argc > 2 ? QString::fromLocal8Bit(argv[2])
-                                    : QStringLiteral("C:/Users/rain/Documents/ImageTool/docs/srmodes");
+                                    : QDir::tempPath() + QStringLiteral("/imtool_srmodes");
     const QString device = argc > 3 ? QString::fromLocal8Bit(argv[3]) : QStringLiteral("dml");
     QDir().mkpath(outDir);
 
@@ -341,7 +341,8 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    const QString dataDir = QStringLiteral("C:/Users/rain/Documents/ImageTool/docs/superres/testdata");
+    const QString dataDir = QDir(QCoreApplication::applicationDirPath())
+                                .absoluteFilePath(QStringLiteral("../docs/superres/testdata"));
     Progress noCancel;
     int pass = 0, fail = 0;
 
@@ -411,6 +412,54 @@ int main(int argc, char *argv[])
         } else {
             ++fail;
             out << "  失败 GPU=" << okGpu << " CPU=" << okCpu << "\n";
+        }
+    }
+
+    out << "\n=== 切片对照（general 模型，DML，800² 输入，每档先预热一遍再计时）\n";
+    {
+        // 800² 让三档都落在多片区间（256→16 片 / 512→4 片 / 768→4 片），对照
+        // 「大切片省每片固定开销与重叠冗余」的真实收益；预热丢掉 DML 首次 Run 的
+        // graph 编译。不同 tile 的输出应几乎逐像素一致（padding 感受野口径同 32）。
+        const QImage tileIn = fitTo(leftPanel(QImage(dataDir + QStringLiteral("/sample_1.jpg"))), 800);
+        if (tileIn.isNull()) {
+            out << "  样本缺失，跳过\n";
+        } else {
+            QImage base;
+            int baseTile = 0;
+            for (int tile : {256, 512, 768}) {
+                Upscaler up(modelFileFor(env, QStringLiteral("general")), 4, tile, 32, device);
+                if (!up.ok()) {
+                    ++fail;
+                    out << "  tile=" << tile << " 会话创建失败：" << up.error() << "\n";
+                    continue;
+                }
+                QImage warm;
+                int n0 = 0;
+                up.run(tileIn, warm, noCancel, n0);   // DML 首次 Run 含执行计划编译
+                QElapsedTimer t;
+                t.start();
+                QImage res;
+                int nTiles = 0;
+                if (!up.run(tileIn, res, noCancel, nTiles)) {
+                    ++fail;
+                    out << "  tile=" << tile << " 推理失败：" << up.error() << "\n";
+                    continue;
+                }
+                const double s = t.elapsed() / 1000.0;
+                QString cons = QStringLiteral("-");
+                if (!base.isNull()) {
+                    double d = 0;
+                    int worst = 0;
+                    absDiff(base, res, d, worst);
+                    cons = QStringLiteral("对 tile=%1 平均差 %2、最大差 %3/255")
+                               .arg(baseTile).arg(num(d)).arg(worst);
+                } else {
+                    base = res;
+                    baseTile = tile;
+                }
+                out << "  tile=" << tile << "  " << num(s) << "s  片数 " << nTiles
+                    << "  " << cons << "\n";
+            }
         }
     }
 
@@ -529,14 +578,19 @@ int main(int argc, char *argv[])
         labeledRow(rowLabels, row, 320).save(outDir + QStringLiteral("/compare_matting.png"));
         out << "  → compare_matting.png（原图 | 二值贴棋盘底 | 二值掩膜 | 软边缘贴棋盘底）\n";
 
-        // 可选：argv[4] = rembg/ 下额外模型文件名，或 "all"（横评目录内全部白名单模型；
-        // 有同名 _fp16 兄弟时跳过 FP32 原件）。口径按文件名白名单自动分类。
+        // 可选：argv[4] = rembg/ 下额外模型文件名、"all"（横评目录内全部白名单模型），
+        // 或静态档 key（"key:light" 这样带前缀，口径由 mattingModelByKey 定，不经文件名白名单）。
         // argv[5] = 抠图输入图覆盖路径（横评用户自选图片）。
         const auto runExtra = [&](const QString &extraFile) {
-            const QString extraPath = env.modelsRoot + QStringLiteral("/rembg/") + extraFile;
-            MattingKind extraKind;
-            if (!mattingKindForFile(extraFile, extraKind) || !QFileInfo::exists(extraPath)) {
-                out << "  附加模型不可用: " << extraFile << "（白名单未收录或文件不存在）\n";
+            const bool byKey = extraFile.startsWith(QLatin1String("key:"));
+            const MattingModelSpec spec = byKey
+                ? mattingModelByKey(extraFile.mid(4)) : MattingModelSpec{};
+            const QString file = byKey ? spec.file : extraFile;
+            const QString extraPath = env.modelsRoot + QStringLiteral("/rembg/") + file;
+            MattingKind extraKind = byKey ? spec.kind : MattingKind::U2Net;
+            if ((!byKey && !mattingKindForFile(extraFile, extraKind))
+                || (byKey && extraFile.mid(4) != spec.key) || !QFileInfo::exists(extraPath)) {
+                out << "  附加模型不可用: " << extraFile << "（白名单/key 未收录或文件不存在）\n";
                 ++fail;
                 return;
             }
@@ -551,7 +605,7 @@ int main(int argc, char *argv[])
                 const QString tag = soft ? QStringLiteral("软边缘") : QStringLiteral("二值边缘");
                 if (!ok) {
                     ++fail;
-                    out << "  " << QFileInfo(extraFile).completeBaseName() << " " << tag
+                    out << "  " << QFileInfo(file).completeBaseName() << " " << tag
                         << " 失败: " << err.section('\n', 0, 0).left(80) << "\n";
                     continue;
                 }
@@ -564,7 +618,7 @@ int main(int argc, char *argv[])
                 const bool bgOk = ca == 0;
                 const bool cutOk = fg < 0.98;
                 (sizeOk && alphaOk && bgOk && cutOk) ? ++pass : ++fail;
-                const QString base = QFileInfo(extraFile).completeBaseName();
+                const QString base = byKey ? extraFile.mid(4) : QFileInfo(file).completeBaseName();
                 res.save(outDir + QStringLiteral("/matting_extra_%1_%2.png").arg(base, soft ? "soft" : "bin"));
                 out << "  " << base << "（口径 kind=" << int(extraKind) << "）" << tag
                     << "  " << sz(matIn) << " → " << sz(res)

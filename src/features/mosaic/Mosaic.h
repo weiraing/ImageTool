@@ -142,14 +142,6 @@ QString outFormatName(OutFileFormat v);
 QString outFormatSuffix(OutFileFormat v);
 int outFormatQuality(OutFileFormat v);
 
-// 原版 MosaicSubdirectory 共 3 种：不建立 / 建立一个 / 新建一个子目录
-enum class SubdirMode { None, Create, New };
-QString subdirModeName(SubdirMode v);
-
-// 原版 MosaicFilename 共 2 种：保存一个新的马赛克图 / 覆盖当前的马赛克图
-enum class FileNameMode { New, Overwrite };
-QString fileNameModeName(FileNameMode v);
-
 // 原版 Split Mosaic：成品切成多张时，宽/高按 像素 / 镶元数 / 行列数 三种口径指定（原版手册）。
 enum class SplitUnit { Pixel, Tiles, ColumnsRows };
 QString splitUnitName(SplitUnit v);
@@ -216,10 +208,9 @@ struct MosaicParams {
     LenUnit borderUnit = LenUnit::Pixel;           // BorderSizeUnit（原版只有 像素/英寸/厘米）
     double borderSize = 0.0;
 
-    // 原版默认 FileFormat = 96 → 对应「高品质 (.JPG 95%)」
-    OutFileFormat fileFormat = OutFileFormat::Jpg95;
-    SubdirMode subdir = SubdirMode::None;
-    FileNameMode fileNameMode = FileNameMode::New;
+    // 输出口径（本页输出卡）：格式 / 独立镶元 / 分割 / 蒙板。目录与命名不设档位 ——
+    // 输出目录由 OutputCard 的「原路径重命名 / 指定路径」决定，同名一律避让不覆盖（见 MosaicOutput.h）。
+    OutFileFormat fileFormat = OutFileFormat::Jpg95;   // 原版默认 FileFormat = 96 →「高品质 (.JPG 95%)」
     bool individualTiles = false;
     bool splitMosaic = false;
     SplitUnit splitUnit = SplitUnit::Pixel;          // Split Mosaic 的宽高口径

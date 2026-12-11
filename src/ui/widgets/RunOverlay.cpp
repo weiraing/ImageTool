@@ -11,9 +11,15 @@
 
 namespace {
 
-// 处理中遮罩卡片尺寸（固定，内容五件套按行排：spinner / 标题 / 进度 / 副标题 / 停止钮）
+// 处理中遮罩卡片尺寸（固定，内容按行排：spinner / 进度文本 / 副标题 / 停止钮）
 constexpr int kOverlayCardW = 280;
 constexpr int kOverlayCardH = 170;
+
+QRectF cardRect(const QWidget *w)
+{
+    return QRectF((w->width() - kOverlayCardW) / 2.0, (w->height() - kOverlayCardH) / 2.0,
+                  kOverlayCardW, kOverlayCardH);
+}
 
 } // namespace
 
@@ -41,18 +47,11 @@ void RunOverlay::begin()
 {
     spinDeg_ = 0;
     pulse_ = 0.0;
-    title_.clear();
     text_.clear();
     relayout();
     show();
     raise();
     anim_->start(50);
-}
-
-void RunOverlay::setTitle(const QString &t)
-{
-    title_ = t;
-    update();
 }
 
 void RunOverlay::setText(const QString &t)
@@ -77,8 +76,7 @@ void RunOverlay::relayout()
     if (!parentWidget())
         return;
     setGeometry(parentWidget()->rect());
-    const QRectF card((width() - kOverlayCardW) / 2.0, (height() - kOverlayCardH) / 2.0,
-                      kOverlayCardW, kOverlayCardH);
+    const QRectF card = cardRect(this);
     stopBtn_->setGeometry(int(card.center().x() - 45), int(card.bottom() - 38), 90, 28);
 }
 
@@ -96,32 +94,30 @@ void RunOverlay::paintEvent(QPaintEvent *)
     // 半透明灰底（Upscayl 的 bg-base-300/50；backdrop-blur 不复刻，用不透明度近似）
     p.fillRect(rect(), QColor(224, 229, 236, 175));
 
-    const QRectF card((width() - kOverlayCardW) / 2.0, (height() - kOverlayCardH) / 2.0,
-                      kOverlayCardW, kOverlayCardH);
-    p.setPen(QPen(QColor(Theme::kBorderStrong), 1));
+    const QRectF card = cardRect(this);
+    p.setPen(QPen(QColor(theme::kBorderStrong), 1));
     p.setBrush(QColor(255, 255, 255, 200));
     p.drawRoundedRect(card, 10, 10);
 
     // spinner：一段 280° 圆弧绕转
     const QPointF sc(card.center().x(), card.top() + 42);
-    p.setPen(QPen(QColor(Theme::kAccent), 4, Qt::SolidLine, Qt::RoundCap));
+    p.setPen(QPen(QColor(theme::kAccent), 4, Qt::SolidLine, Qt::RoundCap));
     p.setBrush(Qt::NoBrush);
     p.drawArc(QRectF(sc.x() - 20, sc.y() - 20, 40, 40), spinDeg_ * 16, 280 * 16);
 
-    // 行位固定（标题行恒占位，单张模式空着，文本/副标题不跳位）。
     QFont f = font();
     f.setPixelSize(12);
     f.setBold(true);
     p.setFont(f);
-    p.setPen(QColor(Theme::kText));
-    p.drawText(QRectF(card.left(), card.top() + 72, kOverlayCardW, 18), Qt::AlignCenter, title_);
+    p.setPen(QColor(theme::kText));
+    // 行位固定：文本行上方留的是旧版批量计数标题行的位置（该行已无调用方），位置不动、各页遮罩不跳位。
     p.drawText(QRectF(card.left(), card.top() + 92, kOverlayCardW, 18), Qt::AlignCenter, text_);
 
     // 呼吸副标题（Upscayl 的 animate-pulse：透明度正弦摆动）
     f.setBold(false);
     f.setPixelSize(11);
     p.setFont(f);
-    QColor muted(Theme::kTextMuted);
+    QColor muted(theme::kTextMuted);
     muted.setAlpha(qBound(90, 130 + int(std::sin(pulse_) * 60), 200));
     p.setPen(muted);
     p.drawText(QRectF(card.left(), card.top() + 112, kOverlayCardW, 18), Qt::AlignCenter,

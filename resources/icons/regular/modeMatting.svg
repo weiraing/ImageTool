@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<!-- 底层背景 -->
+<rect x="4" y="8" width="40" height="32" rx="6" fill="#c7d2fe" opacity="0.6"/>
+<!-- 剪刀刀刃 -->
+<path d="M16 12 L38 36 M16 36 L38 12"
+stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round"/>
+<!-- 剪刀手柄环 -->
+<circle cx="13" cy="9" r="4.5" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+<circle cx="13" cy="39" r="4.5" fill="none" stroke="#6366f1" stroke-width="2.5"/>
+<!-- 虚线分界（被剪开） -->
+<path d="M18 24 H8" stroke="#10b981" stroke-width="2"
+stroke-dasharray="3 2.5" stroke-linecap="round"/>
+</svg>

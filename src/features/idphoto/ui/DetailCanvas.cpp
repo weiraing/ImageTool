@@ -68,7 +68,7 @@ void BrushCanvas::paintEvent(QPaintEvent *)
         p.setBrush(Qt::NoBrush);
         const QPointF c(dst_.left() + lastImgPos_.x() / img_.width() * dst_.width(),
                         dst_.top() + lastImgPos_.y() / img_.height() * dst_.height());
-        const double rr = radius_ * brushScale_ / double(img_.width()) * dst_.width();
+        const double rr = radius_ / double(img_.width()) * dst_.width();
         p.drawEllipse(c, rr, rr);
     }
 }
@@ -92,7 +92,20 @@ void BrushCanvas::finishDrag()
 
 void BrushCanvas::mousePressEvent(QMouseEvent *e)
 {
-    if (img_.isNull() || e->button() != Qt::LeftButton)
+    if (img_.isNull())
+        return;
+    // 中键 / 空格+左键 = 平移（高倍缩放时抓图移动，不再只靠滚动条）。
+    if (onPanRequest
+        && (e->button() == Qt::MiddleButton
+            || (e->button() == Qt::LeftButton && spaceDown && spaceDown()))) {
+        finishDrag();   // 左键正拖着笔时按中键：先收笔，别让平移和涂抹叠在一起
+        panning_ = true;
+        panLastGlobal_ = e->globalPosition();
+        updateCursor();
+        e->accept();
+        return;
+    }
+    if (e->button() != Qt::LeftButton)
         return;
     // 极端情况下上一次的 release 丢了（切窗口 / 拖出再回来）⇒ 先收掉旧笔，
     // 免得两个按下被并成一组。
@@ -105,6 +118,16 @@ void BrushCanvas::mousePressEvent(QMouseEvent *e)
 
 void BrushCanvas::mouseMoveEvent(QMouseEvent *e)
 {
+    if (panning_) {
+        const QPointF g = e->globalPosition();
+        const QPointF d = panLastGlobal_ - g;
+        panLastGlobal_ = g;
+        if (onPanRequest && !d.isNull())
+            onPanRequest(d);
+        e->accept();
+        return;
+    }
+    updateCursor();
     const QPointF ip = toImage(e->position());
     const bool inside = dst_.contains(e->position());
     if (inside != hover_) {
@@ -127,6 +150,13 @@ void BrushCanvas::mouseMoveEvent(QMouseEvent *e)
 
 void BrushCanvas::mouseReleaseEvent(QMouseEvent *e)
 {
+    if (panning_ && (e->button() == Qt::MiddleButton || e->button() == Qt::LeftButton)) {
+        panning_ = false;
+        updateCursor();
+        update();
+        e->accept();
+        return;
+    }
     if (e->button() != Qt::LeftButton)
         return;
     finishDrag();   // 「松开关闭」：收笔，之后移动不再涂抹
@@ -137,24 +167,37 @@ void BrushCanvas::mouseReleaseEvent(QMouseEvent *e)
 void BrushCanvas::enterEvent(QEnterEvent *)
 {
     hover_ = true;
+    updateCursor();
     update();
 }
 
 void BrushCanvas::leaveEvent(QEvent *)
 {
     hover_ = false;
+    panning_ = false;
     finishDrag();   // 拖出画布也算收笔，别把状态卡住
+    updateCursor();
     update();
+}
+
+void BrushCanvas::updateCursor()
+{
+    if (panning_)
+        setCursor(Qt::ClosedHandCursor);
+    else if (spaceDown && spaceDown())
+        setCursor(Qt::OpenHandCursor);
+    else
+        setCursor(Qt::CrossCursor);
 }
 
 void BrushCanvas::wheelEvent(QWheelEvent *e)
 {
     if (img_.isNull())
         return;
-    // 滚轮+空格 = 缩放档 ±1（Down=放大，同原版 FormMouseWheel 方向）；
+    // 滚轮+空格（原版口径）或 Ctrl+滚轮（通用习惯）= 缩放档 ±1（Down=放大）；
     // 事件就地吞掉 —— 半径不再受影响，外层滚动区也不跟着滚。光标画布坐标随回调上交，
     // 供对话框做「以指针为锚」的缩放。
-    if (spaceDown && spaceDown()) {
+    if ((spaceDown && spaceDown()) || (e->modifiers() & Qt::ControlModifier)) {
         if (onZoomRequest)
             onZoomRequest(e->angleDelta().y() < 0 ? 1 : -1, e->position());
         e->accept();

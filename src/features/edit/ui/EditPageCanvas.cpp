@@ -13,9 +13,8 @@ void EditPage::onShapeFinished()
     // 画完即落图：一笔 = 一步可撤销操作（撤销走顶部按钮 / Ctrl+Z）。
     const QVector<EditCanvas::Shape> one{canvas_->finishedShape()};
     edit::EditOp op;
-    op.type = edit::EditOp::Type::Text;
-    op.textOverlay = renderShapeList(one, session_.image().size());
-    op.label = tr("绘制");
+    op.type = edit::EditOp::Type::Overlay;
+    op.overlay = renderShapeList(one, session_.image().size());
     session_.push(op);
     refreshCanvas();
     refreshHistoryState();
@@ -73,7 +72,6 @@ void EditPage::pushSelectionStep()
     edit::EditOp op;
     op.type = edit::EditOp::Type::Select;
     op.mask = cur;
-    op.label = tr("选择");
     if (!session_.push(op))
         return;
     refreshHistoryState();

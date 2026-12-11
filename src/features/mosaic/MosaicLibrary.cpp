@@ -75,7 +75,7 @@ bool MosaicLibrary::loadFromFolder(const QString &dir, const QSize &tileSize, in
     folder_ = root.absolutePath();
     tileSize_ = tileSize;
 
-    // 扫描（后缀过滤 / 排除目录 / 按路径排序）与批量压缩、文件列表共用 core/io/FileScan。
+    // 扫描（后缀过滤 / 排除目录 / 按路径排序）与图像处理、文件列表共用 core/io/FileScan。
     // 只有「排除指定」档才应用 excludeDirs —— 另两档下原版不看这个列表。
     QVector<ImageScanEntry> files = algo::scanImages(
         dir, mode != TileDirMode::OnlyRoot,

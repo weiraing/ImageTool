@@ -13,12 +13,12 @@ void EditCanvas::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    p.fillRect(frame, QColor(Theme::kCanvasBg));
+    p.fillRect(frame, QColor(theme::kCanvasBg));
 
     if (image_.isNull()) {
         // 空态只留画布边框，投放区交给 CanvasDropZone 子控件（显隐在 setImage/showEvent/resize 同步）。
         // ⚠️ 别在这里 new 子控件 ——「绘制中改控件树」会重入。
-        p.setPen(QColor(Theme::kBorderStrong));
+        p.setPen(QColor(theme::kBorderStrong));
         p.setBrush(Qt::NoBrush);
         p.drawRect(frame);
         return;
@@ -37,7 +37,7 @@ void EditCanvas::paintEvent(QPaintEvent *)
     paintBrushCursor(p);   // 画笔/橡皮的圆环光标最顶层
 
     p.setBrush(Qt::NoBrush);
-    p.setPen(QColor(Theme::kBorderStrong));
+    p.setPen(QColor(theme::kBorderStrong));
     p.drawRect(frame);
 }
 void EditCanvas::paintImage(QPainter &p, const QRectF &ir)
@@ -45,10 +45,10 @@ void EditCanvas::paintImage(QPainter &p, const QRectF &ir)
     if (image_.hasAlphaChannel()) {
         static const QPixmap checkerTile = [] {
             QPixmap pm(20, 20);
-            pm.fill(QColor(Theme::kCheckerLight));
+            pm.fill(QColor(theme::kCheckerLight));
             QPainter t(&pm);
-            t.fillRect(0, 0, 10, 10, QColor(Theme::kCheckerDark));
-            t.fillRect(10, 10, 10, 10, QColor(Theme::kCheckerDark));
+            t.fillRect(0, 0, 10, 10, QColor(theme::kCheckerDark));
+            t.fillRect(10, 10, 10, 10, QColor(theme::kCheckerDark));
             t.end();
             return pm;
         }();
@@ -57,7 +57,7 @@ void EditCanvas::paintImage(QPainter &p, const QRectF &ir)
 
     p.setRenderHint(QPainter::SmoothPixmapTransform, zoom_ < 3.0);
     p.drawImage(ir, image_);
-    p.setPen(QColor(Theme::kBorderStrong));
+    p.setPen(QColor(theme::kBorderStrong));
     p.setBrush(Qt::NoBrush);
     p.drawRect(ir);
 }
@@ -72,7 +72,7 @@ void EditCanvas::paintMaskOverlay(QPainter &p, const QRectF &ir)
     p.setClipRect(ir);
     const QImage m = mask_.format() == QImage::Format_Grayscale8
         ? mask_ : mask_.convertToFormat(QImage::Format_Grayscale8);
-    // 把掩码灰度当覆盖度：白 → 半透明红，黑 → 透明。
+    // 把掩码灰度当覆盖度：白 → 半透明着色（setMaskTint 可换色），黑 → 透明。
     // ⚠️ 12MP 图全量重建 = 每帧 48MB 分配 + 逐像素 qPremultiply，平移/缩放的重绘不能
     //    跟着陪跑 —— 缓存成成员，只在掩码内容变了（maskChanged → 置脏）时重建一次。
     if (maskOverlayDirty_ || maskOverlay_.size() != m.size()) {
@@ -82,7 +82,8 @@ void EditCanvas::paintMaskOverlay(QPainter &p, const QRectF &ir)
             const uchar *src = m.constScanLine(y);
             QRgb *dst = reinterpret_cast<QRgb *>(maskOverlay_.scanLine(y));
             for (int x = 0; x < m.width(); ++x)
-                dst[x] = qPremultiply(qRgba(255, 60, 60, int(src[x] * kMaskOverlayAlpha)));
+                dst[x] = qPremultiply(qRgba(maskTint_.red(), maskTint_.green(),
+                                            maskTint_.blue(), int(src[x] * kMaskOverlayAlpha)));
         }
         maskOverlayDirty_ = false;
     }
@@ -107,7 +108,8 @@ void EditCanvas::patchMaskOverlay(const QRect &imgRect)
         const uchar *src = mask_.constScanLine(y);
         QRgb *dst = reinterpret_cast<QRgb *>(maskOverlay_.scanLine(y));
         for (int x = cl.left(); x <= cl.right(); ++x)
-            dst[x] = qPremultiply(qRgba(255, 60, 60, int(src[x] * kMaskOverlayAlpha)));
+            dst[x] = qPremultiply(qRgba(maskTint_.red(), maskTint_.green(),
+                                        maskTint_.blue(), int(src[x] * kMaskOverlayAlpha)));
     }
 }
 void EditCanvas::paintLiveShape(QPainter &p)
@@ -158,7 +160,7 @@ void EditCanvas::paintCropFrame(QPainter &p, const QRectF &ir)
     const QRectF cr(imageToView(crop_.topLeft()), imageToView(crop_.bottomRight()));
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setPen(Qt::NoPen);
-    p.setBrush(Theme::kCropShade);
+    p.setBrush(theme::kCropShade);
     // ⚠️ 压暗必须用「外矩形挖掉内矩形的单路径奇偶填充」：分两条带拼会在浮点相接处
     //    产生恒定暗线（半透明刷重叠压暗两次），奇偶填充没有内部边，接缝整类消失。
     QPainterPath shade;
@@ -207,12 +209,12 @@ void EditCanvas::paintTextBox(QPainter &p)
     const QRectF tr(imageToView(textBox_.topLeft()), imageToView(textBox_.bottomRight()));
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setBrush(Qt::NoBrush);
-    QPen dash(QColor(Theme::kAccent), 1.5, Qt::DashLine);
+    QPen dash(QColor(theme::kAccent), 1.5, Qt::DashLine);
     dash.setDashPattern({5, 4});
     p.setPen(dash);
     p.drawRect(tr);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(Theme::kAccent));
+    p.setBrush(QColor(theme::kAccent));
     const QPointF corners[4] = {tr.topLeft(), tr.topRight(), tr.bottomRight(), tr.bottomLeft()};
     for (const QPointF &pt : corners)
         p.drawRect(QRectF(pt - QPointF(3, 3), QSizeF(6, 6)));

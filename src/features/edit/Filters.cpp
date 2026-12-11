@@ -38,6 +38,26 @@ QRgb mix(QRgb a, QRgb b, int intensity)
                  qAlpha(a));
 }
 
+// 双图版 mapPixels：b 恒为 ARGB32（本文件各 helper 的输出格式），走行指针 ——
+// 逐像素 b.pixel(x,y) 的边界检查在全图循环里是白花的开销。透明像素跳过规则与 mapPixels 相同。
+template <typename Fn>
+QImage mixPixels(const QImage &a, const QImage &b, Fn fn)
+{
+    QImage out = a.convertToFormat(QImage::Format_ARGB32);
+    const int w = out.width(), h = out.height();
+    for (int y = 0; y < h; ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(out.scanLine(y));
+        const QRgb *brow = reinterpret_cast<const QRgb *>(b.constScanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const QRgb c = line[x];
+            if (qAlpha(c) == 0)
+                continue;
+            line[x] = fn(c, brow[x]);
+        }
+    }
+    return out;
+}
+
 inline int luma(QRgb c)
 {
     return (qRed(c) * 299 + qGreen(c) * 587 + qBlue(c) * 114) / 1000;
@@ -148,14 +168,6 @@ const QVector<FilterInfo> &filters()
     return kList;
 }
 
-QString filterName(const QString &id)
-{
-    for (int i = 0; i < kFilterCount; ++i)
-        if (id == QLatin1String(kFilterIds[i]))
-            return QString::fromUtf8(kFilterNames[i]);
-    return QString::fromUtf8(kFilterNames[0]);
-}
-
 QImage applyFilter(const QImage &src, const QString &id, int intensity)
 {
     if (src.isNull() || id.isEmpty() || id == QLatin1String("none"))
@@ -214,13 +226,12 @@ QImage applyFilter(const QImage &src, const QString &id, int intensity)
         });
         if (t >= 100)
             return b;
-        return mapPixels(src, [&](QRgb c, int x, int y) { return mix(c, b.pixel(x, y), t); });
+        return mixPixels(src, b, [&](QRgb c, QRgb bb) { return mix(c, bb, t); });
 
     } else if (id == QLatin1String("soft")) {
         const int k[9] = {1, 2, 1, 2, 4, 2, 1, 2, 1};
         const QImage blurred = convolve3x3(src, k);
-        return mapPixels(src, [&](QRgb c, int x, int y) {
-            const QRgb b = blurred.pixel(x, y);
+        return mixPixels(src, blurred, [&](QRgb c, QRgb b) {
             const double l = luma(c) / 255.0;
             const double wgt = 0.35 + 0.65 * l;   // 亮部权重高
             const QRgb m = qRgba(int(qRed(c) * (1 - wgt) + qRed(b) * wgt),
@@ -236,22 +247,22 @@ QImage applyFilter(const QImage &src, const QString &id, int intensity)
         const auto lut = makeLut([](double v) { return v * 0.82 + 0.13; });
         QImage b = mapLumaCurve(src, lut);
         b = mapPixels(b, [](QRgb c, int, int) { return saturate(c, 0.78); });
-        return mapPixels(src, [&](QRgb c, int x, int y) { return mix(c, b.pixel(x, y), t); });
+        return mixPixels(src, b, [&](QRgb c, QRgb bb) { return mix(c, bb, t); });
 
     } else if (id == QLatin1String("sharp")) {
         const int k[9] = {0, -32, 0, -32, 384, -32, 0, -32, 0};
         const QImage b = convolve3x3(src, k);
-        return mapPixels(src, [&](QRgb c, int x, int y) { return mix(c, b.pixel(x, y), t); });
+        return mixPixels(src, b, [&](QRgb c, QRgb bb) { return mix(c, bb, t); });
 
     } else if (id == QLatin1String("sketch")) {
         const int k[9] = {0, -32, 0, -32, 288, -32, 0, -32, 0};
         const QImage edges = convolve3x3(src, k);
-        QImage b = mapPixels(src, [&](QRgb c, int x, int y) {
-            const int e = std::abs(luma(c) - luma(edges.pixel(x, y)));
-            const int v = std::clamp(255 - e * 3, 0, 255);
+        QImage b = mixPixels(src, edges, [&](QRgb c, QRgb e) {
+            const int ev = std::abs(luma(c) - luma(e));
+            const int v = std::clamp(255 - ev * 3, 0, 255);
             return qRgba(v, v, v, qAlpha(c));
         });
-        return mapPixels(src, [&](QRgb c, int x, int y) { return mix(c, b.pixel(x, y), t); });
+        return mixPixels(src, b, [&](QRgb c, QRgb bb) { return mix(c, bb, t); });
     }
     return src;
 }

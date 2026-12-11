@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<!-- 黑白照片（山峰风景） -->
+<rect x="6" y="8" width="36" height="32" rx="6"
+fill="#f3f4f6" stroke="#9ca3af" stroke-width="2.5"/>
+<!-- 山与太阳（灰色 = 黑白） -->
+<circle cx="33" cy="16" r="3.5" fill="#9ca3af"/>
+<path d="M6 32l10-11 7 8 5-6 12 9v2a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z"
+fill="#9ca3af"/>
+<!-- 彩色颜料滴落 -->
+<path d="M17 4c2.5 3.2 3.8 5 3.8 6.6a3.8 3.8 0 0 1-7.6 0C13.2 9 14.5 7.2 17 4z"
+fill="#34d399"/>
+<!-- 彩色涟漪：色彩扩散 -->
+<ellipse cx="17" cy="26" rx="9" ry="3.5" fill="none"
+stroke="#34d399" stroke-width="2" opacity="0.85"/>
+<ellipse cx="17" cy="26" rx="14" ry="5.5" fill="none"
+stroke="#34d399" stroke-width="1.5" opacity="0.4"/>
+</svg>

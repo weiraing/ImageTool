@@ -22,6 +22,8 @@ enum class RemoveMode {
     AiAot,     // AI 模型修补（AOT-GAN Places2 权重 ONNX，轻量均衡；需 models/inpaint/aotgan.onnx）
     AiMat,     // AI 模型修补（MAT Transformer Places512 权重 ONNX，大洞质量优先；需 models/inpaint/
                //   mat_places512_single.onnx，恒走 CPU 专用运行时，DML 不支持）
+    PhotoRetouch, // 目标软件默认抹除（标准 ONNX + 512² ROI 管线，见 FillPhotoRetouch.cpp）
+    AiBigLama, // smile-forge big-lama ONNX（动态尺寸 8 倍数，输入 rgb/mask、输出 inpainted）
     Count,     // ⚠️ 哨兵（非真实模式）：加新模式插到本行之前，kRemoveModes/modeDefs/switch 都从它推导
 };
 
@@ -44,6 +46,12 @@ QImage removeRegion(const QImage &img, const QImage &mask, const RemoveOptions &
 // 模型缺失 / 加载失败 / 推理出错时置为非空，removeRegion 对这两种模式原样返回输入图。
 // ⚠️ removeRegion 在工作线程跑：UI 线程要在工作线程里读它（随结果一起带回来），别跨线程抢。
 QString lastInpaintModelError();
+
+// 及时释放本进程内驻留的抹除模型会话（六档 AI + 目标软件默认抹除）。
+// 由界面在推理结束后的空闲定时 / 切走编辑页时调用；工作线程正在用的会话会活到本次推理结束。
+void releaseInpaintSessions();
+// 当前驻留的模型会话数（memgate 自断言用，产品代码不要依赖）
+int inpaintSessionCountForGate();
 
 // 「纹理修补」(RemoveMode::Texture) 在**洞外也会改动一圈**像素 —— 这是原版引擎的行为。
 int textureOutsideBand(int w, int h);

@@ -15,7 +15,14 @@ CanvasInfoBar::CanvasInfoBar(const QString &emptyHint, QWidget *parent)
     row->addWidget(info_, 1);
 }
 
+QString CanvasInfoBar::currentText() const
+{
+    return info_ ? info_->text() : emptyHint_;
+}
+
 void CanvasInfoBar::setInfo(const QString &text)
 {
-    info_->setText(text.isEmpty() ? emptyHint_ : text);
+    const QString shown = text.isEmpty() ? emptyHint_ : text;
+    info_->setText(shown);
+    emit infoChanged(shown);
 }

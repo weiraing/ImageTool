@@ -1,6 +1,6 @@
 #include "features/superres/ui/SuperResPage.h"
 
-#include "features/superres/ui/CompareCanvas.h"
+#include "ui/widgets/CompareCanvas.h"
 #include "ui/widgets/RunOverlay.h"
 
 #include "core/io/ImageIO.h"
@@ -144,8 +144,15 @@ void SuperResPage::buildParamPages()
 
         model_ = new QComboBox;
         const auto models = upscaleModels();
-        for (const ModelSpec &m : models)
+        for (const ModelSpec &m : models) {
             model_->addItem(modelLabel(QLatin1String(m.key)), QLatin1String(m.key));
+            if (m.fixedInput > 0)
+                model_->setItemData(model_->count() - 1,
+                                    SuperResPage::tr("固定 %1² 输入、仅 fp32：切片/重叠对它无效，"
+                                                     "速度比 Real-ESRGAN 慢，细节更强")
+                                        .arg(m.fixedInput),
+                                    Qt::ToolTipRole);
+        }
         upscaleModelRow_ = makeParamRow(card, SuperResPage::tr("超分模型"), model_);
 
         x16_ = new QCheckBox(SuperResPage::tr("二次放大至 16x"));
@@ -454,7 +461,7 @@ void SuperResPage::buildActions()
     // 不提供「停止」：本地纯推理任务，中断价值低；取消能力留在 Engine::cancel()（tile 边界检查）。
     runBtn_ = addAction(SuperResPage::tr("开始处理"), QStringLiteral("run"),
                         SuperResPage::tr("按当前模式只处理当前选中的那张图片"));
-    // 「保存结果」：引擎只出图不落盘，产物停在预览对比视图里，这颗钮弹对话框让用户选位置/文件名。
+    // 「保存结果」：引擎只出图不落盘，产物停在对比预览里，这颗钮弹对话框让用户选位置/文件名。
     saveBtn_ = addAction(SuperResPage::tr("保存结果"), QStringLiteral("save"),
                          SuperResPage::tr("弹出文件保存窗口，存下当前预览的结果\n默认建议：原名_功能.后缀"));
     saveBtn_->setEnabled(false);   // 没有产物可存；有产物后在 fileFinished 里点亮
@@ -489,7 +496,7 @@ void SuperResPage::buildWorkArea()
     // 抠图编辑三钮（撤销 / 重做 / 确定）：挂在预览标题行、视图三钮左侧，空一格钮位；
     // 口径与右侧视图钮一致（ViewModeBtn QSS、30×30、20px 图标），禁用态走 iconDual 灰图
     //（单色 QIcon 在 setEnabled(false) 后 Qt 几乎不淡化，见 WorkbenchPage::addUndoHeadActions）。
-    // 仅抠图模式显示（syncModeVisibility 控显隐）；「确定」= 完成编辑，提交并回对比视图。
+    // 仅抠图模式显示（syncModeVisibility 控显隐）；「确定」= 完成编辑，提交并回对比态。
     editHeadRow_ = new QWidget;
     editHeadRow_->setObjectName(QStringLiteral("ActionRow"));   // 透明底（同 makeParamRow 口径）
     auto *editBox = new QHBoxLayout(editHeadRow_);
@@ -513,7 +520,7 @@ void SuperResPage::buildWorkArea()
     confirmEditBtn_ = makeEditHeadBtn(QStringLiteral("confirm"), SuperResPage::tr("确定"));
     previewPane_->addHeadWidget(editHeadRow_);
 
-    // 透镜 / 滑块 / 对比视图三枚图标切换钮：勾选态强调色底 + 白图标，恒一者选中；
+    // 透镜 / 滑块 / 分屏视图三枚图标切换钮：勾选态强调色底 + 白图标，恒一者选中；
     // 空画布下切换只改视图模式，提前选好的状态等产物出来直接生效。
     viewRow_ = new QWidget;
     viewRow_->setObjectName(QStringLiteral("ActionRow"));   // 透明底（同 makeParamRow 口径）
@@ -534,7 +541,7 @@ void SuperResPage::buildWorkArea()
     };
     lensBtn_ = makeViewBtn(QStringLiteral("lens"), SuperResPage::tr("透镜视图"));
     sliderBtn_ = makeViewBtn(QStringLiteral("slider"), SuperResPage::tr("滑块视图"));
-    compareBtn_ = makeViewBtn(QStringLiteral("sideView"), SuperResPage::tr("对比视图"));
+    sideBtn_ = makeViewBtn(QStringLiteral("sideView"), SuperResPage::tr("分屏视图"));
     sliderBtn_->setChecked(true);   // 出厂 = 滑块视图（Upscayl viewType 出厂 "slider"）
     // 与标题墨迹同一条光学居中口径：视图钮在标题行内垂直居中。
     viewBox->setAlignment(lensBtn_, Qt::AlignVCenter);
@@ -543,13 +550,13 @@ void SuperResPage::buildWorkArea()
     connect(lensBtn_, &QAbstractButton::toggled, this, [this](bool on) {
         if (on) {
             for (QAbstractButton *other : {static_cast<QAbstractButton *>(sliderBtn_),
-                                           static_cast<QAbstractButton *>(compareBtn_)}) {
+                                           static_cast<QAbstractButton *>(sideBtn_)}) {
                 other->blockSignals(true);
                 other->setChecked(false);
                 other->blockSignals(false);
             }
             canvas_->setView(CompareCanvas::View::Lens);
-        } else if (!sliderBtn_->isChecked() && !compareBtn_->isChecked()) {
+        } else if (!sliderBtn_->isChecked() && !sideBtn_->isChecked()) {
             lensBtn_->blockSignals(true);   // 一者恒选中，不许全灭
             lensBtn_->setChecked(true);
             lensBtn_->blockSignals(false);
@@ -559,20 +566,20 @@ void SuperResPage::buildWorkArea()
     connect(sliderBtn_, &QAbstractButton::toggled, this, [this](bool on) {
         if (on) {
             for (QAbstractButton *other : {static_cast<QAbstractButton *>(lensBtn_),
-                                           static_cast<QAbstractButton *>(compareBtn_)}) {
+                                           static_cast<QAbstractButton *>(sideBtn_)}) {
                 other->blockSignals(true);
                 other->setChecked(false);
                 other->blockSignals(false);
             }
             canvas_->setView(CompareCanvas::View::Slider);
-        } else if (!lensBtn_->isChecked() && !compareBtn_->isChecked()) {
+        } else if (!lensBtn_->isChecked() && !sideBtn_->isChecked()) {
             sliderBtn_->blockSignals(true);
             sliderBtn_->setChecked(true);
             sliderBtn_->blockSignals(false);
         }
         syncViewModeIcons();
     });
-    connect(compareBtn_, &QAbstractButton::toggled, this, [this](bool on) {
+    connect(sideBtn_, &QAbstractButton::toggled, this, [this](bool on) {
         if (on) {
             for (QAbstractButton *other : {static_cast<QAbstractButton *>(lensBtn_),
                                            static_cast<QAbstractButton *>(sliderBtn_)}) {
@@ -582,9 +589,9 @@ void SuperResPage::buildWorkArea()
             }
             canvas_->setView(CompareCanvas::View::Side);
         } else if (!lensBtn_->isChecked() && !sliderBtn_->isChecked()) {
-            compareBtn_->blockSignals(true);
-            compareBtn_->setChecked(true);
-            compareBtn_->blockSignals(false);
+            sideBtn_->blockSignals(true);
+            sideBtn_->setChecked(true);
+            sideBtn_->blockSignals(false);
         }
         syncViewModeIcons();
     });

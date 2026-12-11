@@ -52,6 +52,9 @@ public:
     // 连续改动走 300ms 防抖（touchParams），离散动作立即 saveSettings()，退出兜底见 closeEvent。
     void saveSettings();
     void flushParams() { saveSettings(); }
+    void releaseTransientMemory();
+    // AI 抹除跑完后起 15s 单次空闲定时：到点就还掉模型会话，避免几百 MB 常驻。
+    void scheduleModelRelease();
 
     // 门禁探针用的口子：paramBinder 键表、takeParamSavePending（连续型接线判据）。
     ParamBinder &paramBinder() { return binder_; }
@@ -152,7 +155,8 @@ private:
     void refreshBrushSizeRow();
     void refreshCropFields();
     void syncZoomUi();
-    void commit(const edit::EditOp &op, const QString &status);
+    // 把一步操作记进会话并刷新界面（旋转 / 翻转 / 裁剪 / 文字这类同步完成的步骤）。
+    void commit(const edit::EditOp &op);
     double cropRatioValue(int index) const;
 
     QWidget *toolBar_ = nullptr;
@@ -229,6 +233,7 @@ private:
     // ⚠️ 工具标签故意不落盘：它是工作状态，外部自动化假设进来停在「裁剪」页。
     ParamBinder binder_{QStringLiteral("edit")};
     QTimer *saveTimer_ = nullptr;      // 300ms 落盘防抖（setupParamSaving 建）
+    QTimer *modelIdleTimer_ = nullptr; // 模型会话空闲释放（scheduleModelRelease 懒建）
     int saveCount_ = 0;                // 真正写盘了几次（门禁 B 段的判据，见上面 paramSaveCount）
     // 颜色的唯一真源（预设色 / 自定义色都写这两个成员，不再从色块的 palette 里反读）
     QColor drawColorValue_;
@@ -248,6 +253,11 @@ private:
     bool ignoreFilterCombo_ = false;
     QImage filterPreview_;
     bool filterPreviewOn_ = false;
+    // 滤镜预览防抖 + 序号过期丢弃：全图逐像素链（autoEnhance+applyFilter）拖滑杆逐 tick 重算
+    // 会冻住界面 —— 预览统一 150ms 防抖 + 线程池计算，序号比对丢迟到结果（见 wireSignals/onFilterPreview）
+    QTimer *filterPreviewTimer_ = nullptr;
+    quint64 filterPreviewSeq_ = 0;
+    QString openPending_;                  // 后台解码中的路径：迟到落地丢弃判据（openImage）
     QTimer *busyTimer_ = nullptr;
     qint64 busyStartMs_ = 0;
 };

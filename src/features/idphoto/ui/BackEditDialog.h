@@ -33,9 +33,9 @@ public:
     // 渐变底在 TFRM_BACK 里没有对应项（色板只有纯色/图片）⇒ 退到它的基色。
     void setInitialBackground(algo::IdBgKind kind, QRgb color, const QString &imagePath);
 
-    int rubberFun() const { return rubberFun_; }
-    void setRubberFun(int fun);
-    // 缩放档位 [0,3]：0 = 贴合窗口（最小档/初始），3 = 3×贴合（最大档）。
+    int eraseMode() const { return eraseMode_; }
+    void setEraseMode(int fun);
+    // 缩放档位 [0,4]：0 = 贴合窗口（最小档/初始），4 = 5×贴合（最大档）。
     int zoom() const { return zoomLevel_; }
     void setZoom(int level);
     int radius() const;
@@ -87,13 +87,13 @@ protected:
 
 private slots:
     void onStroke(const QPointF &pos);
-    void onRubberFunClicked();
+    void onEraseModeClicked();
 
 private:
     void refreshCanvas();
     void refreshButtons();
     void refreshPreview();
-    void setTipForRubberFun();
+    void setTipForEraseMode();
     // 构造器分段构建（每段一棵控件子树 + 自己的接线；objectName 全为门禁锚点，不得改名）。
     QWidget *buildOrigPane(const QString &scrollStyle);
     QLayout *buildToolColumn(const QString &cardStyle, const QString &btnStyle,
@@ -106,6 +106,10 @@ private:
     // 贴合窗口档（contain）计算 + 档位落地（zoomFactor_/徽标/重置键/画布）。
     void updateFitZoom();
     void applyZoom();
+    // 以视口中心为锚换档：按钮 / 快捷键 / 窗体滚轮共用，连按不会把视图甩回画布中心。
+    void zoomBy(int delta);
+    // 以视口点 viewportPos 为锚换档（画布 Ctrl/空格+滚轮传指针位）。
+    void zoomAt(const QPoint &viewportPos, int delta);
     void syncStatus();
     void invalidateResult(bool backToOrig);
     QString backgroundName() const;
@@ -133,13 +137,15 @@ private:
     int viewH_ = 590;    // 展示区视口高（夹在 [300,590] 的源图高+4；窗高 = viewH_+108）
     bool hintsFull_ = true;   // 底部操作行是否装得下三条提示（窄窗自动收敛两条灰色补充）
 
-    int rubberFun_ = 1;
-    int zoomLevel_ = 0;        // 缩放档位 [0,3]，0 = 贴合窗口
+    int eraseMode_ = 1;
+    int zoomLevel_ = 0;        // 缩放档位 [0,4]，0 = 贴合窗口
     double fitZoom_ = 1.0;     // 贴合窗口档（contain，视口内框 / 源图）
     double zoomFactor_ = 1.0;  // 当前缩放（源图像素 → 画布像素）= fitZoom_ × kZoomStops[zoomLevel_]
-    QPointF zoomAnchorVp_;     // 滚轮+空格缩放的指针锚：光标的视口位置（换档前后应一致）
+    QPointF zoomAnchorVp_;     // 缩放锚：光标的视口位置（换档前后应一致）
     QPointF zoomAnchorSrc_;    // 锚的源图坐标（= 画布坐标 / 当前档）
     bool zoomAnchorValid_ = false;
+    bool zoomPending_ = false; // 本轮连点/连滚还没落地：共享同一个锚，别按中间态重算
+    int zoomSerial_ = 0;       // 换档序号：连点时只让最后一次的滚动定位生效
     int selectedIndex_ = 0;
     algo::BackgroundPreset selected_;
     algo::BackgroundPreset initialPreset_;
@@ -173,6 +179,8 @@ private:
     QPushButton *redoBtn_ = nullptr;
     QPushButton *reloadBtn_ = nullptr;
     QPushButton *resetZoomBtn_ = nullptr;   // 重置缩放（回 100% + 摇回左上）
+    QPushButton *zoomOutBtn_ = nullptr;     // 缩小一档（与滚轮/快捷键同口径）
+    QPushButton *zoomInBtn_ = nullptr;      // 放大一档
     QPushButton *runBtn_ = nullptr;
     QPushButton *okBtn_ = nullptr;
     QPushButton *backColorBtn_ = nullptr;

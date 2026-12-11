@@ -25,6 +25,8 @@ public:
     QRgb replaceColor() const { return color_; }
     int radius() const { return radius_; }
     bool dirty() const { return !gestures_.isEmpty(); }
+    // 门禁读缝（tools/detailgate.cpp）：增量预览必须与「源图重放全部笔画」逐像素一致
+    QImage previewImage() const { return preview_; }
 
 private slots:
     void onPick(const QPointF &pos);
@@ -32,15 +34,18 @@ private slots:
     void onUndo();
     void onRedo();
     void onReload();
+    void setRegionCenter(const QPointF &center);   // 门禁驱动口：直接挪选区（等价于在左图上拖红框）
 
 private:
     void setRadius(int r);
     void syncMode();
     void refresh();
+    void extendPreview();
+    void syncPreview();
     void syncButtons();
     void syncColorSwatch();
+    void syncRadius();
     void saveColor();
-    void setRegionCenter(const QPointF &center);
 
     QImage src_;
     struct Gesture {
@@ -51,6 +56,8 @@ private:
     QVector<Gesture> gestures_;
     QVector<Gesture> redo_;
     bool drawing_ = false;
+    QImage preview_;       // 增量预览：已含 applied_ 记过的全部点
+    QVector<int> applied_; // 每笔已落进 preview_ 的点数
     QRgb color_ = qRgb(255, 255, 255);
     int radius_ = 10;
 
@@ -63,6 +70,7 @@ private:
     QWidget *swatch_ = nullptr;
     QLabel *tipLbl_ = nullptr;
     QLabel *statusLbl_ = nullptr;
+    QLabel *radiusLbl_ = nullptr;
     QPushButton *undoBtn_ = nullptr;
     QPushButton *redoBtn_ = nullptr;
     QPushButton *okBtn_ = nullptr;

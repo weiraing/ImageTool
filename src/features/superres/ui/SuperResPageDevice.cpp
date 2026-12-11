@@ -1,6 +1,6 @@
 #include "features/superres/ui/SuperResPage.h"
 
-#include "features/superres/ui/CompareCanvas.h"
+#include "ui/widgets/CompareCanvas.h"
 #include "ui/widgets/RunOverlay.h"
 
 #include "core/io/ImageIO.h"
@@ -59,6 +59,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 using namespace superres;
+using namespace infer;
 
 // 超分页「引擎环境 + 设备枚举/探测/预热」域：自 SuperResPage.cpp 分片拆出。
 // 设备下拉的置灰委托与角色常量只服务本片，随片入驻匿名 ns。UI 仍经 SuperResEngine 门面（ensureRuntimeLoaded/probeDevice）。
@@ -121,6 +122,7 @@ QString SuperResPage::probeModelPath(const EngineEnv &env) const
 
 // 枚举本机显卡 → 下拉项。**必须在 binder_.apply() 之前**建好：ParamBinder 靠 findData()
 // 回填上次的选择，表里没有那一项就只能回落到第 0 项（用户的选择会静默丢失）。
+// 顺序即设备优先级：自动（独显 → 核显 → CPU）→ 仅独显 / 仅核显 → 逐块显卡 → CPU。
 void SuperResPage::buildDeviceCombo()
 {
     QVector<GpuAdapter> hw;
@@ -137,38 +139,61 @@ void SuperResPage::buildDeviceCombo()
         fullLabels << full;
         return fm.elidedText(full, Qt::ElideRight, kDeviceLabelPx);
     };
+    const auto addItem = [this](const QString &text, const QString &key, const QString &tip) {
+        device_->addItem(text, key);
+        deviceTips_.insert(key, tip);
+        device_->setItemData(device_->count() - 1, tip, Qt::ToolTipRole);
+    };
 
-    if (hw.isEmpty()) {
-        // 一块显卡都没枚举到：保留「GPU（DirectML）」项交给探测置灰，比整档消失好解释。
-        device_->addItem(label(SuperResPage::tr("GPU（DirectML）")), QStringLiteral("dml"));
-        deviceTips_.insert(QStringLiteral("dml"), QString());
-    } else {
-        for (int i = 0; i < hw.size(); ++i) {
-            const GpuAdapter &a = hw.at(i);
-            const QString key = deviceKeyFor(a, i == recommended);
-            device_->addItem(label(SuperResPage::tr("GPU（%1）").arg(displayName(a.name))), key);
-            // 身份（设备串）永远是完整显卡名：显示名会被截短，键不能跟着变
-            device_->setItemData(device_->count() - 1, QStringLiteral("dml:") + a.name,
-                                 kDeviceProbeRole);
-            const QString tip = a.name + QLatin1Char('\n')
-                                + SuperResPage::tr("DirectML · 专用显存 %1 MB")
-                                      .arg(a.dedicatedVram / (1024 * 1024));
-            deviceTips_.insert(key, tip);
-            device_->setItemData(device_->count() - 1, tip, Qt::ToolTipRole);
-        }
+    // 自动档排最前：默认值，也是「换机不用改设置」的那一档（落盘值 "auto"）。
+    addItem(label(SuperResPage::tr("自动（优先独显）")), QStringLiteral("auto"),
+            SuperResPage::tr("独显 → 核显 → CPU 逐档尝试"));
+
+    // 偏好档：本机没有该类显卡时置灰（原因进 tooltip），选了也不至于静默落 CPU。
+    int discreteCount = 0;
+    int integratedCount = 0;
+    for (const GpuAdapter &a : hw)
+        (a.discrete ? discreteCount : integratedCount) += 1;
+    const auto addPreference = [&](DevicePreference pref, const QString &text) {
+        const int count = pref == DevicePreference::Discrete ? discreteCount : integratedCount;
+        const QString key = preferenceKey(pref);
+        addItem(label(text), key,
+                count > 0 ? SuperResPage::tr("只在这类显卡里挑，全不可用回 CPU")
+                          : SuperResPage::tr("本机没有%1，已跳过")
+                                .arg(pref == DevicePreference::Discrete ? SuperResPage::tr("独显")
+                                                                       : SuperResPage::tr("核显")));
+        if (count == 0)
+            deviceStructBlocked_.insert(key, deviceTips_.value(key));
+    };
+    addPreference(DevicePreference::Discrete, SuperResPage::tr("仅独显"));
+    addPreference(DevicePreference::Integrated, SuperResPage::tr("仅核显"));
+
+    // 逐块显卡（独显按显存降序在前，核显在后）：点名某块 = 只用它，失败落 CPU。
+    for (int i : adaptersByPreference(hw, DevicePreference::Auto)) {
+        const GpuAdapter &a = hw.at(i);
+        const QString key = adapterDeviceKey(a);
+        const QString kind = a.discrete ? SuperResPage::tr("独显") : SuperResPage::tr("核显");
+        QString tip = a.name + QLatin1Char('\n')
+                      + SuperResPage::tr("%1 · DirectML · 专用显存 %2 MB")
+                            .arg(kind).arg(a.dedicatedVram / (1024 * 1024));
+        if (i == recommended)
+            tip += QLatin1Char('\n') + SuperResPage::tr("综合最强的一块");
+        addItem(label(SuperResPage::tr("GPU（%1）").arg(displayName(a.name))), key, tip);
+        // 身份（设备串）永远是完整显卡名：显示名会被截短，键不能跟着变
+        device_->setItemData(device_->count() - 1, key, kDeviceProbeRole);
     }
     // CPU 这一档也带型号（括号里就是型号，不再写「型号：」）：多卡机器上「CPU」单独一个词看不出是哪颗处理器。
     const QString cpu = cpuDisplayName();
-    device_->addItem(label(cpu.isEmpty() ? QStringLiteral("CPU")
-                                        : SuperResPage::tr("CPU（%1）").arg(cpu)),
-                     QStringLiteral("cpu"));
+    addItem(label(cpu.isEmpty() ? QStringLiteral("CPU")
+                                : SuperResPage::tr("CPU（%1）").arg(cpu)),
+            QStringLiteral("cpu"), SuperResPage::tr("强制 CPU 推理"));
+
     device_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     device_->setMinimumWidth(120);
-    // 默认选中推荐那块（DXGI 0 号常是核显）；推荐项的值恒为 "dml"，
-    // 出厂默认仍是机器无关的 "dml"（paramgate 基线不变）。
-    const int recommendedItem = device_->findData(QStringLiteral("dml"));
-    if (recommendedItem > 0)
-        device_->setCurrentIndex(recommendedItem);
+    // 默认选中「自动」：出厂默认值机器无关，换机/插拔显卡都不用改设置。
+    const int autoItem = device_->findData(QStringLiteral("auto"));
+    if (autoItem >= 0)
+        device_->setCurrentIndex(autoItem);
 
     // 弹层宽度贴合未省略的完整文案（同 ParamCard::hugContents 口径，36 = 箭头+内边距+边框）。
     if (QAbstractItemView *view = device_->view()) {
@@ -179,9 +204,12 @@ void SuperResPage::buildDeviceCombo()
     }
 }
 
-// 设备串可用吗：没探过 = 未知（当可用，别在启动那两秒把 GPU 显示成灰的）
+// 设备串可用吗：没探过 = 未知（当可用，别在启动那两秒把 GPU 显示成灰的）；
+// 本机根本没有该类显卡的偏好档恒不可用。
 bool SuperResPage::deviceUsable(const QString &device) const
 {
+    if (deviceStructBlocked_.contains(device))
+        return false;
     return !dmlProbed_ || !deviceBlocked_.contains(device);
 }
 
@@ -215,11 +243,11 @@ void SuperResPage::startDeviceProbe()
     probeUnavailableNote_.clear();
 
     // 只探还没探过的设备串：每块卡建一次会话即可，不必每次进页面重来。
-    // ⚠️ 探测用点名的设备串（存 kDeviceProbeRole）：推荐项值 "dml" 会兜底到别的卡，「可用」≠「这块卡可用」。
+    // ⚠️ 只探点名的显卡项（"dml:<显卡名>"）：自动/偏好档是汇总档，可用性由这几项推出来。
     QVector<QPair<QString, QString>> pending;
     for (int i = 0; i < device_->count(); ++i) {
         const QString key = device_->itemData(i).toString();
-        if (!key.startsWith(QLatin1String("dml")) || probeDone_.contains(key))
+        if (!key.startsWith(QLatin1String("dml:")) || probeDone_.contains(key))
             continue;
         QString probe = device_->itemData(i, kDeviceProbeRole).toString();
         if (probe.isEmpty())
@@ -251,7 +279,7 @@ void SuperResPage::startDeviceProbe()
                 item.detail = r.error;
             } else if (!item.ok) {
                 item.detail = r.dmlError.isEmpty()
-                                  ? "DirectML 会话创建后回退到了 CPU（显卡不支持或显存不足）"
+                                  ? "GPU 会话创建后回退到了 CPU（显卡不支持或显存不足）"
                                   : r.dmlError;
             }
             result->items.append(item);
@@ -334,12 +362,14 @@ void SuperResPage::refreshDeviceUi()
     if (auto *model = qobject_cast<QStandardItemModel *>(device_->model())) {
         for (int i = 0; i < device_->count(); ++i) {
             const QString dev = device_->itemData(i).toString();
-            if (!dev.startsWith(QLatin1String("dml")))
-                continue;
+            // 自动/偏好档没有「自己的」显卡，可用性由 deviceUsable 汇总（见下）
+            const bool isGpuItem = dev.startsWith(QLatin1String("dml:"));
             QStandardItem *item = model->item(i);
             if (!item)
                 continue;
-            const bool blocked = dmlProbed_ && deviceBlocked_.contains(dev);
+            bool blocked = deviceStructBlocked_.contains(dev);
+            if (!blocked && isGpuItem)
+                blocked = dmlProbed_ && deviceBlocked_.contains(dev);
             Qt::ItemFlags flags = item->flags();
             if (blocked)
                 flags &= ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
@@ -347,10 +377,12 @@ void SuperResPage::refreshDeviceUi()
                 flags |= Qt::ItemIsEnabled | Qt::ItemIsSelectable;
             item->setFlags(flags);
             // 悬停说明：不可用给原因；还在探测就说在探测（此时不禁用）
-            if (blocked)
+            if (deviceStructBlocked_.contains(dev))
+                item->setData(deviceStructBlocked_.value(dev), Qt::ToolTipRole);
+            else if (blocked)
                 item->setData(SuperResPage::tr("不可用：%1").arg(deviceBlocked_.value(dev)),
                               Qt::ToolTipRole);
-            else if (!dmlProbed_)
+            else if (!dmlProbed_ && isGpuItem)
                 item->setData(probeUnavailableNote_.isEmpty() ? SuperResPage::tr("正在检测 GPU 可用性…")
                                                    : probeUnavailableNote_,
                               Qt::ToolTipRole);
@@ -360,13 +392,9 @@ void SuperResPage::refreshDeviceUi()
     }
 
     const QString current = device_->currentData().toString();
-    if (dmlProbed_ && deviceBlocked_.contains(current)) {
-        int fallback = -1;
-        for (int i = 0; i < device_->count() && fallback < 0; ++i) {
-            const QString dev = device_->itemData(i).toString();
-            if (dev.startsWith(QLatin1String("dml")) && !deviceBlocked_.contains(dev))
-                fallback = i;
-        }
+    if (!deviceUsable(current)) {
+        // 选中的那档不可用（本机没这类卡 / 探测判死）：先退回「自动」（它会自己跳过坏卡），再退 CPU。
+        int fallback = device_->findData(QStringLiteral("auto"));
         if (fallback < 0)
             fallback = device_->findData(QStringLiteral("cpu"));
         if (fallback >= 0) {
@@ -378,12 +406,27 @@ void SuperResPage::refreshDeviceUi()
 
     const QString now = device_->currentData().toString();
     if (deviceUsable(now)) {
-        device_->setToolTip(SuperResPage::tr("失败自动回 CPU"));
+        device_->setToolTip(SuperResPage::tr("失败自动降到下一档，最后回 CPU"));
     } else {
         device_->setToolTip(SuperResPage::tr("不可用：%1").arg(
             deviceBlocked_.value(now, SuperResPage::tr("未检测到 DirectML GPU"))));
     }
     updateEnvLabel();
+}
+
+// 选中的档位到底会不会跑在 GPU 上：点名项看自己，汇总档（自动/仅独显/仅核显）看本机有没有可用显卡。
+bool SuperResPage::deviceRunsOnGpu(const QString &device) const
+{
+    if (device == QStringLiteral("cpu"))
+        return false;
+    if (device.startsWith(QLatin1String("dml:")))
+        return deviceUsable(device);
+    for (int i = 0; i < device_->count(); ++i) {
+        const QString dev = device_->itemData(i).toString();
+        if (dev.startsWith(QLatin1String("dml:")) && deviceUsable(dev))
+            return true;
+    }
+    return false;
 }
 
 void SuperResPage::updateEnvLabel()
@@ -394,12 +437,16 @@ void SuperResPage::updateEnvLabel()
         return;
     }
     const QString dev = device_->currentData().toString();
-    const bool gpu = dev.startsWith(QLatin1String("dml")) && deviceUsable(dev);
+    const bool gpu = deviceRunsOnGpu(dev);
     envStatusLabel_->setText(SuperResPage::tr("引擎就绪 · %1")
                            .arg(!dmlProbed_ ? SuperResPage::tr("检测 GPU…")
                                             : (gpu ? SuperResPage::tr("GPU 推理")
                                                    : SuperResPage::tr("CPU 推理"))));
     QString tip = envTip_;
+    // 「模型实际跑在哪」：最近一次建会话的结果（每个模型可以各自落在不同设备上）
+    const QString used = lastUsedDevice();
+    if (!used.isEmpty())
+        tip += QStringLiteral("\n") + SuperResPage::tr("上次推理：%1 · %2").arg(used, lastUsedEp());
     if (dmlProbed_ && !deviceBlocked_.value(dev).isEmpty())
         tip += QStringLiteral("\n") + SuperResPage::tr("GPU 不可用：%1").arg(deviceBlocked_.value(dev));
     envStatusLabel_->setToolTip(tip);

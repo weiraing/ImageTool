@@ -8,13 +8,16 @@
 namespace algo {
 
 // Qt 自带的图片插件缺少 WebP/TIFF/PSD，这里用静态编入的 libwebp 和自研的
-// TiffPsdCodec 补齐读写能力。其余格式一律走 Qt 原生路径。
+// TiffPsdCodec 补齐读写能力；HEIC/HEIF 用静态链接的 libheif+libde265（只解码不编码）。
+// 其余格式一律走 Qt 原生路径。
 bool isWebp(const QString &path);
 bool isTiff(const QString &path);
+bool isHeic(const QString &path);
 bool isPsd(const QString &path);
 
 QImage loadImage(const QString &path);
-// 只量尺寸不解码像素：Qt 格式走 QImageReader 头解析；webp 走 WebPGetInfo；tiff 退回整图解码；都失败 → 无效 QSize。
+// 只量尺寸不解码像素：Qt 格式走 QImageReader 头解析；webp 走 WebPGetInfo；heic 只解析容器 box；
+// tiff 退回整图解码；都失败 → 无效 QSize。
 // 给「列表尺寸列 / 统一宽高基准」这类只关心宽高的调用点用 —— 别拿它当读图。
 QSize imageSize(const QString &path);
 QImage loadThumbnail(const QString &path, const QSize &max);
@@ -22,7 +25,7 @@ QImage loadThumbnail(const QString &path, const QSize &max);
 QImage loadImageScaled(const QString &path, const QSize &max);
 QByteArray encodeWebp(const QImage &img, int quality, bool lossless);
 bool saveImage(const QImage &img, const QString &path, int quality = -1,
-               bool lossless = false);
+               bool lossless = false, bool progressive = false);
 // 按「文件大小上限(KB)」二分降质：返回能装进上限的最高 JPEG 质量。maxKb<=0 → 100；
 // 连质量 1 都装不进（噪声图/上限太小）→ 返回 1（上限尽力而为）。
 int encodeQualityForLimit(const QImage &img, int maxKb);

@@ -1,13 +1,14 @@
 #include "features/edit/Sam.h"
 
-#include "features/superres/Onnx.h"
+#include "infer/OnnxSession.h"
+#include "onnxruntime_c_api.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
 
 #include <cstring>
+#include <vector>
 
-#include "onnxruntime_c_api.h"
 
 namespace edit {
 
@@ -211,6 +212,24 @@ bool SamEngine::ready() const
     return enc_ && enc_->ok() && dec_ && dec_->ok();
 }
 
+void SamEngine::releaseCache()
+{
+    std::vector<float>().swap(embedding_);
+    std::vector<float>().swap(highRes0_);
+    std::vector<float>().swap(highRes1_);
+    srcKey_ = 0;
+    srcSize_ = QSize();
+}
+
+void SamEngine::releaseSessions()
+{
+    enc_.reset();
+    dec_.reset();
+    encFp16_ = false;
+    decFp16_ = false;
+    releaseCache();
+}
+
 bool SamEngine::load(const QString &modelDir)
 {
     error_.clear();
@@ -218,11 +237,7 @@ bool SamEngine::load(const QString &modelDir)
     dec_.reset();
     encFp16_ = false;
     decFp16_ = false;
-    embedding_.clear();
-    highRes0_.clear();
-    highRes1_.clear();
-    srcKey_ = 0;
-    srcSize_ = QSize();
+    releaseCache();
 
     // SAM2 优先（精度更好），MobileSAM 回落保底；文件对不齐就往后备走。
     const QString enc2Path = modelDir + QStringLiteral("/sam2_encoder.onnx");
@@ -243,10 +258,10 @@ bool SamEngine::load(const QString &modelDir)
         backend_ = Backend::MobileSam;
     }
 
-    enc_ = std::make_unique<superres::OnnxSession>();
-    dec_ = std::make_unique<superres::OnnxSession>();
-    if (!superres::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
-        error_ = superres::OnnxSession::lastError();
+    enc_ = std::make_unique<infer::OnnxSession>();
+    dec_ = std::make_unique<infer::OnnxSession>();
+    if (!infer::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
+        error_ = infer::OnnxSession::lastError();
         enc_.reset();
         dec_.reset();
         return false;
@@ -302,10 +317,10 @@ bool SamEngine::setImage(const QImage &img)
         std::vector<uint16_t> chw16;
         const void *encData = chw.data();
         if (encFp16_) {
-            chw16 = superres::OnnxSession::halfEncode(chw);
+            chw16 = infer::OnnxSession::halfEncode(chw);
             encData = chw16.data();
         }
-        superres::OnnxSession::TensorDesc in;
+        infer::OnnxSession::TensorDesc in;
         in.name = "image";
         in.shape = {1, 3, kSam2Size, kSam2Size};
         in.dtype = encFp16_ ? ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16
@@ -348,7 +363,7 @@ bool SamEngine::setImage(const QImage &img)
             }
         }
 
-        superres::OnnxSession::TensorDesc in;
+        infer::OnnxSession::TensorDesc in;
         in.name = "input";
         in.shape = {1, 3, kModelH, kModelW};
         in.dtype = ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8;
@@ -388,7 +403,7 @@ QImage SamEngine::segment(const QVector<QPoint> &pts, const QVector<int> &labels
 
     const int n = pts.size();
     const size_t nPts = size_t(n);
-    std::vector<superres::OnnxSession::TensorDesc> feeds;
+    std::vector<infer::OnnxSession::TensorDesc> feeds;
     const int kFloat = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
     const int kInt64 = ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64;
 
@@ -405,10 +420,10 @@ QImage SamEngine::segment(const QVector<QPoint> &pts, const QVector<int> &labels
         const int embedDtype = decFp16_ ? ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 : kFloat;
         std::vector<uint16_t> e16, h016, h116, c16;
         if (decFp16_) {
-            e16 = superres::OnnxSession::halfEncode(embedding_);
-            h016 = superres::OnnxSession::halfEncode(highRes0_);
-            h116 = superres::OnnxSession::halfEncode(highRes1_);
-            c16 = superres::OnnxSession::halfEncode(coords);
+            e16 = infer::OnnxSession::halfEncode(embedding_);
+            h016 = infer::OnnxSession::halfEncode(highRes0_);
+            h116 = infer::OnnxSession::halfEncode(highRes1_);
+            c16 = infer::OnnxSession::halfEncode(coords);
         }
         const void *pEmbed = decFp16_ ? static_cast<const void *>(e16.data()) : embedding_.data();
         const void *pH00 = decFp16_ ? static_cast<const void *>(h016.data()) : highRes0_.data();

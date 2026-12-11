@@ -114,7 +114,6 @@ void TextShapeDialog::buildUi()
     // 原版把这一行**居中**放、标签字号比别的字大一档、输入框只有 250 物理像素宽（不铺满整行）
     textEdit_ = new QLineEdit(params_.shapeText);
     textEdit_->setAccessibleName(tr("形状文字"));
-    textEdit_->setToolTip(tr("要铺成形状的文字"));
     textEdit_->setFixedWidth(170);
 
     auto *topLabel = new QLabel(tr("文字："));
@@ -143,7 +142,6 @@ void TextShapeDialog::buildUi()
 
     fontCombo_ = new QFontComboBox;
     fontCombo_->setAccessibleName(tr("文字字体"));
-    fontCombo_->setToolTip(tr("文字形状用的字体"));
     ParamCard::hugContents(fontCombo_);
     {
         QFont f;
@@ -185,7 +183,7 @@ void TextShapeDialog::buildUi()
     spacingSlider_->setRange(0, limits::kTextSpacingMax);
     spacingSlider_->setValue(qBound(0, params_.textSpacing, int(limits::kTextSpacingMax)));
     spacingSlider_->setAccessibleName(tr("文字间距"));
-    spacingSlider_->setToolTip(tr("字与字之间的空档（0 最紧、%1 最松）").arg(limits::kTextSpacingMax));
+    spacingSlider_->setToolTip(tr("0 最紧，%1 最松").arg(limits::kTextSpacingMax));
 
     spacingValueLabel_ = new QLabel;
     spacingValueLabel_->setObjectName(QStringLiteral("Hint"));
@@ -198,7 +196,7 @@ void TextShapeDialog::buildUi()
     verticalCheck_ = new QCheckBox(tr("垂直文本"));
     verticalCheck_->setChecked(params_.textVertical);
     verticalCheck_->setAccessibleName(tr("垂直文本"));
-    verticalCheck_->setToolTip(tr("文字竖着排：一个字一行，自上而下"));
+    verticalCheck_->setToolTip(tr("一个字一行，自上而下"));
 
     auto *optPage = new QWidget;
     {
@@ -227,12 +225,11 @@ void TextShapeDialog::buildUi()
     symbolList_->setSpacing(0);
     symbolList_->setSelectionMode(QAbstractItemView::SingleSelection);
     symbolList_->setAccessibleName(tr("符号表"));
-    symbolList_->setToolTip(tr("双击字符加入文字"));
+    symbolList_->setToolTip(tr("双击加入"));
 
     auto *insertBtn = new QPushButton(tr("插入"));
     insertBtn->setMinimumWidth(96);
     insertBtn->setAccessibleName(tr("插入符号"));
-    insertBtn->setToolTip(tr("把选中字符加进「文字」"));
 
     auto *symPage = new QWidget;
     {

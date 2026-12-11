@@ -3,7 +3,7 @@
 #include "app/ParamBinder.h"
 #include "features/docclean/DocDetect.h"
 #include "features/docclean/DocPipeline.h"
-#include "ui/WorkbenchPage.h"
+#include "ui/SidebarPage.h"
 
 #include <QFuture>
 #include <QFutureWatcher>
@@ -15,7 +15,6 @@
 #include <QVariant>
 
 #include <atomic>
-#include <memory>
 #include <memory>
 
 class CanvasInfoBar;
@@ -31,9 +30,9 @@ class QTimer;
 
 namespace ui { class OutputCard; }   // 五页共用的「输出卡」深模块（src/ui/widgets/OutputCard.h）
 
-// 文档漂白与矫正（PictureCleaner 功能复刻）：两页参数卡（调整矫正 / 输出）+ 单画布工作区，动作集中在右上操作区。
+// 文档漂白与矫正（PictureCleaner 功能复刻）：SidebarPage 通用版式 —— 左列「上工作区 / 下图片列表」+ 右参数区（单页签 + 卡片列）。
 // 二次裁剪始终从未裁切原图重新开始（crop 不由本页入口产生）。
-class DocCleanPage : public WorkbenchPage
+class DocCleanPage : public SidebarPage
 {
     Q_OBJECT
 
@@ -99,7 +98,7 @@ private:
     void pushUndo();
     void undoEdit();
     void redoEdit();
-    void cancelCrop();                 // 裁切编辑中「取消」：不写回 item
+    void cancelCrop();                 // 裁切编辑中 Esc = 取消：不写回 item 并回退快照（2026-11-28 起取消钮已并入「裁剪」开关）
     void setCropEditActive(bool editing);
     QString outputDir() const;
     QString outputPath(const Item &it) const;
@@ -112,9 +111,6 @@ private:
     void buildOutputCard();
     void buildFileCard();
     void buildActions();
-    // 操作区按钮提示随左栏「范围」变（当前图片 / 列表全部）。
-    // 必须在 buildActions() 之后、files_ 已建好的前提下调。
-    void refreshActionTips();
 
     void setStatus(const QString &path, int status);
     void setBusy(bool running);
@@ -146,15 +142,16 @@ private:
     bool resultShown_ = false;
     bool baseEditing_ = false;
     bool cropEditing_ = false;
-    // 编辑态：裁剪(checked) 作为收笔出口恒启用；确认/取消启用；橡皮置灰（进裁剪会自动退橡皮）。
-    // 插入顺序即显示顺序（addHeadWidget 按调用次序）。
-    QPushButton *cancelCropBtn_ = nullptr;
+    // 编辑态：裁剪(checked) 作为取消出口恒启用；确认启用；橡皮置灰（进裁剪会自动退橡皮）。
+    // 裁剪与取消裁剪 2026-11-28 合并成一颗开关钮（点亮进裁剪、再点/Esc 取消），取消钮撤掉。
     QPushButton *finishCropBtn_ = nullptr;
     QPushButton *eraserBtn_ = nullptr;
     bool erasing_ = false;
     int eraserRadius_ = 30;
     QList<EditSnapshot> undoStack_, redoStack_;
-    bool cancelingCrop_ = false;
+    // 「确认裁剪」经 onFinishCrop → setChecked(false) 的回弹分支写回四边形时的标记；
+    // 其余回弹（再点「裁剪」/ Esc）= 取消。
+    bool savingCrop_ = false;
 
     QSlider *contrast_ = nullptr;
     QSlider *gamma_ = nullptr;
@@ -164,9 +161,7 @@ private:
 
     QCheckBox *autoQuant_ = nullptr;
     QCheckBox *sharpen_ = nullptr;
-    QCheckBox *grayEnh_ = nullptr;
     QSlider *grayEnhStrength_ = nullptr;
-    QCheckBox *reduceNoise_ = nullptr;
     QSlider *reduceNoiseStrength_ = nullptr;
 
     QComboBox *bleachAlgo_ = nullptr;
@@ -188,8 +183,6 @@ private:
     std::unique_ptr<ui::OutputCard> outCard_;
 
     // 操作区：第一行「保存」独占，第二行「打印 | 批处理」等分两列 + 参数重置（不设「停止」：批量中断走 Esc）。
-    // ⚠️ range_ 是左栏图片列表标题行共享下拉的别名（非本页新建），只有指向 + 覆盖 tooltip 两件事在这里发生。
-    QComboBox *range_ = nullptr;
     QPushButton *saveBtn_ = nullptr;
     QPushButton *batchBtn_ = nullptr;
 

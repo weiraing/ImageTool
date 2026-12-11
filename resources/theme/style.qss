@@ -18,55 +18,44 @@ font-size: 12px;
 }
 QMainWindow, QDialog { background: {{window}}; }
 
-/* ---------- 左侧导航 ---------- */
+/* ---------- Left module rail (icon only) ---------- */
 #Sidebar {
 background: {{sidebar}};
 border-right: 1px solid {{border}};
 }
-#Brand { background: transparent; }
-#BrandMark {
-background: transparent;
-border: none;
-}
-#BrandTitle {
-font-size: 13px;
-font-weight: 700;
-color: {{text}};
-background: transparent;
-}
-#BrandSub {
-font-size: 10px;
-color: {{muted}};
-background: transparent;
-}
-#NavSection {
-font-size: 10px;
-color: {{muted}};
-background: transparent;
-padding-left: 8px;
-letter-spacing: 1px;
-}
-#NavFooter {
-font-size: 10px;
-color: {{muted}};
-background: transparent;
-padding: 0 8px;
-}
 QPushButton[navItem="true"] {
-text-align: left;
-padding: 7px 10px 7px 11px;
+text-align: center;
+padding: 0;
 border: none;
-border-left: 3px solid transparent;
-border-radius: 7px;
+border-radius: 10px;
 background: transparent;
-font-size: 12px;
-color: {{text}};
+min-height: 40px;
+max-height: 40px;
+min-width: 40px;
+max-width: 40px;
 }
 QPushButton[navItem="true"]:hover { background: {{hover}}; }
-QPushButton[navItem="true"]:checked {
-background: {{accentSoft}};
-border-left: 3px solid {{accent}};
-color: {{accentHover}};
+QPushButton[navItem="true"]:checked { background: {{accentSoft}}; }
+QPushButton[navItem="true"]:checked:hover { background: {{accentSoft}}; }
+QPushButton[navItem="true"]:pressed { background: {{borderStrong}}; }
+/* navFlyout: button and flyout share one capsule background */
+QPushButton[navItem="true"][navFlyout="true"] { background: {{hover}}; }
+QPushButton[navItem="true"][navFlyout="true"]:checked { background: {{accentSoft}}; }
+
+/* ---------- Hover name flyout: right half of the same capsule ---------- */
+#NavFlyout {
+background: {{hover}};
+border: none;
+border-top-left-radius: 0px;
+border-top-right-radius: 10px;
+border-bottom-right-radius: 10px;
+border-bottom-left-radius: 0px;
+}
+#NavFlyout[navActive="true"] { background: {{accentSoft}}; }
+#NavFlyoutText {
+background: transparent;
+color: {{text}};
+font-size: 13px;
 font-weight: 600;
 }
 
@@ -110,13 +99,58 @@ outline: none;
 font-size: 12px;
 padding: 2px;
 }
+/* 图像处理页的图片列表：与超分预览画布同色，列表态/预览态左列一个底色 */
+#PhotoList[canvasBg="true"] { background: {{canvas}}; }
+/* 超分页底部紧凑条：上下不留 padding，让一行缩略图贴着边框 */
+#PhotoList[compact="true"] { padding: 0px; }
 #PhotoList::item { padding: 3px 4px; border-radius: 0px; }
-#PhotoList::item:hover { background: {{hover}}; }
-#PhotoList::item:selected { background: {{accentSoft}}; color: {{accentHover}}; }
+/* 列表视图隔行底色：斑马纹给出条目感；悬停/选中写在后面盖住它。 */
+#PhotoList::item:alternate { background: {{zebra}}; }
+#PhotoList::item:hover { background: rgba(0, 0, 0, 14); }
+/* 选中只换背景：缩略图与标题颜色都保持原样（图像处理页卡片同样口径）。 */
+#PhotoList::item:selected { background: {{accentSoft}}; }
 /* 列表为空时中间那句「把照片拉到这里」：控件已设鼠标穿透，这里只管观感 */
 #PhotoEmpty { color: {{muted}}; font-size: 12px; background: transparent; }
 /* 工具条右端的「N 照片」 */
 #PhotoCount { color: {{secondary}}; font-size: 11px; background: transparent; }
+/* 紧凑标题行的工具钮（超分页把列表当底部横条的口径）：无外轮廓的纯图标，
+   悬停浅底；「清除列表」也走这套（图标化后 accessibleName 仍是门禁契约名）。
+   ⚠️ 必须排在 [inHead] 之后 —— 两层都钉 min/max-height，谁后写谁生效。 */
+QPushButton[flatHead="true"] {
+background: transparent;
+border: none;
+border-radius: 5px;
+padding: 0px;
+min-height: 22px;
+max-height: 22px;
+}
+/* 悬停/按下（2026-11-29 重调）：原 {{hover}}(#F0F1F4) 在操作带 #F4F5F6 底上几乎不可见，
+   唯一变化是基础规则带进来的文字变蓝（图标不变色，观感突兀）。改走 accentSoft 蓝底、
+   文字稳定主色；按下再深一档 accentSoftDeep（#C9DBFB，明显深于悬停，点击有反馈）。accent=true 的实底键（确认处理）走
+   自己的 accent:hover/pressed（特异性同级但排在后面），不受这里影响。 */
+QPushButton[flatHead="true"]:hover { background: {{accentSoft}}; color: {{text}}; }
+QPushButton[flatHead="true"]:pressed { background: {{accentSoftDeep}}; color: {{text}}; }
+QPushButton[flatHead="true"]:disabled { background: transparent; }
+/* 超分页顶部操作带的两颗文字键：标题行加高到 40 后放大一档（28 高、13px 字），
+   扁平样式沿用同款，只补左右内边距让文字不贴边。 */
+#SidebarActionHead QPushButton[flatHead="true"] {
+padding: 0px 10px;
+min-height: 28px;
+max-height: 28px;
+font-size: 13px;
+}
+/* 标题行中间的上一张/下一张：比其余图标键大一号，30px 内容高 + 32px 外框。 */
+#PhotoListSwitch {
+min-height: 30px;
+max-height: 30px;
+padding: 0px;
+border: none;
+border-radius: 5px;
+background: transparent;
+}
+/* 按键之间的白色竖线：独立 1px 元素、与按键等高（用户 2026-11-24 口径：
+   「白色竖线就是一个按键」—— 不做进按钮边框里，行背景是灰底、白线才看得见） */
+#HeadSep { background: {{surface}}; }
 /* 标题行右端的「范围」下拉（当前图片 / 列表全部）。
    ⚠️ 高度必须与 Theme::kHeadButtonHeight 一致 —— 这一行里所有控件的顶边、底边都要齐。
       2026-10-08 定的是 20（当时 kHeadButtonHeight = 20），2026-10-30 统一到 24 之后
@@ -140,9 +174,17 @@ font-size: 11px;
 font-weight: 600;
 color: {{secondary}};
 background: transparent;
-padding: 0 2px;
+/* 四边内边距由 CanvasPane::setHeadVShift 在代码里钉住；这里不再写 padding，
+   否则 polish 会跟代码互相覆盖，切页后标题墨迹上下差 1px（见 2026-12-02）。 */
 }
 #Hint { font-size: 11px; color: {{muted}}; background: transparent; }
+#ImProcessFileName { font-size: 12px; font-weight: 600; color: {{text}}; background: transparent; }
+/* 图像处理页底部信息展示区：与上面那条图片列表标题行（窗口灰）分层 ——
+   信息区是「内容面」用白底，顶边一条分隔线把两段切开，不然两段灰底连成一片分不出边界。 */
+#ImProcessInfo {
+background: {{surface}};
+border-top: 1px solid {{border}};
+}
 /* 参数行里「左右各一半」用的半栏容器：只负责布局，不能把全局 QWidget 的灰底画出来 */
 #RowHalf { background: transparent; }
 /* 「只负责布局的裸行容器」统一挂这个 —— **凡是在白色卡片/面板上自己 new QWidget 拼一行，
@@ -153,6 +195,8 @@ padding: 0 2px;
    （SuperResPage.cpp 的 makeParamRow）。
    ⚠️ 与 #RowHalf 的区别只是**布局语义**（那个专指「左右严格对半」的栏），底色规则完全相同。 */
 #ActionRow { background: transparent; }
+/* 标题行等宽钮位容器：同 #ActionRow，别让全局 QWidget 给它刷灰底。 */
+#HeadButtonSlot { background: transparent; }
 #EmptyHint {
 font-size: 12px;
 color: {{muted}};
@@ -397,8 +441,9 @@ border-color: {{border}};
 color: {{muted}};
 }
 
-/* 可切换的次级按钮（画布标题行右端的「网格」开关）：
-   勾选态用强调色底 + 白字，一眼能看出开没开 —— QPushButton 默认没有
+/* 可切换的次级按钮（画布标题行右端的「网格」图标开关钮等）：
+   勾选态用强调色底（文字钮白字 / 图标钮白图标，图标换色走
+   ui::paintIconOnState），一眼能看出开没开 —— QPushButton 默认没有
    :checked 外观（基础规则与勾选态完全一样，等于没有状态反馈）。
    同样排在基础规则之后，靠「属性选择器 + 伪类」的特异性覆盖 :hover / :pressed。 */
 QPushButton[toggle="true"]:checked {
@@ -415,6 +460,83 @@ background: {{accentPressed}};
 border-color: {{accentPressed}};
 }
 
+/* 抠图编辑卡（bgsub 网站同款）：方法大按钮图标上/文字下，形状分段钮；勾选态强调色底。 */
+QToolButton#EditMethodBtn {
+background: {{surface}};
+border: 1px solid {{border}};
+border-radius: 6px;
+padding: 4px;
+color: {{text}};
+}
+QToolButton#EditMethodBtn:hover { border-color: {{accent}}; }
+QToolButton#EditMethodBtn:checked { background: {{accent}}; border-color: {{accent}}; color: #FFFFFF; }
+QToolButton#EditMethodBtn:checked:hover { background: {{accentHover}}; border-color: {{accentHover}}; }
+QToolButton#EditMethodBtn:disabled { color: {{muted}}; }
+QToolButton#EditShapeBtn {
+background: {{surface}};
+border: 1px solid {{border}};
+border-radius: 4px;
+padding: 2px 8px;
+color: {{text}};
+}
+QToolButton#EditShapeBtn:checked { background: {{accent}}; border-color: {{accent}}; color: #FFFFFF; }
+QToolButton#EditShapeBtn:checked:hover { background: {{accentHover}}; border-color: {{accentHover}}; }
+QToolButton#EditShapeBtn:disabled { background: {{window}}; border-color: {{border}}; color: {{muted}}; }
+QToolButton#EditShapeBtn:checked:disabled { background: {{borderStrong}}; border-color: {{borderStrong}}; color: {{surface}}; }
+/* 预览标题行右端的透镜/滑块视图切换：26px 纯图标，勾选态强调色底白图标。 */
+QToolButton#ViewModeBtn {
+background: transparent;
+border: none;
+border-radius: 5px;
+padding: 0px;
+}
+/* 悬停/按下（2026-11-29 与图片列表工具钮同语言）：accentSoft 蓝底、按下深一档；
+   勾选态仍是强调色实底（checked:hover 深一档），不受悬停灰底影响。 */
+QToolButton#ViewModeBtn:hover { background: {{accentSoft}}; }
+QToolButton#ViewModeBtn:pressed { background: {{accentSoftDeep}}; }
+QToolButton#ViewModeBtn:checked { background: {{accent}}; }
+QToolButton#ViewModeBtn:checked:hover { background: {{accentHover}}; }
+QToolButton#ViewModeBtn:checked:pressed { background: {{accentPressed}}; }
+/* 图像处理页对比视图钮的置灰态：无预览时图标走 iconDual 灰图，勾选底改浅灰。 */
+QToolButton#ViewModeBtn[dimWhenDisabled="true"]:disabled { background: transparent; }
+QToolButton#ViewModeBtn[dimWhenDisabled="true"]:checked:disabled { background: {{border}}; }
+/* 预览标题行的平底图标钮（QPushButton 版，与 ViewModeBtn 同观感）：马赛克「网格」、
+   证件照旋转三钮+撤销/重做、画布「适应窗口 / 1:1」。2026-11-28 与超分标题行统一 ——
+   原先是 iconButton 的描边框风格，与 ViewModeBtn 的无边框悬停底混在一行不协调。
+   尺寸/图标在代码里钉 30×30 / 20px；这类钮都不挂 inHead（进 40 行的都包在 ActionRow
+   容器里，容器吃 addHeadWidget 的行高，钮自己保持 30）。 */
+QPushButton[viewBtn="true"] {
+background: transparent;
+border: none;
+border-radius: 5px;
+padding: 0px;
+min-height: 30px;
+max-height: 30px;
+}
+QPushButton[viewBtn="true"]:hover { background: {{accentSoft}}; }
+QPushButton[viewBtn="true"]:pressed { background: {{accentSoftDeep}}; }
+QPushButton[viewBtn="true"]:checked { background: {{accent}}; }
+QPushButton[viewBtn="true"]:checked:hover { background: {{accentHover}}; }
+QPushButton[viewBtn="true"]:checked:pressed { background: {{accentPressed}}; }
+/* 尺寸调节卡宽高之间的「保持宽高比」小方钮：22px 与同行数字框等高，勾选态浅蓝底 +
+   图标转强调色（颜色由 MonoIconStateFilter 管）。 */
+QPushButton#AspectLock {
+background: transparent;
+border: none;
+border-radius: 4px;
+padding: 0px;
+min-width: 22px;
+max-width: 22px;
+min-height: 22px;
+max-height: 22px;
+}
+QPushButton#AspectLock:hover { background: {{accentSoft}}; }
+QPushButton#AspectLock:pressed { background: {{accentSoftDeep}}; }
+QPushButton#AspectLock:checked { background: {{accentSoft}}; }
+QPushButton#AspectLock:checked:hover { background: {{accentSoftDeep}}; }
+/* 百分比档用不到宽高：勾着的比例钮不该看着还是「开」的 */
+QPushButton#AspectLock:checked:disabled { background: transparent; }
+
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
 background: {{surface}};
 border: 1px solid {{borderStrong}};
@@ -426,6 +548,11 @@ selection-background-color: {{accent}};
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: {{accent}}; }
 /* 带单位数字框按 objectName 压内衬：外框不变，省下的宽度给数字；无单位框仍 5px。 */
 QSpinBox#UnitSpin, QDoubleSpinBox#UnitSpin { padding: 0px 1px; }
+
+/* 参数卡里与按钮/下拉同行的数值框：内容区锁 22，外框 24（按钮/下拉同高）。 */
+QSpinBox#RowSpin, QDoubleSpinBox#RowSpin {
+min-height: 22px; max-height: 22px;
+}
 
 /* ⚠️ 禁用态必须**显式**写出来：上面基础规则里的 background: {{surface}} 是固定值，
    QStyleSheetStyle 对 :disabled 照用不误，Qt 调色板里的 Disabled 组根本轮不到 ——
@@ -463,6 +590,22 @@ QComboBox::drop-down { width: 16px; border: none; background: transparent; }
 QComboBox::down-arrow { image: {{arrowDown}}; width: 10px; height: 10px; }
 QComboBox QAbstractItemView { border: 1px solid {{border}}; border-radius: 5px; padding: 2px; }
 
+/* 右键菜单：圆角；菜单本身不留左右 padding，条目左右各 2px margin + 8px padding —— 最长文字撑宽后两侧等距且不过宽 */
+QMenu {
+background: {{surface}};
+border: 1px solid {{borderStrong}};
+border-radius: 8px;
+padding: 3px 0px;
+}
+QMenu::item {
+background: transparent;
+padding: 6px 6px;
+margin: 0px 2px;
+border-radius: 5px;
+}
+QMenu::item:selected { background: {{accentSoft}}; color: {{accentHover}}; }
+QMenu::separator { height: 1px; background: {{border}}; margin: 3px 10px; }
+
 /* ⚠️ 「框内右侧小字淡化单位」（ui::attachUnitSuffix）**不在这里定颜色**。
    实测挂在 QComboBox / QAbstractSpinBox 底下的 QLabel 收不到全局样式表里的 ID 选择器 ——
    `#UnitSuffix` / `QLabel#UnitSuffix` 都不命中（`QComboBox QLabel` 这类后代选择器也不命中），
@@ -482,6 +625,16 @@ background: transparent;
 }
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow,
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { width: 0px; height: 0px; }
+
+/* ⚠️ 数字框**内部那个 QLineEdit** 是裸 QLineEdit，会再吃一遍上面 `QLineEdit{padding:0 5px;
+   border:1px solid}` —— 数字框自身 5px 内衬之外又缩 12px，于是 ParamCard::hugSpin 按
+   「上限字数 + 16px」算出的宽度实际只够画两位：「颜色数 256」被画成「25」（末位静默裁掉，
+   2026-12-07 截图发现）。内衬只归数字框自己，内部行编辑全部归零。 */
+QSpinBox QLineEdit, QDoubleSpinBox QLineEdit {
+padding: 0px;
+border: none;
+background: transparent;
+}
 
 /* min-height 撑起整行高度（见上面 QPushButton 处说明）。 */
 QCheckBox, QRadioButton { spacing: 4px; background: transparent; min-height: 24px; }
@@ -528,6 +681,14 @@ border-radius: 8px;
 image: {{radioDot}};
 }
 QRadioButton::indicator:disabled { border-color: {{border}}; background: {{window}}; border-radius: 8px; }
+/* 勾选+禁用：:disabled 只管到边框/底色，image 仍留在 :checked 上 ⇒ 禁用时还是满对比度 accent 圆点。
+   与复选框同口径补一条，换成 45% 透明的灰点。 */
+QRadioButton::indicator:checked:disabled {
+border: 1px solid {{border}};
+background: {{window}};
+border-radius: 8px;
+image: {{radioDotDisabled}};
+}
 QLabel { background: transparent; }
 
 /* 卡片内的分组细线（ParamCard::addSeparator）：外套容器负责上下留白，线本身只占 1px。
@@ -602,73 +763,11 @@ max-height: 22px;
 padding-top: 0px;
 padding-bottom: 0px;
 }
-
-/* 画布标题行里的进度条（CanvasPane::progressBar）。
-   上面那条基础规则写死了 `height: 6px`，会盖掉代码里的 setFixedHeight ——
-   而这一行的高度是 Theme::kHeadButtonHeight（24，与「适应窗口 / 1:1」同高），进度条得跟着，
-   否则缩成细细一条、和旁边的按钮明显不搭。
-   ⚠️ 改这个数要连 Theme::kHeadButtonHeight 一起改，两处必须相等。
-   ⚠️ 属性选择器的特异性高于裸类型选择器，排在这后面就能覆盖，不用 !important。 */
-QProgressBar[inHead="true"] {
-height: 24px;
-border-radius: 6px;
-/* 轨道比基础规则再浅一档：这一行是浅灰底，轨道太深会像第三个按钮 */
-background: #E7E9ED;
-font-size: 11px;
-}
-QProgressBar[inHead="true"]::chunk { border-radius: 5px; }
-/* 进度值画在**条内居中**（2026-11-08 用户要求）。⚠️ 文字不是这里画的：
-   样式只给文字一种颜色，深字压蓝 chunk / 白字压浅轨道总有一头看不清 ——
-   CanvasPane 的 HeadProgressBar::paintEvent 分两遍裁剪绘制（填充段白字、轨道段深字）。 */
-
-/* ---------- 画布窗格标题行的开关（实时预览 / 网格 等）----------
-   与「适应窗口」图标按钮同款：边框 + 底色（用户要求：凡是图片上/旁边的
-   功能按键都要有边界和底色）。选中态用强调色描边与字色。 */
-QCheckBox[inHead="true"] {
-background: {{surface}};
-border: 1px solid {{borderStrong}};
-border-radius: 5px;
-padding: 0px 8px;
-min-height: 18px;
-spacing: 0px;
-/* 去掉 Qt 默认的虚线焦点框：外面已经有一圈圆角边框，再套一层虚线很脏
-   （启动时焦点落在第一个开关上，那个虚线框会一直挂在那儿）。
-   焦点改由下面的 :focus 描边表达，键盘用户照样看得见。 */
-outline: none;
-}
-/* ⚠️ indicator 必须**同时**写 width/height 和 border/background 三样。
-   只写 `width: 0; height: 0;`（原来的写法）时，QStyleSheetStyle 会把绘制
-   转交原生样式，而原生样式拿到的是一个塌成 0 宽的子控件矩形 —— 它照样在
-   那个位置上画出一个复选框方框，正好**压在第一个字上**
-   （症状：「对比原图」的「对」上叠着一个深色小方框，看起来像渲染花了）。
-   补上 border/background 之后由样式表自己画（0×0、无边框、透明 = 什么都不画），
-   才不会落到原生分支去。 */
-QCheckBox[inHead="true"]::indicator {
-width: 0px; height: 0px;
-margin: 0px;
-border: none;
-background: transparent;
-}
-QCheckBox[inHead="true"]:hover { border-color: {{accent}}; }
-QCheckBox[inHead="true"]:focus { border-color: {{accent}}; }
-QCheckBox[inHead="true"]:checked {
-/* 勾选态给个浅蓝底 + 强调描边：光换字色的话，一眼看不出开没开
-   （指示器已被压成 0 宽，没有对勾可看）。
-   不学 QPushButton[toggle] 的「实心蓝底 + 白字」—— 那套是给「网格 / 实时预览」
-   这类模式开关的，压在进度条旁边会和填充块抢视觉。
-   ⚠️ 不加 font-weight: 600。这枚 chip 没有固定宽度，字一粗整枚就变宽，
-      它右边的进度条与两个按钮会跟着左右挪几个像素 —— 每勾一次抖一下。
-      状态已经由底色 + 描边 + 字色三重表达，不需要再加粗。 */
-background: {{accentSoft}};
-color: {{accentHover}};
-border-color: {{accent}};
-}
-/* 禁用态（超分页没跑出产物时「对比原图」不可点）：
-   不加这条会和可用态一模一样，用户不知道「为什么点不了」。 */
-QCheckBox[inHead="true"]:disabled {
-background: {{window}};
-border-color: {{border}};
-color: {{muted}};
+/* 图片列表标题行加高后（40px），行内工具键放大一档：28×28、图标 24。
+   必须排在 [inHead] 之后 —— 两层都钉 min/max-height，谁后写谁生效。 */
+QPushButton[bigHead="true"] {
+min-height: 28px;
+max-height: 28px;
 }
 
 /* ---------- 图像编辑页（三区重构：工具标签栏 / 画布 / 工具控制区）----------
@@ -680,7 +779,7 @@ color: {{muted}};
    参考软件那一栏是 57×48 的图标按钮 + 渐变蓝底；这里改成项目配色（白底 + 下边框），
    但保留「标签大、图标在上文字在下」的观感 —— 这是它区别于普通功能按钮的地方。
    电子印章页（SealPage）也改用了这套三区骨架，顶栏 #SealToolBar 同享这一条。 */
-#EditToolBar, #SealToolBar {
+#EditToolBar, #SealToolBar, #ImProcessToolBar {
 background: {{surface}};
 border-bottom: 1px solid {{border}};
 }
@@ -712,7 +811,7 @@ color: {{muted}};
 }
 
 /* ② 画布标题行下方的「常驻便捷小工具条」：一排紧凑的图标按钮 */
-#EditMiniBar {
+#EditMiniBar, #ImProcessQueueBar {
 background: {{surface}};
 border-bottom: 1px solid {{border}};
 }
@@ -761,14 +860,22 @@ qproperty-alignment: "AlignRight | AlignVCenter";
      · QStackedWidget（各工具的子功能页容器）命中全局 `QWidget{background:{{window}}}`；
      · ParamCard（QGroupBox）在本页里也压不住那条全局规则（实测卡内仍是 #F0F1F3）。
    本页是自建三区，不跟 WorkbenchPage 的「灰底 + 白卡」走，所以按编辑页自己的口径统一成白。 */
-#EditControlArea {
+#EditControlArea, #ImProcessControlArea, #SidebarControlArea {
 background: {{surface}};
 border-left: 1px solid {{border}};
 }
-#EditControlArea QStackedWidget, #EditControlArea QGroupBox { background: {{surface}}; }
+#EditControlArea QStackedWidget, #EditControlArea QGroupBox,
+#ImProcessControlArea QStackedWidget, #ImProcessControlArea QGroupBox,
+#SidebarControlArea QGroupBox { background: {{surface}}; }
+/* 参数页签内的滚动容器：跟随右栏白底，别让全局 QWidget 规则刷出灰边框/灰底。 */
+#SidebarControlArea QScrollArea { background: {{surface}}; border: none; }
+#SidebarControlArea QScrollArea > QWidget { background: transparent; }
+#ImProcessControlArea QScrollArea { background: {{surface}}; border: none; }
+#ImProcessControlArea QScrollArea > QWidget { background: transparent; }
 /* Cut 57：卡片外面那层「页」也是裸 QWidget，会被全局 `QWidget{background:{{window}}}`
    刷成灰底 ⇒ 卡片下面变成「白卡浮在灰地上」。这里钉回 surface，整列统一成白。 */
-#EditControlArea #EditControlPage { background: {{surface}}; }
+#EditControlArea #EditControlPage, #ImProcessControlArea #ImProcessControlPage,
+#SidebarControlArea #SidebarParamPage { background: {{surface}}; }
 
 /* 电子印章右栏（SealControlArea，Panel 风格固定宽卡）内部的参数页栈与滚动区
    同样别吃全局 QWidget 灰底 —— 透明叠在白卡上（与 EditControlArea 白底口径一致）。 */
@@ -793,12 +900,38 @@ QPushButton[sealTemplate="true"]:checked {
 border: 2px solid {{accent}};
 background: {{accentSoft}};
 }
-#EditControlTitle {
+#EditControlTitle, #ImProcessControlTitle {
 font-size: 12px;
 font-weight: 600;
 color: {{text}};
 background: transparent;
 padding: 0px 2px;
+}
+/* SidebarPage 右栏顶部操作带：与预览可见标题带、图片列表标题行同为 40px，同款灰底；
+   页面的主操作按钮以标题行扁平键样式并排放在这里。 */
+#SidebarActionHead {
+background: {{window}};
+border: none;
+}
+/* 右栏参数页签右端的参数重置：只留刷新图标，常态透明、悬停浅底。 */
+#SidebarResetTabBtn {
+background: transparent;
+border: none;
+border-radius: 4px;
+padding: 0px;
+}
+#SidebarResetTabBtn:hover { background: {{hover}}; }
+#SidebarResetTabBtn:pressed { background: {{accentSoft}}; }
+#SidebarResetTabBtn:disabled { background: transparent; }
+/* 右栏参数页签沿用证件照页那套全局 QTabBar 样式（白色圆角选中页 + 描边 +
+   强调色文字），只把纵向 padding 补到能填满 28px 的紧凑页签带（kSidebarTabBarHeight，
+   低于 40 标题行），避免选中页下方留灰缝。 */
+#SidebarParamTabs::pane {
+border-bottom: none;
+}
+#SidebarParamTabs QTabBar::tab {
+padding: 5px 12px;      /* 行高 28：5*2 + 内容 ≈ 28，页签带不露底隙 */
+min-height: 16px;       /* 内容盒钉 16：字体口径不同也恒填满 28 带（13px 文字时 tab=28） */
 }
 /* 这里原来还有 `#EditControlHint`（卡底那行 11px muted 说明文字）。
    2026-10-09 用户「取消红框信息显示」后，`controlHint_` 整个控件已删，规则一并去掉。 */
@@ -837,6 +970,8 @@ QSplitter::handle { background: {{window}}; }
 QSplitter::handle:horizontal { width: 8px; }
 QSplitter::handle:vertical { height: 8px; }
 QSplitter::handle:hover { background: {{accentSoft}}; }
+/* 图片列表上方不要拖高窄条，分栏尺寸仍由 SidebarPage 锁死。 */
+#SidebarWorkspaceSplitter::handle:vertical { height: 0px; background: transparent; }
 
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px 2px 2px 0; }
 QScrollBar::handle:vertical { background: {{borderStrong}}; border-radius: 4px; min-height: 30px; }
@@ -858,7 +993,45 @@ border-top: 1px solid {{border}};
 }
 QStatusBar::item { border: none; }
 QToolTip {
-background: {{text}}; color: #FFFFFF; border: none;
-padding: 4px 7px; border-radius: 5px; font-size: 11px;
+background: #f9f9f9; color: {{text}};
+border: 1px solid {{secondary}}; padding: 4px 7px;
+border-radius: 4px; font-size: 11px;
 }
 QMessageBox { background: {{surface}}; }
+
+#MaskHelpDlg { background: transparent; }
+#MaskHelpFrame {
+background: {{surface}}; border: 1px solid {{borderStrong}}; border-radius: 10px;
+}
+#MaskHelpTitleBar { background: transparent; border-bottom: 1px solid {{border}}; }
+#MaskHelpBarTitle { font-size: 13px; font-weight: 600; color: {{text}}; }
+#MaskHelpClose { background: transparent; border: none; border-radius: 6px; }
+#MaskHelpClose:hover { background: {{accentSoft}}; }
+#MaskHelpClose:pressed { background: {{accentSoftDeep}}; }
+#MaskHelpTitle { font-size: 16px; font-weight: 600; color: {{text}}; }
+#MaskHelpSub { font-style: italic; color: {{secondary}}; }
+#MaskHelpTable {
+background: {{surface}}; alternate-background-color: {{window}};
+gridline-color: transparent; border: 1px solid {{border}};
+border-radius: 6px; font-size: 11px;
+}
+#MaskHelpTable::item { padding: 2px 8px; border: none; border-bottom: 1px solid {{border}}; }
+#MaskHelpTable::item:hover { background: {{accentSoft}}; }
+#MaskHelpTable QHeaderView::section {
+background: {{window}}; border: none; border-bottom: 1px solid {{borderStrong}};
+padding: 4px 8px; font-weight: 600; color: {{secondary}};
+}
+#MaskHelpHint { color: {{secondary}}; font-size: 11px; }
+#DateTagDlg { background: {{surface}}; }
+#DateTagHint { color: {{text}}; font-size: 12px; font-weight: 600; }
+#DateTagSystem, #DateTagCustom { color: {{text}}; font-size: 12px; }
+#DateTagSample { color: {{secondary}}; font-size: 11px; padding-left: 2px; }
+#DateTagFormat { background: {{surface}}; border: 1px solid {{borderStrong}};
+border-radius: 5px; padding: 4px 8px; font-size: 11px;
+min-width: 210px; max-width: 210px; }
+#DateTagFormat:focus { border-color: {{accent}}; }
+#DateTagOk, #DateTagCancel { background: {{surface}}; border: 1px solid {{borderStrong}};
+border-radius: 5px; padding: 5px 16px; font-size: 12px; min-width: 70px; }
+#DateTagOk { background: {{accent}}; border-color: {{accent}}; color: #FFFFFF; }
+#DateTagOk:hover { background: {{accentHover}}; }
+#DateTagCancel:hover { background: {{accentSoft}}; }

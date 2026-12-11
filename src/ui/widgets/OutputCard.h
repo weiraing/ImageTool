@@ -12,12 +12,12 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
-class ParamTabs;
 
 namespace ui {
 
-// 输出卡（「结果写到哪里」）—— 五个功能页共用的深模块：装配 + 刷按钮/示例行 + 目录口径全在此；
+// 输出卡（「结果写到哪里」）—— 压缩/马赛克/文档漂白/证件照四页共用的深模块：装配 + 刷按钮/示例行 + 目录口径全在此；
 // 档位表与措辞是数据由页面经 OutputSpec 传入（本模块不含文案）；输出方式按下拉下标理解。
+// （超分页 2026-11-20 起输出卡自建，不再走本模块。）
 
 struct OutputMode {
     QString text;
@@ -25,8 +25,8 @@ struct OutputMode {
 };
 
 struct OutputSpec {
+    // 卡片标题：页面建卡时取用（addCard(spec.cardTitle)）。
     QString cardTitle;
-    int cardMinWidth = 200;
 
     QString modeLabel;
     QVector<OutputMode> modes;
@@ -55,16 +55,17 @@ struct OutputSpec {
     std::function<QString(const QString &sourcePath)> dirOverride;
 };
 
-// 一张输出卡。不是 QWidget —— 卡片本体由本模块用 ParamTabs::addCard() 建（唯一登记入口）；QObject 只为给内部 connect 生命周期宿主。
+// 一张输出卡。不是 QWidget —— 卡片本体由页面建好传入（标题取 spec.cardTitle，宽度页面自理），本模块只管铺行与联动；
+// QObject 只为给内部 connect 生命周期宿主。
 // ⚠️⚠️ OutputSpec 回调在构造期间就会被调一次（构造末尾 refresh()），而页面 outCard_ 赋值在构造之后 ⇒ 回调里绝不能解引用页面持有的成员。
 class OutputCard : public QObject
 {
     Q_OBJECT
 
 public:
-    // 在 tabs 的当前分页里建出这张卡（标题与最小宽度取自 spec），铺好行，并接好
-    // 「方式/后缀 变了 → 刷按钮与示例行」。tabs 的生命周期必须长于本对象（页面把它作为成员即可）。
-    OutputCard(ParamTabs *tabs, const OutputSpec &spec);
+    // 在这张空卡里铺好各行，并接好「方式/后缀 变了 → 刷按钮与示例行」。
+    // 卡片的生命周期必须长于本对象（页面把它交给布局即可）。
+    OutputCard(ParamCard *card, const OutputSpec &spec);
 
     // 本卡（页面要往同一张卡里补自己的行时用）
     ParamCard *card() const { return card_; }
@@ -93,6 +94,8 @@ public:
     void setOnChanged(std::function<void()> cb);
 
 private:
+    void init(ParamCard *card);   // 两个构造的公共尾部（铺行 + 接线 + 首刷）
+
     ParamCard *card_ = nullptr;
     OutputSpec spec_;
     QComboBox *mode_ = nullptr;

@@ -18,8 +18,7 @@ void EditPage::onRotate(int quarter)
     edit::EditOp op;
     op.type = edit::EditOp::Type::Rotate;
     op.quarter = quarter;
-    op.label = quarter > 0 ? tr("右转 90°") : tr("左转 90°");
-    commit(op, op.label);
+    commit(op);
     // 旋转后画布尺寸变了，重新给一次裁剪框（口径同「初始取景」：整图居中 2/3）
     canvas_->setCropRect(initialCropRect());
     canvas_->fitView();
@@ -31,8 +30,7 @@ void EditPage::onFlip(bool horizontal)
     edit::EditOp op;
     op.type = edit::EditOp::Type::Flip;
     op.horizontal = horizontal;
-    op.label = horizontal ? tr("水平翻转") : tr("垂直翻转");
-    commit(op, op.label);
+    commit(op);
     canvas_->setCropRect(initialCropRect());
 }
 void EditPage::onCropApply()
@@ -47,8 +45,7 @@ void EditPage::onCropApply()
     edit::EditOp op;
     op.type = edit::EditOp::Type::Crop;
     op.cropRect = r;
-    op.label = tr("裁剪");
-    commit(op, op.label);
+    commit(op);
     canvas_->setCropRect(initialCropRect());
     canvas_->fitView();
 }
@@ -102,7 +99,6 @@ void EditPage::onRemoveRun()
             op.removeMode = opt.mode;
             op.removeDilate = opt.dilate;
             op.removeAuxHole = opt.auxHole;
-            op.label = tr("抹除");
             // ⚠️ 必须用 pushComputed 把后台刚算好的这张交进去；写成 push(op) 会丢掉 out、
             //    在 UI 线程从头再算一遍，界面正好冻在第二遍上（QTimer 都发不出 timeout）。
             guard->session_.pushComputed(op, out);
@@ -112,6 +108,7 @@ void EditPage::onRemoveRun()
             guard->refreshRemoveEnabled();
             const qint64 ms = QDateTime::currentMSecsSinceEpoch() - t0;
             guard->canvasBar_->setInfo(tr("已抹除  ·  用时 %1 ms").arg(ms));
+            guard->scheduleModelRelease();
         }, Qt::QueuedConnection);
     });
 }
@@ -225,19 +222,33 @@ void EditPage::onFilterPreview()
         return;
     }
 
-    QImage img = session_.image();
-    if (autoEnhance_->isChecked())
-        img = algo::autoEnhance(img);
-    if (!id.isEmpty() && id != QStringLiteral("none"))
-        img = algo::applyFilter(img, id, intensity);
-
-    filterPreview_ = img;
-    filterPreviewOn_ = true;
-    canvas_->setImage(filterPreview_);
-    filterApply_->setEnabled(true);
+    // 全图逐像素链 0.1~2s 级：同步算 + 滑杆逐 tick 触发会冻住界面（四页里最后一处没后台的预览）。
+    // 线程池计算 + 序号过期丢弃；连发由 wireSignals 的 150ms 防抖压住。
+    ++filterPreviewSeq_;
+    const quint64 seq = filterPreviewSeq_;
+    const QImage base = session_.image();
+    const bool autoOn = autoEnhance_->isChecked();
+    const QPointer<EditPage> self(this);
+    QThreadPool::globalInstance()->start([self, base, id, intensity, autoOn, seq] {
+        QImage img = base;
+        if (autoOn)
+            img = algo::autoEnhance(img);
+        if (!id.isEmpty() && id != QStringLiteral("none"))
+            img = algo::applyFilter(img, id, intensity);
+        // 投递给 qApp 而不是 self：QPointer 判空之后、传参之前对象仍可能刚好析构（DocCleanPage 同口径）。
+        QMetaObject::invokeMethod(qApp, [self, seq, img] {
+            if (!self || seq != self->filterPreviewSeq_)
+                return;   // 迟到的结果：预览已被清掉或被更新的计算取代
+            self->filterPreview_ = img;
+            self->filterPreviewOn_ = true;
+            self->canvas_->setImage(img);
+            self->filterApply_->setEnabled(true);
+        }, Qt::QueuedConnection);
+    });
 }
 void EditPage::clearFilterPreview()
 {
+    ++filterPreviewSeq_;   // 在途的后台预览一并作废（含「本来就无预览」的调用，序号只增不减）
     if (!filterPreviewOn_ && filterPreview_.isNull())
         return;
     filterPreviewOn_ = false;
@@ -261,11 +272,6 @@ void EditPage::onFilterApply()
     }
 
     const int intensity = filterIntensity_->value();
-    QString label = enhance ? tr("自动优化") : QString();
-    if (hasFilter) {
-        const QString name = algo::filterName(id);
-        label = label.isEmpty() ? name : QStringLiteral("%1 + %2").arg(label, name);
-    }
 
     setBusy(true);
     const QImage base = session_.image();
@@ -273,7 +279,7 @@ void EditPage::onFilterApply()
     // autoEnhance + applyFilter 是全图多趟卷积，大图要好几秒 → 必须扔线程池，
     // 期间用户打开/拖入另一张图就丢弃结果（与 onRemoveRun 同口径）。
     const int gen = session_.generation();
-    (void)QtConcurrent::run([guard, base, enhance, hasFilter, id, intensity, gen, label] {
+    (void)QtConcurrent::run([guard, base, enhance, hasFilter, id, intensity, gen] {
         QImage out;
         try {
             out = base;
@@ -290,17 +296,19 @@ void EditPage::onFilterApply()
         if (!guard)
             return;
         // 投递给 qApp 而不是 guard：post 给必死的接收者是 UB（与 onRemoveRun 同口径）
-        QMetaObject::invokeMethod(qApp, [guard, out, gen, label] {
+        QMetaObject::invokeMethod(qApp, [guard, out, enhance, hasFilter, id, intensity, gen] {
             if (!guard)
                 return;
             guard->setBusy(false);
             if (guard->session_.generation() != gen)
                 return;
+            // 结果交 pushComputed：会话把这张图折成结果补丁随身存档，撤销 / 重做只贴补丁、不重跑卷积。
             edit::EditOp op;
-            op.type = edit::EditOp::Type::Text;
-            op.textOverlay = out;
-            op.label = label;
-            guard->session_.push(op);
+            op.type = edit::EditOp::Type::Filter;
+            op.enhance = enhance;
+            op.filterId = hasFilter ? id : QString();
+            op.intensity = intensity;
+            guard->session_.pushComputed(op, out);
             guard->filterPreviewOn_ = false;
             guard->filterPreview_ = QImage();
             guard->refreshCanvas();
@@ -351,10 +359,9 @@ void EditPage::onTextApply()
     p.end();
 
     edit::EditOp op;
-    op.type = edit::EditOp::Type::Text;
-    op.textOverlay = overlay;
-    op.label = tr("文字");
-    commit(op, op.label);
+    op.type = edit::EditOp::Type::Overlay;
+    op.overlay = overlay;
+    commit(op);
     canvas_->clearTextBox();
     textInfo_->setText(tr("已添加。要再来一段，再拖一个矩形就行。"));
 }
@@ -388,7 +395,7 @@ void EditPage::onOpenClicked()
     // 打开目录口径：默认打开上次打开过的目录（app.ini 的 shell/openDir，与主窗口 Ctrl+O
     // 共用一份记忆）；没有记录（或已失效）退到当前图片目录，仍没有交给文件浏览器的默认位置。
     // 成功打开后回写，下次从这儿继续。
-    const QSettings shell = AppConfig::settings(QStringLiteral("app"));
+    const QSettings shell = appconfig::settings(QStringLiteral("app"));
     QString start = shell.value(QStringLiteral("shell/openDir")).toString();
     if (start.isEmpty() || !QDir(start).exists())
         start = curPath_.isEmpty() ? QString() : QFileInfo(curPath_).absolutePath();
@@ -396,7 +403,7 @@ void EditPage::onOpenClicked()
         this, tr("打开图片"), start, algo::supportedReadFilters().join(QStringLiteral(";;")));
     if (path.isEmpty())
         return;
-    QSettings(AppConfig::settings(QStringLiteral("app")))
+    QSettings(appconfig::settings(QStringLiteral("app")))
         .setValue(QStringLiteral("shell/openDir"), QFileInfo(path).absolutePath());
     openImage(path);
 }

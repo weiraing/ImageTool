@@ -2,8 +2,13 @@
 
 #include "core/config/AppConfig.h"
 #include "features/idphoto/IdDetail.h"
+#include "ui/widgets/DialogStyle.h"
+#include "ui/widgets/DialogSize.h"
 
 #include <QLabel>
+#include <QPointer>
+#include <QThreadPool>
+#include <QApplication>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
@@ -19,7 +24,7 @@ HighlightDialog::HighlightDialog(const QImage &image, int initialStrength, QWidg
     , strength_(initialStrength < 0 ? 0 : (initialStrength > 100 ? 100 : initialStrength))
 {
     {
-        QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
+        QSettings cfg = appconfig::settings(QStringLiteral("idphoto"));
         const int saved = cfg.value(QStringLiteral("highlightStrength"), strength_).toInt();
         if (saved >= 0 && saved <= 100)
             strength_ = saved;
@@ -31,8 +36,7 @@ HighlightDialog::HighlightDialog(const QImage &image, int initialStrength, QWidg
 
     auto *tip = new QLabel(HighlightDialog::tr("选择调整幅度，自动去除皮肤高光。"));
     tip->setObjectName(QStringLiteral("Lbl_Tip"));
-    tip->setStyleSheet(QStringLiteral(
-        "background:#E9F0FE;color:#16181C;padding:3px 6px;border-radius:3px;"));
+    tip->setStyleSheet(ui::dialogStyle::guide());
     root->addWidget(tip);
 
     scroll_ = new QScrollArea;
@@ -85,29 +89,52 @@ HighlightDialog::HighlightDialog(const QImage &image, int initialStrength, QWidg
         renderTimer_->start();
     });
 
+    // 预览框按源图先钉好（与 render() 的缩放口径同一公式）：窗口一次定死，开窗不再由
+    // 640×480 默认尺寸跳到图宽。首帧 pixmap 异步回来时尺寸已对，lambda 里不会再重钉。
+    {
+        QSize t = src_.size();
+        if (t.width() > 584 || t.height() > 500)
+            t = t.scaled(584, 500, Qt::KeepAspectRatio);
+        scroll_->setFixedSize(t.width() + 2, t.height() + 2);
+    }
     render();
+    ui::fixDialogSizeToHint(this);
 }
 
 void HighlightDialog::render()
 {
-    const QImage out = algo::removeHighlight(src_, strength_);
-    const QPixmap pm = QPixmap::fromImage(out);
-    const QPixmap scaled = pm.size().width() > 584 || pm.size().height() > 500
-                               ? pm.scaled(584, 500, Qt::KeepAspectRatio,
-                                           Qt::SmoothTransformation)
-                               : pm;
-    img_->setPixmap(scaled);
-    img_->resize(scaled.size());
-    if (scroll_->width() != scaled.width() + 2 || scroll_->height() != scaled.height() + 2) {
-        scroll_->setFixedSize(scaled.width() + 2, scaled.height() + 2);
-        adjustSize();
-    }
+    // 全图 removeHighlight 是逐像素链（滑杆已 120ms 防抖，这里再把算力挪出主线程）：
+    // 线程池计算 + 序号过期丢弃；缩放落位在主线程（QPixmap 只能在 GUI 线程构造）。
+    ++renderSeq_;
+    const quint64 seq = renderSeq_;
+    const int strength = strength_;
+    const QPointer<HighlightDialog> self(this);
+    const QImage src = src_;   // src_ 构造后只读；线程池里用共享副本（隐式共享零拷贝）
+    QThreadPool::globalInstance()->start([self, seq, strength, src] {
+        const QImage out = algo::removeHighlight(src, strength);
+        QMetaObject::invokeMethod(qApp, [self, seq, out] {
+            if (!self || seq != self->renderSeq_)
+                return;   // 迟到的结果：滑杆又动了，作废
+            const QPixmap pm = QPixmap::fromImage(out);
+            const QPixmap scaled = pm.size().width() > 584 || pm.size().height() > 500
+                                       ? pm.scaled(584, 500, Qt::KeepAspectRatio,
+                                                   Qt::SmoothTransformation)
+                                       : pm;
+            self->img_->setPixmap(scaled);
+            self->img_->resize(scaled.size());
+            if (self->scroll_->width() != scaled.width() + 2
+                || self->scroll_->height() != scaled.height() + 2) {
+                self->scroll_->setFixedSize(scaled.width() + 2, scaled.height() + 2);
+                ui::fixDialogSizeToHint(self);
+            }
+        }, Qt::QueuedConnection);
+    });
 }
 
 
 HighlightDialog::~HighlightDialog()
 {
-    QSettings cfg = AppConfig::settings(QStringLiteral("idphoto"));
+    QSettings cfg = appconfig::settings(QStringLiteral("idphoto"));
     cfg.setValue(QStringLiteral("highlightStrength"), strength_);
 }
 } // namespace idui

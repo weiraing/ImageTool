@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="36" stroke-linecap="round">
+  <!-- 关闭预览（图像处理页预览标题行右端）：加粗叉号。
+       winClose 是 Phosphor 16/256 描边（20px 下 ≈1.25px），与同排 fill 家族的
+       lens / slider / sideView 实心块并肩显细 —— 这里 36/256（20px 下 ≈2.8px）+ 圆帽，
+       与 confirm（40/256，同款「描边太细」先例）同档。
+       端点到 66/190 再算圆帽（±18）⇒ bbox 48~208，占 62.5%，与 winClose 的 60% 视觉尺寸对齐。 -->
+  <path d="M66 66 L190 190 M190 66 L66 190"/>
+</svg>

@@ -296,7 +296,7 @@ QWidget *BackEditDialog::buildOrigPane(const QString &scrollStyle)
             canvas_->setRadius(saved);
     }
     canvas_->setImageFrame(true);
-    canvas_->setToolTip(tr("滚轮：笔刷大小 · Ctrl+滚轮 / 空格+滚轮：缩放 · 中键 / 空格+拖动：平移"));
+    canvas_->setToolTip(tr("滚轮笔刷 · Ctrl+滚轮缩放 · 中键平移"));
     canvas_->onPick = [this](const QPointF &p) {
         beginStrokeGesture();
         onStroke(p);

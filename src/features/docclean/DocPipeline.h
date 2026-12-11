@@ -17,10 +17,8 @@ struct DocParams {
     double gamma = 1.0;
     bool autoQuantize = false;
     bool sharpenOn = false;
-    bool grayEnhanceOn = false;
-    int grayEnhanceStrength = 50;
-    bool reduceNoiseOn = false;
-    int reduceNoiseStrength = 30;
+    int grayEnhanceStrength = 0;
+    int reduceNoiseStrength = 0;
 
     bool bleachOn = true;
     BleachMode bleachMode = BleachMode::BlackWhite;

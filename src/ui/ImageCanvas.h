@@ -44,7 +44,7 @@ public:
     double cropAspect() const { return cropAspect_; }
 
     void setOverlayLines(const QVector<QLineF> &lines, const QColor &color);
-    void clearOverlayLines() { setOverlayLines({}, Theme::kOverlayGrid); }
+    void clearOverlayLines() { setOverlayLines({}, theme::kOverlayGrid); }
     const QVector<QLineF> &overlayLines() const { return overlay_; }
 
     void fitView();
@@ -79,6 +79,8 @@ public:
     bool brushMode() const { return brushMode_; }
     void setBrushRadius(int px);
     int brushRadius() const { return brushRadius_; }
+    // 笔刷颜色（docclean 白笔、抠图编辑的透明空操作等）。
+    void setBrushColor(const QColor &c) { brushColor_ = c; }
     // 半径调节范围（图像像素）：橡皮 2..300（用户口径）。
     static constexpr int kBrushRadiusMin = 2;
     static constexpr int kBrushRadiusMax = 300;
@@ -173,6 +175,7 @@ private:
     QPointF quadDragStart_;
     QPolygonF quadDragOrigin_;
 
+protected:
     bool brushMode_ = false;
     bool brushDown_ = false;
     int brushRadius_ = 30;
@@ -180,12 +183,15 @@ private:
     QPointF brushLastImg_;
     QPointF brushPos_;
     bool brushInside_ = false;
+    QImage &imageRef() { return image_; }   // 子类就地改像素（抠图编辑的 alpha 写回）
     void paintBrushSegment(const QPointF &fromImg, const QPointF &toImg);
+
+private:
 
     QPolygonF quad_;
     QRectF crop_;
     double cropAspect_ = 0.0;   // >0 时裁剪锁比例（宽/高）
     QVector<QLineF> overlay_;
-    QColor overlayColor_ = Theme::kOverlayGrid;
+    QColor overlayColor_ = theme::kOverlayGrid;
     CanvasDropZone *dropZone_ = nullptr;
 };

@@ -1,7 +1,8 @@
+#include "GateKit.h"
 #include "core/config/AppConfig.h"
 #include "core/image/Filters.h"
+#include "core/image/Resample.h"
 #include "core/io/ImageIO.h"
-#include "features/compress/Compress.h"
 #include "features/docclean/Bleach.h"
 #include "features/docclean/DocDetect.h"
 #include "features/docclean/PaperOutput.h"
@@ -19,14 +20,11 @@
 #include "features/idphoto/IdRotate.h"
 #include "features/idphoto/IdSpecs.h"
 #include "features/mosaic/Mosaic.h"
-#include "features/superres/Onnx.h"
+#include "infer/OnnxSession.h"
 #include "features/superres/Pipelines.h"
 #include "features/superres/SuperRes.h"
 #include "features/superres/SuperResImg.h"
-#include "features/superres/Onnx.h"
-#include "features/superres/Pipelines.h"
-#include "features/superres/SuperRes.h"
-#include "features/superres/SuperResImg.h"
+#include "features/style/EdgeDetect.h"
 #include "ui/UndoStack.h"
 
 #include <QCoreApplication>
@@ -42,6 +40,7 @@
 #include <QPainter>
 #include <QSet>
 #include <QTextStream>
+#include <QThread>
 
 #include <array>
 
@@ -57,19 +56,37 @@ static bool nearCell(double v, double want)
     return qAbs(v - want) <= qMax(1.5, want * 0.04);
 }
 
+// 源图缺失（样本不随仓库）时这些用例根本没跑 ⇒ 报「跳过」，别冒充失败；跑过且失败才打 ✗ 让电池数到。
+static QString mosaicVerdict(const QImage &src, const MosaicResult &r)
+{
+    if (src.isNull())
+        return QStringLiteral("跳过（无样本）");
+    return r.image.isNull() ? QStringLiteral("✗ 失败: ") + r.error : QStringLiteral("OK");
+}
+
+static QString orderVerdict(bool hasSrc, bool ok, const char *why)
+{
+    if (!hasSrc)
+        return QStringLiteral("  跳过（无样本）\n");
+    return ok ? QStringLiteral("  OK\n")
+              : QStringLiteral("  ✗ ") + QString::fromUtf8(why) + QLatin1Char('\n');
+}
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    const QString gateCfgDir = QDir::tempPath() + "/imtool_gate_"
-        + QString::number(QCoreApplication::applicationPid());
-    qputenv("IMTOOL_CONFIG_DIR", gateCfgDir.toLocal8Bit());
-    QDir().mkpath(gateCfgDir);
+    const gatekit::ConfigSandbox gateConfig;
     QTextStream out(stdout);
 
-    const QString inDir = argc > 1 ? QString::fromLocal8Bit(argv[1])
-                                   : QStringLiteral("F:/WinTools/T-图像处理/PictureCleaner-v1.1.5.0607-免费版/PictureCleaner/测试图");
+    // 纹理修补种子默认取 time(NULL)：门禁必须钉死，否则结果色每轮都不同。
+    if (qEnvironmentVariableIsEmpty("IMTOOL_TEXTURE_SEED"))
+        qputenv("IMTOOL_TEXTURE_SEED", "20261206");
+
+    // 外部样本目录（原版工具的测试图，不随仓库）和结果目录都可由参数覆盖。不给 = 没有样本
+    //（依赖样本的用例各自跳过）、结果落系统临时目录 —— 门禁不依赖某台机器的盘符路径，也不往仓库里写。
+    const QString inDir = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
     const QString outDir = argc > 2 ? QString::fromLocal8Bit(argv[2])
-                                    : QStringLiteral("C:/Users/rain/Documents/ImageTool/docs/algotest");
+                                    : QDir::tempPath() + QStringLiteral("/imtool_algotest");
     QDir().mkpath(outDir);
 
     // 缩放（重采样）自检：核函数、逐行归一化、预乘 alpha 都是纯数学，不需要外部测试图。
@@ -82,11 +99,14 @@ int main(int argc, char *argv[])
             case ScaleAlgo::Bicubic: return QStringLiteral("双三次");
             case ScaleAlgo::Lanczos: return QStringLiteral("Lanczos");
             case ScaleAlgo::Nearest: return QStringLiteral("最近邻");
+            case ScaleAlgo::Linear: return QStringLiteral("Linear");
+            case ScaleAlgo::FastLinear: return QStringLiteral("FastLin");
             }
             return QString();
         };
-        const ScaleAlgo algs[] = {ScaleAlgo::Auto, ScaleAlgo::Area, ScaleAlgo::Bicubic,
-                                  ScaleAlgo::Lanczos, ScaleAlgo::Nearest};
+        const ScaleAlgo algs[] = {ScaleAlgo::Auto,    ScaleAlgo::Area,   ScaleAlgo::Bicubic,
+                                  ScaleAlgo::Lanczos, ScaleAlgo::Nearest, ScaleAlgo::Linear,
+                                  ScaleAlgo::FastLinear};
 
         // 平场：权重没归一化的话缩放后亮度会漂（边界塌 / 整体变暗）
         QImage flat(37, 23, QImage::Format_ARGB32);
@@ -152,68 +172,42 @@ int main(int argc, char *argv[])
                        .arg(smoothOk ? "✓" : "✗")
                        .arg(premulOk ? "✓" : "✗");
         }
+        // FastLinear 与 Linear 的唯一差别是「缩小时核展不展宽」：8 倍缩放下前者的 tap 会整块落进
+        // 同一条条纹（采出 0/255），后者按 1/scale 展宽后每格都是条纹均值（没有极值）。
+        {
+            QImage stripes(64, 64, QImage::Format_ARGB32);
+            for (int y = 0; y < 64; ++y)
+                for (int x = 0; x < 64; ++x)
+                    stripes.setPixelColor(x, y, (x % 16 < 8) ? Qt::white : Qt::black);
+            const QImage fast = resampleImage(stripes, QSize(8, 8), ScaleAlgo::FastLinear);
+            const QImage lin = resampleImage(stripes, QSize(8, 8), ScaleAlgo::Linear);
+            int fastExtreme = 0;
+            int linExtreme = 0;
+            if (!fast.isNull() && !lin.isNull())
+                for (int y = 0; y < 8; ++y)
+                    for (int x = 0; x < 8; ++x) {
+                        const int fv = fast.pixelColor(x, y).red();
+                        const int lv = lin.pixelColor(x, y).red();
+                        if (fv <= 4 || fv >= 251)
+                            ++fastExtreme;
+                        if (lv <= 4 || lv >= 251)
+                            ++linExtreme;
+                    }
+            const bool fastAliased = fastExtreme >= 32;
+            const bool linAveraged = linExtreme == 0;
+            out << QString("  FastLinear/Linear 8 倍缩小：极值像素 FastLin %1 (%2) | Linear %3 (%4)\n")
+                       .arg(fastExtreme, 3)
+                       .arg(fastAliased ? "✓ 混叠" : "✗ 该混叠却平滑了")
+                       .arg(linExtreme, 3)
+                       .arg(linAveraged ? "✓ 已平滑" : "✗ 该平滑却混叠了");
+        }
         // 落一张图供肉眼比较：同一个源图 × 5 种算法缩小到 1/4
         QImage src = loadImage(inDir + "/校正图片.jpg");
         if (!src.isNull()) {
             const QSize t(qMax(1, src.width() / 4), qMax(1, src.height() / 4));
             for (ScaleAlgo a : algs)
                 resampleImage(src, t, a).save(outDir + QString("/scale_%1.png").arg(int(a)));
-            out << "  已写出 scale_0..4.png（同一源图 × 5 种算法缩到 1/4）\n";
-        }
-        out << "\n";
-    }
-
-    // 压缩/转格式收益估算（Imagine 复刻核心）
-    {
-        out << "=== 压缩对比\n";
-        const QStringList names{"校正图片.jpg", "彩色分级保留.jpg", "webp格式.webp"};
-        for (const QString &name : names) {
-            const QString path = inDir + "/" + name;
-            QImage img = loadImage(path);
-            if (img.isNull()) { out << "  SKIP " << name << "\n"; continue; }
-            const qint64 orig = QFileInfo(path).size();
-            CompressParams p;
-            p.quality = 80;
-            out << "  " << name << "  " << img.width() << "x" << img.height()
-                << "  原始 " << orig << " B\n";
-            struct Case { OutFormat fmt; bool quant; int colors; const char *label; };
-            const Case cases[] = {
-                {OutFormat::Jpeg, false, 0, "jpg"},
-                {OutFormat::Webp, false, 0, "webp"},
-                {OutFormat::Png, false, 0, "png(不量化)"},
-                {OutFormat::Png, true, 256, "png(256色)"},
-                {OutFormat::Png, true, 128, "png(128色)"},
-                {OutFormat::Png, true, 64, "png(64色)"},
-            };
-            for (const Case &c : cases) {
-                p.format = c.fmt;
-                p.pngQuantize = c.quant;
-                p.pngColors = c.colors ? c.colors : 256;
-                const qint64 est = estimateSize(img, c.fmt,
-                                                QFileInfo(name).suffix().toLower(), p);
-                out << QString("      %1 -> %2 B (%3%)")
-                           .arg(c.label, -14)
-                           .arg(est)
-                           .arg(orig > 0 ? est * 100.0 / orig : 0.0, 0, 'f', 1) << "\n";
-            }
-            p.format = OutFormat::Png;
-            p.pngQuantize = true;
-            p.pngColors = 128;
-            const QString qpath = outDir + "/" + QFileInfo(name).completeBaseName()
-                                  + "_q128.png";
-            prepareForFormat(img, OutFormat::Png, p).save(qpath);
-            out << "      写出 " << qpath << " (" << QFileInfo(qpath).size() << " B)\n";
-
-            // 走 UI 同一入口 compressFile：转 WebP
-            CompressParams wp;
-            wp.format = OutFormat::Webp;
-            wp.quality = 80;
-            wp.suffix = QStringLiteral("_webp");
-// ⚠️ 必须显式指定「指定路径」：默认档 RenameInPlace 忽略 outDir、把产物写到源图旁，污染外部测试素材目录（实测写过 3 个 _webp.webp）。
-            wp.outputMode = OutputMode::PickDir;
-            const CompressResult r = compressFile(path, outDir + "/压缩输出", wp);
-            out << "      compressFile->webp: " << (r.ok ? "OK" : r.error)
-                << "  " << r.outPath << "  " << r.before << " -> " << r.after << " B\n";
+            out << "  已写出 scale_0..6.png（同一源图 × 7 种算法缩到 1/4）\n";
         }
         out << "\n";
     }
@@ -395,6 +389,8 @@ int main(int argc, char *argv[])
             << "  跳过 " << lib.skipped().size() << "  用时 " << t.elapsed() << "ms\n";
 
         const QImage src = loadImage(inDir + "/复杂背景检测四角.jpg");
+        if (src.isNull())
+            out << "  （无源图样本 复杂背景检测四角.jpg：需要源图的用例报「跳过（无样本）」）\n";
 
         if (libOk) {
             for (int cc : {0, 50}) {
@@ -404,7 +400,7 @@ int main(int argc, char *argv[])
                 t.restart();
                 const MosaicResult r = buildMosaic(src, lib, q);
                 out << "  colorChange=" << cc << "% ½镶元=" << q.halfTilePercent << "% -> "
-                    << (r.image.isNull() ? ("失败: " + r.error) : "OK")
+                    << mosaicVerdict(src, r)
                     << "  块数 " << r.cells << "  用到素材 " << r.usedTiles
                     << "  用时 " << t.elapsed() << "ms\n";
                 if (!r.image.isNull()) {
@@ -706,7 +702,7 @@ int main(int argc, char *argv[])
                 }
             }
             out << "  布局框架格线不叠画（" << pats << " 个样式）: 共线重叠 " << dup
-                << (dup == 0 ? "  OK\n" : "  ⚠️ 这些线会被画两遍、明显变深!\n");
+                << (dup == 0 ? "  OK\n" : "  ✗ 这些线会被画两遍、明显变深!\n");
             for (const QString &s : dupSample)
                 out << "        " << s << "\n";
         }
@@ -724,7 +720,8 @@ int main(int argc, char *argv[])
             out << "  花式（3横1竖）: 画布 " << cv.width() << "x" << cv.height()
                 << "  镶元 " << ts.width() << "x" << ts.height()
                 << "  块数 " << r.cells << "（基准网格 " << nominal << "）"
-                << (ok ? "  OK\n" : "  异常!\n");
+                << (src.isNull() ? "  跳过（无样本）\n"
+                                 : (ok ? "  OK\n" : "  ✗ 块数不在基准网格 ±20% 内\n"));
             r.image.save(outDir + "/mosaic_parquet.png");
         }
 
@@ -887,6 +884,7 @@ int main(int argc, char *argv[])
             MosaicLibrary ol;
             if (ol.loadFromFolder(ordDir, tileSize)) {
                 const int n = ol.count();
+                const bool hasSrc = !src.isNull();
                 auto seqOf = [&](TileOrder order, uint seed) {
                     MosaicParams k = p;
                     k.useAllImages = true;
@@ -927,14 +925,15 @@ int main(int argc, char *argv[])
                 };
                 out << "  放置顺序（素材 " << n << " 张，各档取到的素材下标）\n"
                     << "      序列      = " << dump(byName)
-                    << (byName == wantName ? "  OK\n" : "  异常! 应为 0..N-1\n")
+                    << orderVerdict(hasSrc, byName == wantName, "应为 0..N-1")
                     << "      按日期    = " << dump(byDate)
-                    << (byDate == wantDate ? "  OK\n" : "  异常! 应为新→旧\n")
+                    << orderVerdict(hasSrc, byDate == wantDate, "应为新→旧")
                     << "      文件夹    = " << dump(byFolder)
-                    << (isPerm(byFolder) ? "  OK\n" : "  异常! 没覆盖全部素材\n")
+                    << orderVerdict(hasSrc, isPerm(byFolder), "没覆盖全部素材")
                     << "      随机      = " << dump(rand1)
-                    << (isPerm(rand1) ? "  OK\n" : "  异常!\n")
-                    << "      随机同种子可复现: " << (rand1 == rand2 ? "是 ✓" : "否 ⚠️")
+                    << orderVerdict(hasSrc, isPerm(rand1), "")
+                    << "      随机同种子可复现: "
+                    << (hasSrc ? (rand1 == rand2 ? "是 ✓" : "否 ✗") : "跳过")
                     << "   与序列档不同: " << (rand1 != byName ? "是 ✓" : "否（碰巧同序）")
                     << "\n";
             }
@@ -984,7 +983,7 @@ int main(int argc, char *argv[])
 
             t.restart();
             const MosaicResult mr = buildMosaic(src, lib, m, {}, {}, mk);
-            out << "  蒙板马赛克 -> " << (mr.image.isNull() ? ("失败: " + mr.error) : "OK")
+            out << "  蒙板马赛克 -> " << mosaicVerdict(src, mr)
                 << "  块数 " << mr.cells << "  用到素材 " << mr.usedTiles
                 << "  用时 " << t.elapsed() << "ms\n";
             if (!mr.image.isNull()) {
@@ -1000,7 +999,8 @@ int main(int argc, char *argv[])
 
 // 用真实蒙板验证 analyzeMask：色块数应 >0，且不规则蒙板必须出现非矩形形状（rectCount >1），否则区域被当成了矩形块。
         {
-            const QString maskDir = QDir::cleanPath(outDir + QStringLiteral("/../testdata/masks"));
+            const QString maskDir = QDir::cleanPath(QDir(QCoreApplication::applicationDirPath())
+                                .absoluteFilePath(QStringLiteral("../docs/testdata/masks")));
             const QStringList files = QDir(maskDir).entryList(
                 QStringList{QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.bmp")},
                 QDir::Files, QDir::Name);
@@ -1045,7 +1045,7 @@ int main(int argc, char *argv[])
                         t.restart();
                         const MosaicResult mr = buildMosaic(src, lib, m, {}, {}, mk);
                         out << "      " << fn << " 蒙板马赛克 -> "
-                            << (mr.image.isNull() ? ("失败: " + mr.error) : "OK")
+                            << mosaicVerdict(src, mr)
                             << "  块数 " << mr.cells << "  用到素材 " << mr.usedTiles
                             << "  用时 " << t.elapsed() << "ms\n";
                         if (!mr.image.isNull()) {
@@ -1233,10 +1233,13 @@ int main(int argc, char *argv[])
     {
         out << "=== 手写模拟\n";
         QString assetRoot;
+        // 素材根候选：先按工作目录（仓库根直接跑），再按可执行文件位置（build/ 下一到两级），与从哪里启动无关。
+        const QString exeDir = QCoreApplication::applicationDirPath();
         for (const QString &cand : {QStringLiteral("../resources/hwsim"),
                                     QStringLiteral("resources/hwsim"),
                                     QStringLiteral("data/hwsim"),
-                                    QDir::cleanPath(outDir + QStringLiteral("/../../resources/hwsim"))}) {
+                                    QDir::cleanPath(exeDir + QStringLiteral("/../resources/hwsim")),
+                                    QDir::cleanPath(exeDir + QStringLiteral("/../../resources/hwsim"))}) {
             if (QFileInfo::exists(cand + QStringLiteral("/fonts/华阳手写体.ttf"))) {
                 assetRoot = cand;
                 break;
@@ -1495,7 +1498,7 @@ int main(int argc, char *argv[])
                 << " 类，异常 " << bad << (bad == 0 ? "  ✓" : "  ✗") << "\n";
 
 // ⚠️ 路径先落具名变量：直接传临时串会触发 GCC 的 -Wdangling-reference 误报。
-            const QString whDir = AppConfig::moduleDataDir(QStringLiteral("idphoto"));
+            const QString whDir = appconfig::moduleDataDir(QStringLiteral("idphoto"));
             const QVector<IdSpec> &wh = warehouseSpecs(whDir);
             if (wh.isEmpty()) {
                 out << "  规格仓库：未加载（data/idphoto/warehouse.tsv 缺失，跳过）\n";
@@ -2091,7 +2094,7 @@ int main(int argc, char *argv[])
             }
             {
                 using namespace algo;
-                const QString croot = AppConfig::dataDir() + QStringLiteral("/idphoto");
+                const QString croot = appconfig::dataDir() + QStringLiteral("/idphoto");
                 const ClothImage c = loadClothFile(clothFilePath(croot, 0, 0, 1));
                 out << "  .cloth 装载（man/ZY/01）：" << (c.valid() ? "✓" : "✗") << "（"
                     << c.rgb.width() << "x" << c.rgb.height() << " W1=" << c.w1 << " W2=" << c.w2
@@ -2243,6 +2246,7 @@ int main(int argc, char *argv[])
     {
         out << "=== 图像超分与增强\n";
         using namespace superres;
+        using namespace infer;
 
         {
             std::vector<std::array<double, 2>> src = {{0, 0}, {100, 0}, {100, 50}};
@@ -2287,7 +2291,25 @@ int main(int argc, char *argv[])
                 && mattingKindForFile(QStringLiteral("my_isnet-anime.onnx"), k) && k == MattingKind::IsnetAnime
                 && mattingKindForFile(QStringLiteral("isnet-general-x.onnx"), k) && k == MattingKind::IsnetGeneral
                 && mattingKindForFile(QStringLiteral("BiRefNet-DIS.onnx"), k) && k == MattingKind::BiRefNet
-                && mattingKindForFile(QStringLiteral("bria-rmbg-2.0.onnx"), k) && k == MattingKind::BiRefNet;
+                && mattingKindForFile(QStringLiteral("bria-rmbg-2.0_fp16.onnx"), k) && k == MattingKind::Rmbg2
+                && mattingKindForFile(QStringLiteral("birefnet-toonout-fp16.onnx"), k) && k == MattingKind::Toonout
+                && mattingKindForFile(QStringLiteral("modnet_photographic_portrait_matting.onnx"), k)
+                && k == MattingKind::Modnet
+                && mattingModelByKey(QStringLiteral("modnet")).kind == MattingKind::Modnet
+                && mattingModelByKey(QStringLiteral("modnet")).file
+                       == QStringLiteral("modnet_photographic_portrait_matting.onnx")
+                && mattingModelByKey(QStringLiteral("birefnet-toonout")).kind == MattingKind::Toonout
+                && mattingModelByKey(QStringLiteral("birefnet-toonout")).file == QStringLiteral("birefnet-toonout-fp16.onnx")
+                && mattingModelByKey(QStringLiteral("birefnet-lite-matting")).kind == MattingKind::BiRefNet
+                && mattingModelByKey(QStringLiteral("birefnet-lite-matting")).file == QStringLiteral("birefnet-lite-matting-fp16.onnx")
+                && mattingKindForFile(QStringLiteral("birefnet-lite-matting-fp16.onnx"), k)
+                && k == MattingKind::BiRefNet
+                && mattingModelByKey(QStringLiteral("ben2")).kind == MattingKind::Ben2
+                && mattingModelByKey(QStringLiteral("ben2")).file == QStringLiteral("BEN2_Base.onnx")
+                && mattingKindForFile(QStringLiteral("BEN2_Base.onnx"), k) && k == MattingKind::Ben2
+                && mattingModelByKey(QStringLiteral("rmbg2")).key == QStringLiteral("rmbg2-fp16")
+                && mattingModelByKey(QStringLiteral("rmbg2-fp16")).kind == MattingKind::Rmbg2
+                && mattingModelByKey(QStringLiteral("rmbg2-fp16")).file == QStringLiteral("bria-rmbg-2.0_fp16.onnx");
             const bool rejectsUnknown =
                 !mattingKindForFile(QStringLiteral("foo.onnx"), k)
                 && !mattingKindForFile(QStringLiteral("rmbg.onnx"), k);
@@ -2322,8 +2344,14 @@ int main(int argc, char *argv[])
             QDir(tmpRoot).removeRecursively();
         }
 
-        const QString modelsRoot = QStringLiteral(
-            "C:/Users/rain/Documents/ImageTool/models");
+        // 模型根：沿用产品的候选目录（defaultModelRoots），取第一个存在的；都不在就跳过推理用例。
+        QString modelsRoot;
+        for (const QString &r : defaultModelRoots()) {
+            if (QFileInfo::exists(r)) {
+                modelsRoot = r;
+                break;
+            }
+        }
         const EngineEnv env = detectEngine(modelsRoot);
         if (!env.ready()) {
             out << "  （跳过推理用例：模型未就绪）\n\n";
@@ -2416,9 +2444,41 @@ int main(int argc, char *argv[])
                     << "（实测 " << alphaValues << " 档）\n";
             }
 
+            for (const QString &key : {QStringLiteral("modnet")}) {
+                const QString path = mattingFileFor(env, key);
+                if (!QFileInfo::exists(path)) {
+                    out << "  （跳过 MODNet 推理：" << key << " 模型缺失）\n";
+                    continue;
+                }
+                QImage src(96, 128, QImage::Format_RGB888);
+                src.fill(Qt::white);
+                for (int y = 24; y < 104; ++y)
+                    for (int x = 24; x < 72; ++x)
+                        src.setPixel(x, y, qRgb(40, 80, 120));
+                QString err;
+                QImage out4;
+                Progress noCancel;
+                const bool ok = removeBackground(path, MattingKind::Modnet, src, out4,
+                                                 0, "cpu", err, noCancel);
+                QSet<int> levels;
+                int corner = 255;
+                if (ok && out4.format() == QImage::Format_ARGB32) {
+                    for (int y = 0; y < out4.height(); ++y) {
+                        const QRgb *line = reinterpret_cast<const QRgb *>(out4.constScanLine(y));
+                        for (int x = 0; x < out4.width(); ++x)
+                            levels.insert(qAlpha(line[x]));
+                    }
+                    corner = qAlpha(out4.pixel(0, 0));
+                }
+                out << "  MODNet " << key << "（软 alpha + 保尺寸）："
+                    << (ok && out4.size() == src.size() && levels.size() > 2 && corner == 0
+                            ? "✓" : "✗")
+                    << "（" << levels.size() << " 档 / 四角 " << corner << "）\n";
+            }
+
             {
-                const QString facePath = QStringLiteral(
-                    "C:/Users/rain/Documents/ImageTool/docs/superres/testdata/face_test.jpg");
+                const QString facePath = QDir(QCoreApplication::applicationDirPath())
+                                             .absoluteFilePath(QStringLiteral("../docs/superres/testdata/face_test.jpg"));
                 QImage src(facePath);
                 if (src.isNull()) {
                     out << "  （跳过人脸检测：缺测试图）\n";
@@ -2777,7 +2837,6 @@ int main(int argc, char *argv[])
         edit::EditOp opSel;
         opSel.type = edit::EditOp::Type::Select;
         opSel.mask = sel;
-        opSel.label = QStringLiteral("选择");
 
         const QImage beforeSel = s.image();
         s.push(opSel);
@@ -2832,6 +2891,220 @@ int main(int argc, char *argv[])
         bad.mask = makeMask(QSize(SW + 7, SH + 5));
         s3.push(bad);
         out << "  尺寸不符的选区被丢弃：" << (s3.mask().isNull() ? "✓" : "✗") << "\n";
+
+        // 撤销 / 重做 = 从底图重放。带结果的步骤（抹除 / 滤镜 / 叠加层）必须把结果随身存档、重放只贴不算 ——
+        // 否则带随机种子的纹理填充每重放一次就换一副样子（重做出来对不上当场看到的）。
+        {
+            edit::EditSession t;
+            t.setBaseImage(sbase);
+
+            QImage hole = makeMask(QSize(SW, SH));
+            maskFillRect(hole, QRect(30, 20, 50, 40));
+            edit::EditOp opT;
+            opT.type = edit::EditOp::Type::Remove;
+            opT.mask = hole;
+            opT.removeMode = RemoveMode::Texture;
+            t.push(opT);
+            const QImage seenTex = t.image().copy();
+            // 纹理填充的种子取「当前秒」：跨过这一秒再重放，才能暴露「重放时重跑填充」这类回归
+            const qint64 sec = QDateTime::currentSecsSinceEpoch();
+            while (QDateTime::currentSecsSinceEpoch() == sec)
+                QThread::msleep(20);
+            t.undo();
+            const bool texUndo = t.image() == sbase;
+            t.redo();
+            out << "  纹理抹除：图确实变了 " << (seenTex != sbase ? "✓" : "✗")
+                << "；隔一秒撤销回到底图 " << (texUndo ? "✓" : "✗")
+                << "；重做与当场看到的逐字节一致 " << (t.image() == seenTex ? "✓" : "✗") << "\n";
+
+            const QImage enhanced = autoEnhance(sbase);
+            edit::EditOp opF;
+            opF.type = edit::EditOp::Type::Filter;
+            opF.enhance = true;
+            t.pushComputed(opF, enhanced);
+            const QImage seenF = t.image().copy();
+            t.undo();
+            const bool fUndo = t.image() == seenTex;
+            t.redo();
+            out << "  一键增强经 pushComputed 入栈：结果即增强图 " << (seenF == enhanced ? "✓" : "✗")
+                << "；撤销回到抹除后 " << (fUndo ? "✓" : "✗")
+                << "；重做逐字节一致 " << (t.image() == seenF ? "✓" : "✗") << "\n";
+            edit::EditSession t2;
+            t2.setBaseImage(sbase);
+            t2.pushComputed(opF, QImage());       // 结果拿不出手 → 退回 push() 同步重算
+            out << "  pushComputed 结果为空时退回同步计算：" << (t2.image() == enhanced ? "✓" : "✗") << "\n";
+
+            QImage layer(sbase.size(), QImage::Format_ARGB32);
+            layer.fill(Qt::transparent);
+            {
+                QPainter lp(&layer);
+                lp.fillRect(QRect(60, 50, 30, 20), QColor(220, 40, 40));
+            }
+            edit::EditOp opO;
+            opO.type = edit::EditOp::Type::Overlay;
+            opO.overlay = layer;
+            t.push(opO);
+            const QImage seenO = t.image().copy();
+            const bool oPlaced = seenO.pixel(70, 60) == qRgb(220, 40, 40)
+                && seenO.pixel(5, 5) == seenF.pixel(5, 5);
+            t.undo();
+            const bool oUndo = t.image() == seenF;
+            t.redo();
+            out << "  叠加层：落在指定位置、框外不动 " << (oPlaced ? "✓" : "✗")
+                << "；撤销回到增强后 " << (oUndo ? "✓" : "✗")
+                << "；重做逐字节一致 " << (t.image() == seenO ? "✓" : "✗") << "\n";
+
+            edit::EditOp opE;
+            opE.type = edit::EditOp::Type::Remove;
+            opE.mask = makeMask(QSize(SW, SH));  // 全零掩码
+            opE.removeMode = RemoveMode::Texture;
+            t.push(opE);
+            const bool eNoop = t.image() == seenO;
+            t.undo();
+            const bool eUndo = t.image() == seenO;
+            out << "  空掩码抹除：图不变 " << (eNoop ? "✓" : "✗")
+                << "；撤销后仍不变 " << (eUndo ? "✓" : "✗") << "\n";
+
+            t.push(opRot);
+            const QImage seenR = t.image().copy();
+            t.undo();
+            const bool rUndo = t.image() == seenO;
+            t.redo();
+            out << "  抹除 → 增强 → 叠加 → 旋转连着重放：撤销回到叠加后 " << (rUndo ? "✓" : "✗")
+                << "；重做 = 叠加结果转 90° " << (t.image() == seenR && seenR == rotateQuarter(seenO, 1) ? "✓" : "✗")
+                << "\n";
+        }
+        out << "\n";
+    }
+
+    // 图像风格化：复刻 edge-detection 的四种检测器与样式输出。
+    {
+        out << "== 图像风格化（EdgeDetect）==\n";
+        const auto yn = [](bool v) { return v ? QStringLiteral("✓") : QStringLiteral("✗"); };
+        const auto count = [](const QImage &img, auto pred) {
+            int n = 0;
+            for (int y = 0; y < img.height(); ++y) {
+                for (int x = 0; x < img.width(); ++x) {
+                    if (pred(img.pixel(x, y)))
+                        ++n;
+                }
+            }
+            return n;
+        };
+        QImage src(160, 120, QImage::Format_RGB32);
+        src.fill(Qt::white);
+        for (int y = 30; y < 80; ++y)
+            for (int x = 40; x < 100; ++x)
+                src.setPixel(x, y, qRgb(20, 20, 20));
+        // 一个孤立小点，供「去短边」验证；与主矩形不连通。
+        for (int y = 95; y < 99; ++y)
+            for (int x = 130; x < 134; ++x)
+                src.setPixel(x, y, qRgb(10, 10, 10));
+
+        stylize::Params p;
+        p.blur = 0.0;
+        const stylize::Result canny = stylize::detect(src, p);
+        const auto isWhite = [](QRgb v) { return qGray(v) > 200; };
+        const int cannyN = count(canny.image, isWhite);
+        const int nearRect = [&] {
+            int n = 0;
+            for (int y = 27; y < 83; ++y)
+                for (int x = 37; x < 103; ++x)
+                    if (qGray(canny.image.pixel(x, y)) > 200)
+                        ++n;
+            return n;
+        }();
+        out << "  Canny 有效轮廓 " << yn(cannyN > 60 && cannyN < 1000)
+            << "；轮廓集中在矩形边界 " << yn(nearRect > cannyN / 2) << "\n";
+
+        stylize::Params grad = p;
+        grad.method = stylize::Method::Gradient;
+        const stylize::Result gSobel = stylize::detect(src, grad);
+        grad.op = stylize::Operator::Scharr;
+        const stylize::Result gScharr = stylize::detect(src, grad);
+        grad.op = stylize::Operator::Roberts;
+        const stylize::Result gRoberts = stylize::detect(src, grad);
+        out << "  梯度幅值有软边 " << yn(gSobel.image != canny.image)
+            << "；Scharr/Prewitt 口径有差异 " << yn(gSobel.image != gScharr.image)
+            << "；Roberts 口径有差异 " << yn(gSobel.image != gRoberts.image) << "\n";
+
+        stylize::Params log = p;
+        log.method = stylize::Method::Log;
+        log.high = 8.0;
+        const stylize::Result logRes = stylize::detect(src, log);
+        out << "  LoG 零交叉成线 " << yn(count(logRes.image, isWhite) > 20)
+            << "；与 Canny 不同 " << yn(logRes.image != canny.image) << "\n";
+
+        stylize::Params xdog = p;
+        xdog.method = stylize::Method::XDog;
+        xdog.blur = 2.0;
+        xdog.xdogSharpness = 1.0;
+        const stylize::Result xdogRes = stylize::detect(src, xdog);
+        const int grayPx = count(xdogRes.image, [](QRgb v) {
+            const int g = qGray(v);
+            return g > 8 && g < 247;
+        });
+        out << "  XDoG 产生灰度线稿 " << yn(grayPx > 60)
+            << "；不是二值轮廓 " << yn(xdogRes.image != canny.image) << "\n";
+
+        stylize::Params shortEdge = p;
+        shortEdge.minLength = 60;
+        const stylize::Result cleaned = stylize::detect(src, shortEdge);
+        int dotPixels = 0;
+        for (int y = 92; y < 101; ++y)
+            for (int x = 127; x < 137; ++x)
+                if (qGray(cleaned.image.pixel(x, y)) > 200)
+                    ++dotPixels;
+        out << "  去短边清掉孤立噪点 " << yn(dotPixels == 0)
+            << "；主轮廓仍在 " << yn(count(cleaned.image, isWhite) > 40) << "\n";
+
+        stylize::Params thick = p;
+        thick.thickness = 3;
+        const stylize::Result thickRes = stylize::detect(src, thick);
+        out << "  线宽膨胀生效 " << yn(count(thickRes.image, isWhite) > cannyN) << "\n";
+
+        QImage hues(80, 40, QImage::Format_RGB32);
+        for (int y = 0; y < hues.height(); ++y)
+            for (int x = 0; x < hues.width(); ++x)
+                hues.setPixel(x, y, x < 40 ? qRgb(255, 0, 0) : qRgb(0, 130, 0));
+        stylize::Params color = p;
+        color.blur = 0.0;
+        color.autoThresholds = false;
+        color.low = 10.0;
+        color.high = 20.0;
+        const stylize::Result lumaOnly = stylize::detect(hues, color);
+        color.colorEdges = true;
+        const stylize::Result colorEdges = stylize::detect(hues, color);
+        int lumaEdge = 0, colorEdge = 0;
+        for (int y = 5; y < 35; ++y) {
+            if (qGray(lumaOnly.image.pixel(39, y)) > 200
+                || qGray(lumaOnly.image.pixel(40, y)) > 200) ++lumaEdge;
+            if (qGray(colorEdges.image.pixel(39, y)) > 200
+                || qGray(colorEdges.image.pixel(40, y)) > 200) ++colorEdge;
+        }
+        out << "  同亮度异色边界：亮度口径无响应 " << yn(lumaEdge == 0)
+            << "；颜色口径检出 " << yn(colorEdge > 10) << "\n";
+
+        stylize::Params transparent = p;
+        transparent.bgMode = stylize::BackgroundMode::Transparent;
+        const stylize::Result alpha = stylize::detect(src, transparent);
+        out << "  透明背景有 alpha 层次 "
+            << yn(count(alpha.image, [](QRgb v) { return qAlpha(v) == 0; }) > 0
+                  && count(alpha.image, [](QRgb v) { return qAlpha(v) == 255; }) > 0) << "\n";
+        stylize::Params rainbow = p;
+        rainbow.edgeMode = stylize::EdgeColorMode::Direction;
+        const stylize::Result dir = stylize::detect(src, rainbow);
+        QSet<QRgb> colors;
+        for (int y = 27; y < 83; ++y)
+            for (int x = 37; x < 103; ++x)
+                if (qGray(dir.image.pixel(x, y)) > 90)
+                    colors.insert(dir.image.pixel(x, y));
+        out << "  方向彩虹色随边缘方向变化 " << yn(colors.size() >= 2) << "\n";
+        stylize::Params overlay = p;
+        overlay.bgMode = stylize::BackgroundMode::Image;
+        const stylize::Result over = stylize::detect(src, overlay);
+        out << "  叠加原图保留底图颜色 "
+            << yn(qGray(over.image.pixel(60, 50)) < 100 && over.image != canny.image) << "\n";
         out << "\n";
     }
 

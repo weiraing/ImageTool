@@ -14,10 +14,10 @@ inline QString swatchStyle(QRgb fill, bool hasFill)
 {
     return QStringLiteral("QPushButton{border:2px solid %1;%2}"
                           "QPushButton:checked{border:2px solid %3;}")
-        .arg(QString::fromLatin1(Theme::kBorderStrong),
+        .arg(QString::fromLatin1(theme::kBorderStrong),
              hasFill ? QStringLiteral("background-color:%1;").arg(QColor(fill).name())
                      : QString(),
-             QString::fromLatin1(Theme::kAccent));
+             QString::fromLatin1(theme::kAccent));
 }
 
 // 参数卡里的平铺色块：26×22、4px 圆角、未选中 1px 中性描边 / 选中 2px 强调色描边。
@@ -39,5 +39,5 @@ inline QString cardSwatchStyle(QRgb fill, bool hasFill, bool selected)
     return QStringLiteral("QPushButton{background:%1;border:%2px solid %3;border-radius:4px;}")
         .arg(bg,
              QString::number(selected ? 2 : 1),
-             QColor(selected ? Theme::kAccent : Theme::kBorderStrong).name());
+             QColor(selected ? theme::kAccent : theme::kBorderStrong).name());
 }

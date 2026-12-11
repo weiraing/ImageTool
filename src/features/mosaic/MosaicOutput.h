@@ -12,11 +12,10 @@
 
 namespace algo {
 
-// 输出文件路径：`<dir>/<stem><suffix>.<ext>`；newFileMode 且已存在 ⇒ 依次试 _2.._999。
+// 输出文件路径：`<dir>/<stem><suffix>.<ext>`；已存在 ⇒ 依次试 _2.._999（同名一律不覆盖）。
 // ⚠️ **病理回退（逐字保留原实现）**：_2.._999 全被占时返回**最初的路径**（即覆盖）——门禁显式锁这条。
 QString mosaicOutputPath(const QString &dir, const QString &stem, const QString &suffix,
-                         const QString &ext, bool newFileMode,
-                         const std::function<bool(const QString &)> &exists);
+                         const QString &ext, const std::function<bool(const QString &)> &exists);
 
 // 分割马赛克图的**行列数**推导（原版手册：宽高可用 像素 / 镶元数 / 行列数 三种口径指定）。
 // 返回 `false` = 两种口径都没给出可用值 ⇒ 调用方回退到交互式询问。

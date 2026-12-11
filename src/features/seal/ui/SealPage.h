@@ -76,8 +76,6 @@ private:
     void buildRoundCards();
     void buildAgingCards();     // 圆/椭/方各建一套独立「做旧设置」卡（私章无做旧）
     void buildAgingCard(AgingWidgets &w);
-    AgingWidgets &agingFor(seal::Shape shape);   // shape → 对应做旧控件套；私章不可达
-    const AgingWidgets &agingFor(seal::Shape shape) const;
     void buildSquareCards();                    // 方形章 2 张卡（印章正文/边框与尺寸）
     void buildEllipseCards();                   // 椭圆章 3 张卡（外圈与中心/章名与防伪码/边线与输出）
     void buildPersonalCards();                  // 私章 1 张卡（印面与输出）
@@ -157,7 +155,6 @@ private:
     QSlider *charWidth_ = nullptr;          // 主文字字符宽度（% 拉伸）滑杆
     QSpinBox *arcAngle_ = nullptr;
     QSpinBox *textMargin_ = nullptr;        // 边距（主文字到外环圈的距离）
-    QSpinBox *riderFontSize_ = nullptr;
     QCheckBox *innerRing_ = nullptr;
     QSpinBox *innerRingWidth_ = nullptr;
     QSpinBox *innerFontSize_ = nullptr;

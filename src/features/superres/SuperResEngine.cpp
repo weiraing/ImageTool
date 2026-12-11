@@ -2,39 +2,47 @@
 
 #include "core/io/ImageIO.h"
 
-#include "features/superres/Onnx.h"
+#include "infer/OnnxSession.h"
 #include "features/superres/Pipelines.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <memory>
 
 namespace superres {
 
-namespace {
-// 会话缓存键：模型/设备/切片参数/上色模型变了就重建。Upscaler 构造时把 tile/padding
-// 一起带进键；上色模型 key 现在真实选择模型文件，同样必须进键。
-QString cacheKey(const Params &p)
+bool ensureRuntimeLoaded()
 {
-    return p.modelKey + QLatin1Char('|') + p.device + QLatin1Char('|')
-        + QStringLiteral("t%1|p%2|%3").arg(p.tile).arg(p.padding).arg(p.colorModelKey);
+    return infer::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath());
 }
-} // namespace
 
-class Engine::Context
+DeviceProbeResult probeDevice(const QString &modelPath, const QString &device)
 {
-public:
-    std::unique_ptr<Upscaler> upscaler;
-    QString key;
-};
+    infer::OnnxSession session;   // 只在调用线程里活着，探完即销毁
+    DeviceProbeResult p;
+    p.created = session.create(modelPath, device);
+    p.dmlActive = p.created && session.dmlActive();
+    p.usedDevice = session.usedDevice();
+    p.usedEp = session.usedEp();
+    if (!p.created)
+        p.error = session.error();
+    else if (!p.dmlActive)
+        p.dmlError = session.gpuError();
+    return p;
+}
 
 Engine::Engine(QObject *parent)
     : QObject(parent)
 {
+    idleSweep_ = new QTimer(this);
+    idleSweep_->setInterval(15 * 1000);
+    connect(idleSweep_, &QTimer::timeout, this, [] { sweepIdleSessions(); });
+    idleSweep_->start();
 }
 
 Engine::~Engine()
@@ -45,27 +53,23 @@ Engine::~Engine()
         watcher_->waitForFinished();
 }
 
-void Engine::start(const EngineEnv &env, const Params &params, const QStringList &files,
-                   bool saveOutput)
+void Engine::start(const EngineEnv &env, const Params &params, const QStringList &files)
 {
     if (running_)
         return;
-    if (!OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
-        emit logLine(OnnxSession::lastError());
+    if (!infer::OnnxSession::loadRuntime(QCoreApplication::applicationDirPath())) {
+        emit logLine(infer::OnnxSession::lastError());
         emit allFinished(0, int(files.size()), false);
         return;
     }
     env_ = env;
     params_ = params;
     files_ = files;
-    saveOutput_ = saveOutput;
     index_ = -1;
     okCount_ = 0;
     failCount_ = 0;
     cancel_ = false;
     running_ = true;
-    if (!context_ || context_->key != cacheKey(params_))
-        context_.reset();
     runNext();
 }
 
@@ -89,7 +93,6 @@ void Engine::runNext()
     emit fileStarted(index_, files_.size(), files_.at(index_));
     emit fileProgress(0);
     lastMessage_.clear();
-    lastOutPath_.clear();
     fileTimer_.start();
 
     watcher_ = new QFutureWatcher<bool>(this);
@@ -98,20 +101,9 @@ void Engine::runNext()
     watcher_->setFuture(QtConcurrent::run([this, idx] { processOne(idx); return true; }));
 }
 
-void Engine::ensureContext()
-{
-    if (context_ && context_->key == cacheKey(params_))
-        return;
-    context_ = std::make_unique<Context>();
-    context_->key = cacheKey(params_);
-}
-
 bool Engine::processOne(int index)
 {
     const QString input = files_.at(index);
-    const QString output = outputPathFor(params_, input);
-    if (saveOutput_ && !params_.outputDir.isEmpty())
-        QDir().mkpath(params_.outputDir);
 
     const int totalPasses = (params_.mode == Mode::Upscale) ? std::max(1, params_.passes) : 1;
     int pass = 0;
@@ -125,26 +117,39 @@ bool Engine::processOne(int index)
 
     QString error;
     QImage output_image;
+    QImage originalImage;
     bool ok = false;
 
     try {
         [&] {
-            ensureContext();
+            // 四个模式都要一次全图解码：统一在这里解码，原图经 fileFinished 共享传回
+            // 页面（对比态直接用），省页面再解码一遍原图的时间与峰值内存。
+            const QImage inputImg = algo::loadImage(input);
+            originalImage = inputImg;
             switch (params_.mode) {
             case Mode::Upscale: {
-                if (!context_->upscaler) {
-                    const ModelSpec &m = modelByKey(params_.modelKey);
-                    context_->upscaler = std::make_unique<Upscaler>(
-                        modelFileFor(env_, params_.modelKey), m.scale, params_.tile, params_.padding,
-                        params_.device);
+                const ModelSpec &m = modelByKey(params_.modelKey);
+                const QString modelPath = modelFileFor(env_, params_.modelKey);
+                // 可选档（HAT）缺文件时给「放哪 / 怎么下」，别把 ORT 的建会话报错直接甩给用户
+                if (!QFileInfo::exists(modelPath)) {
+                    error = QStringLiteral("缺少超分模型 %1，请放入模型目录的 upscale 文件夹，"
+                                           "或执行 bash tools/superres/download_models.sh 下载")
+                                .arg(QDir::toNativeSeparators(modelPath));
+                    break;
                 }
-                QImage in = algo::loadImage(input);
+                std::shared_ptr<Upscaler> up = acquireUpscaler(
+                    modelPath, m.scale, params_.tile, params_.padding,
+                    params_.device, nullptr, &error,
+                    [this](bool loading) { emit modelLoading(loading); });
+                if (!up)
+                    break;
+                QImage in = inputImg;
                 // ⚠️ 别在这里 return：失败/取消也要落到底部统一记账（failCount_/lastSeconds_/fileProgress(100)），
                 //    提前 return 会以「失败：」（无原因）收场、结尾汇总少计一次。
                 for (pass = 0; pass < totalPasses && !cancel_; ++pass) {
                     int tiles = 0;
-                    if (!context_->upscaler->run(in, output_image, progress, tiles)) {
-                        error = context_->upscaler->error();
+                    if (!up->run(in, output_image, progress, tiles)) {
+                        error = up->error();
                         break;
                     }
                     in = output_image;   // 16x = 同一 4x 模型连续推理两遍
@@ -162,7 +167,7 @@ bool Engine::processOne(int index)
                     // "u:" 前缀 = 用户自下载的本地模型：给「放哪」的指引而不是跑下载脚本
                     if (params_.mattingModelKey.startsWith(QLatin1String("u:")))
                         error = QStringLiteral("缺少抠图模型 %1，请将下载的 .onnx 放入模型目录的 "
-                                               "rembg 文件夹（可在「抠图模型」下拉点「打开模型文件夹」）")
+                                               "rembg 文件夹")
                                     .arg(QDir::toNativeSeparators(matPath));
                     else
                         error = QStringLiteral("缺少抠图模型 models/rembg/%1，"
@@ -170,13 +175,13 @@ bool Engine::processOne(int index)
                                     .arg(m.file);
                     break;
                 }
-                ok = removeBackground(matPath, m.kind, algo::loadImage(input), output_image,
+                ok = removeBackground(matPath, m.kind, inputImg, output_image,
                                       params_.mattingSoft ? 0 : 127, params_.device, error, progress);
                 break;
             }
             case Mode::FaceEnhance: {
                 FaceResult fr;
-                ok = enhanceFaces(env_.modelsRoot, algo::loadImage(input), fr, params_.enhanceBgUpscale,
+                ok = enhanceFaces(env_.modelsRoot, inputImg, fr, params_.enhanceBgUpscale,
                                   params_.device, modelFileFor(env_, params_.modelKey), progress, error);
                 if (ok)
                     output_image = fr.image;
@@ -192,7 +197,7 @@ bool Engine::processOne(int index)
                     // "u:" 前缀 = 用户自下载的本地模型：给「放哪」的指引而不是跑下载脚本
                     if (params_.colorModelKey.startsWith(QLatin1String("u:")))
                         error = QStringLiteral("缺少上色模型 %1，请将下载的 .onnx 放入模型目录的 "
-                                               "colorize 文件夹（可在「上色模型」下拉点「打开模型文件夹」）")
+                                               "colorize 文件夹")
                                     .arg(QDir::toNativeSeparators(colPath));
                     else
                         error = QStringLiteral("缺少上色模型 models/colorize/%1，"
@@ -200,8 +205,8 @@ bool Engine::processOne(int index)
                                     .arg(m.file);
                     break;
                 }
-                ok = colorize(colPath, m.kind, algo::loadImage(input), output_image,
-                              params_.device, error);
+                ok = colorize(colPath, m.kind, inputImg, output_image,
+                              params_.device, error, progress);
                 break;
             }
             }
@@ -217,19 +222,13 @@ bool Engine::processOne(int index)
         error = "处理失败: 未知异常";
     }
 
-    if (ok) {
-        if (saveOutput_)
-            ok = output_image.save(output);
-        if (!ok)
-            error = QString::fromUtf8("写入输出文件失败: %1").arg(output);
-    }
+    // 引擎只出图不落盘：保存口径收口在页面「保存结果」（outputPathFor + saveProductImage）。
     lastMessage_ = ok ? "完成"
                       : (cancel_ ? "已取消"
                                  : error);
-    // 不保存也算成功：ok 单独记账，别再从 outPath 反推（不保存时 outPath 为空是正常的）。
     lastOk_ = ok;
-    lastOutPath_ = (ok && saveOutput_) ? output : QString();
     lastImage_ = ok ? output_image : QImage();
+    lastInputImage_ = ok ? originalImage : QImage();
     lastSeconds_ = fileTimer_.elapsed() / 1000.0;
     if (ok)
         ++okCount_;
@@ -246,7 +245,10 @@ void Engine::onFileDone()
         watcher_ = nullptr;
     }
     const bool ok = lastOk_;
-    emit fileFinished(index_, ok, lastMessage_, lastOutPath_, lastSeconds_, lastImage_);
+    emit fileFinished(index_, ok, lastMessage_, lastSeconds_, lastImage_, lastInputImage_);
+    // 结果已经随信号交给页面（各自持一份隐式共享），引擎别再攥到下一轮/退出。
+    lastImage_ = QImage();
+    lastInputImage_ = QImage();
     runNext();
 }
 

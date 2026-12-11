@@ -154,6 +154,18 @@ void SidebarPage::buildSidebarWorkArea(QWidget *preview, ImageListPanel *files,
     workArea()->addLayout(body, 1);
 }
 
+void SidebarPage::buildSinglePaneWorkArea(QWidget *left, ImageListPanel *files)
+{
+    setFilePanel(files, 0);
+
+    auto *body = new QHBoxLayout;
+    body->setContentsMargins(0, 0, 0, 0);
+    body->setSpacing(0);
+    body->addWidget(left, 1);
+    body->addWidget(controlArea_);
+    workArea()->addLayout(body, 1);
+}
+
 bool SidebarPage::eventFilter(QObject *watched, QEvent *event)
 {
     // 页签容器每次变宽都把重置钮重新钉到右端（构造期 place 拿不到最终宽度，见 addResetAction）。

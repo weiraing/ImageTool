@@ -84,6 +84,12 @@ void m2Levels(int w, int h, int &l1, int &l2)
 
 void m2StageMask(M2Eng &e, const std::vector<quint8> &bits)
 {
+    // 洞像素表可达数十万条，先数一遍精确 reserve —— 免掉倍增搬移和重分配期间的瞬时双倍驻留
+    size_t holeCount = 0;
+    for (const quint8 b : bits)
+        holeCount += b != 0;
+    e.mkx.reserve(holeCount);
+    e.mky.reserve(holeCount);
     for (int y = 0; y < e.h; ++y) {
         const quint8 *b = bits.data() + size_t(y) * e.w;
         for (int x = 0; x < e.w; ++x) {

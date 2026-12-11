@@ -42,7 +42,9 @@ QImage correctShoulders(const QImage &src, const ShoulderFlags &f);
 ShoulderFlags defaultShoulderFlags(const QSize &imageSize, int estRightY, int estLeftY);
 
 // 肩膀外侧行的估计。返回 (右外侧 y, 左外侧 y)；失败 = (−1,−1)（原软件对应函数未复刻，本实现为自定启发式，见 CUT14 §6）。
-// 用与智能裁剪/肤色优化同一条肤色判据（algo::isSkinLike）取肤色包围盒（脸+脖子），肩膀行估在脖子下方 bottom + round((bottom−top)*0.55)（≈ 半个头高）；左右两半各估一次，找不到肤色 ⇒...
+// 逐行统计左右两半的肤色像素数（与智能裁剪/肤色优化同一条判据 algo::isSkinLike）：脖子窄、肩膀宽 ⇒ 肤色区下段
+// 最窄行当脖子，其上方最宽行当脸，脖子下方重新变宽的那一行即肩线。找不到肩线（纯肤色块 / 深色衣服挡住肩膀）⇒ 退回
+// 旧口径 bottom + round((bottom−top)*0.55)（≈ 半个头高）。⚠️ 旧口径单用会被裸露的颈胸拖到 H−1（真实照片实测）。
 QPair<int, int> estimateShoulderRows(const QImage &src);
 
 } // namespace algo

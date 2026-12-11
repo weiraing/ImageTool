@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<!-- 人脸轮廓 -->
+<circle cx="22" cy="24" r="15" fill="#e0e7ff" opacity="0.5"
+stroke="#6366f1" stroke-width="2.5"/>
+<!-- 五官：眼睛 -->
+<path d="M16 22q3-3 6 0" fill="none" stroke="#4f46e5"
+stroke-width="2" stroke-linecap="round"/>
+<path d="M25 22q3-3 6 0" fill="none" stroke="#4f46e5"
+stroke-width="2" stroke-linecap="round"/>
+<!-- 微笑 -->
+<path d="M18 30q4 3.5 8 0" fill="none" stroke="#4f46e5"
+stroke-width="2" stroke-linecap="round"/>
+<!-- 美化光斑：代表增强/提亮 -->
+<path d="M37 8l1.8 4.2L43 14l-4.2 1.8L37 20l-1.8-4.2L31 14l4.2-1.8z"
+fill="#fbbf24"/>
+<path d="M42 24l1 2.4 2.4 1-2.4 1L42 31l-1-2.6-2.4-1 2.4-1z"
+fill="#fbbf24" opacity="0.7"/>
+</svg>

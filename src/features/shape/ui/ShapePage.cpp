@@ -20,7 +20,6 @@
 #include "ui/widgets/CanvasPane.h"
 #include "ui/widgets/ImageListPanel.h"
 #include "ui/widgets/ParamCard.h"
-#include "ui/widgets/ParamTabs.h"
 #include "ui/widgets/ColorPickerDialog.h"
 #include "ui/widgets/RunOverlay.h"
 
@@ -43,6 +42,8 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
+#include <QTabWidget>
+#include <QToolButton>
 #include <QSplitter>
 #include <QVBoxLayout>
 
@@ -101,7 +102,7 @@ void paintSwatch(ColorSwatchButton *btn, const QColor &c, const QString &tip)
 
 
 ShapePage::ShapePage(QWidget *parent)
-    : WorkbenchPage(ShapePage::tr("形状拼图"), parent)
+    : SidebarPage(ShapePage::tr("形状拼图"), parent)
 {
     setShellModule(binder_.module());
 
@@ -137,22 +138,17 @@ ShapePage::~ShapePage()
 
 void ShapePage::buildParamPages()
 {
-    // ⚠️ 每个 Tab **3 张卡**，不要加到 4 张：4 张时每张 ~224 逻辑像素，会顶破卡片右边框（数字框箭头被裁，Qt 不报错）。
-    //    三个 Tab 都按 3 列算宽（setPageCardSlots(3)），卡片**逐像素等宽**，切 Tab 不跳宽。
-    addParamPage(ShapePage::tr("形状和尺寸"));
-    params()->setPageCardSlots(3);
+    addControlTab(ShapePage::tr("形状和尺寸"));
     buildShapeCard();
-    // 「尺寸」与「排布」两卡已合并为「尺寸与排布」；空出的第 3 槽由原「外观」页的「背景和边框」卡补上，「外观」页随之撤销。
     buildSizeArrangeCard();
     buildBackgroundCard();
 
-    addParamPage(ShapePage::tr("高级"));
-    params()->setPageCardSlots(3);
+    addControlTab(ShapePage::tr("高级"));
     buildRotationCard();
     buildShadowCard();
     buildOptionCard();
 
-    params()->selectFirst();
+    paramTabs()->setCurrentIndex(0);
 
     binder_.bindValue("shape",
                       [this] { return shapeGroup_->checkedId(); },
@@ -171,9 +167,7 @@ void ShapePage::buildParamPages()
                       });
     binder_.bind("collageW", collageW_);
     binder_.bind("collageH", collageH_);
-    binder_.bind("collageUnit", collageUnit_);
     binder_.bind("photoSize", photoSize_);
-    binder_.bind("photoUnit", photoUnit_);
     // 「全部 / 手动」真源 = 下拉当前项（0=全部，1=手动）。真源不在成员里 ⇒ 手写 bindValue。
     binder_.bindValue("countAll", [this] { return countMode_->currentIndex() == 0; },
                       [this](const QVariant &v) {
@@ -205,15 +199,13 @@ void ShapePage::buildParamPages()
 
 void ShapePage::buildActions()
 {
-    // 主操作用强调色，与其它模块的主操作保持同一层级
+    // 主操作与保存同在右栏顶部扁平操作带，样式口径由 SidebarPage 统一。
     runBtn_ = addAction(ShapePage::tr("创建拼贴"), QStringLiteral("run"),
-                        ShapePage::tr("按当前参数把图片列表里的照片拼成形状"),
-                        /*accent=*/true);
+                        QString());
     saveBtn_ = addAction(ShapePage::tr("保存结果"), QStringLiteral("save"),
-                         ShapePage::tr("把当前拼贴另存为 PNG / JPEG"));
+                         ShapePage::tr("另存 PNG/JPEG"));
     saveBtn_->setEnabled(false);
 
-    addActionGap(10);
     addResetAction(ShapePage::tr("把全部参数恢复为软件初始值。\n"
                                  "订制形状 / 背景照片路径会保留。"));
     requireImagesFor({runBtn_});
@@ -222,7 +214,8 @@ void ShapePage::buildActions()
 void ShapePage::buildWorkArea()
 {
     files_ = new ImageListPanel;
-    setFilePanel(files_);
+    // 底部横条口径（与超分页一致）：工具条并入标题行，高度全部让给缩略图。
+    files_->setCompactToolbar(true);
     // 拼贴用**整份列表**，没有「只处理当前这张」的语义 —— 摆一个按了没反应的控件比不摆更糟
     files_->setScopeSelectorVisible(false);
 
@@ -235,16 +228,31 @@ void ShapePage::buildWorkArea()
     // ⚠️ 预览区**不要**中央那个「点击 / 拖入图片」空态：本页的输入是左侧照片列表，往预览拖图没有语义。
     canvas_->setDropZoneEnabled(false);
     auto *pane = makeCanvasPane(ShapePage::tr("预览"), canvas_);
+    // 与右栏操作带、底部列表标题行统一成 40 高标题带。
+    pane->setHeadHeight(theme::kTallPaneHead);
+    pane->setHeadSpacing(0);
+    pane->setHeadVShift(1);
+    pane->setHeadPadding(12);
     // 「编辑」开关（复刻原版 Edit）：勾上进逐子图编辑 —— 拖动移动、手柄旋转/等比缩放（见 ShapeTileEditor）。
-    editBtn_ = new QPushButton(ShapePage::tr("编辑"));
+    // 与超分预览标题行的视图键同款：30x30 图标钮，勾选强调底白图标，未勾选主文字色。
+    editBtn_ = new QToolButton;
+    editBtn_->setObjectName(QStringLiteral("ViewModeBtn"));
     editBtn_->setCheckable(true);
-    editBtn_->setProperty("toggle", true);
-    editBtn_->setIcon(Theme::icon(QStringLiteral("edit"), 15));
-    editBtn_->setIconSize(QSize(15, 15));
-    editBtn_->setToolTip(ShapePage::tr("点选子图拖动移动，手柄旋转缩放"));
+    editBtn_->setFixedSize(30, 30);
+    // 字形 2026-11-28 换 editFill（Phosphor pen-fill 实心铅笔）：原 iosEdit 是 24 盒 iOS
+    // 描边家族，与超分标题行 undoArc/confirm 的实心墨重不齐。
+    ui::paintIconOnState(editBtn_, QStringLiteral("editFill"), 20,
+                         QColor(theme::kText), QColor(theme::kTextMuted), QColor(Qt::white));
+    editBtn_->setToolTip(ShapePage::tr("拖动移动，手柄旋转缩放"));
     editBtn_->setAccessibleName(ShapePage::tr("编辑子图"));
     editBtn_->setEnabled(false);
-    pane->addHeadWidget(editBtn_);
+    auto *editRow = new QWidget;
+    editRow->setObjectName(QStringLiteral("ActionRow"));
+    auto *editBox = new QHBoxLayout(editRow);
+    editBox->setContentsMargins(0, 0, 0, 0);
+    editBox->setSpacing(0);
+    editBox->addWidget(editBtn_, 0, Qt::AlignVCenter);
+    pane->addHeadWidget(editRow);
     canvas_->installEventFilter(this);
     box->addWidget(pane, 1);
     // 处理进度不再摆页头进度条：盖超分页同款 RunOverlay（转圈 + 百分比 + 呼吸副标题）在预览上。
@@ -255,13 +263,12 @@ void ShapePage::buildWorkArea()
             onRun();
     });
 
-    canvasBar_ = new CanvasInfoBar(ShapePage::tr("在左侧图片列表里添加照片，然后点「创建拼贴」"));
-    box->addWidget(canvasBar_);
+    // 状态文字改由主窗口标题显示，不再占一行。
+    canvasBar_ = new CanvasInfoBar(
+        ShapePage::tr("在左侧图片列表里添加照片，再点创建拼贴"), this);
+    canvasBar_->hide();
 
-    auto *sp = makeSplitter({files_, center}, {0, 1},
-                            {kFileColumnWidth, 910},
-                            QStringLiteral("workspace"));
-    workArea()->addWidget(sp, 1);
+    buildSidebarWorkArea(center, files_);
 }
 
 void ShapePage::wireSignals()
@@ -269,7 +276,7 @@ void ShapePage::wireSignals()
     connect(runBtn_, &QPushButton::clicked, this, &ShapePage::onRun);
     connect(saveBtn_, &QPushButton::clicked, this, &ShapePage::onSaveResult);
     // 「编辑」开关：图标随勾选态变色（勾上 = 强调底上的白图标，同 accentButton 的口径）
-    connect(editBtn_, &QPushButton::toggled, this, &ShapePage::onEditToggled);
+    connect(editBtn_, &QToolButton::toggled, this, &ShapePage::onEditToggled);
 
     const QList<QPair<QPushButton *, AutoParam>> autos{
         {autoCollageBtn_, AutoParam::CollageSize},
@@ -315,7 +322,7 @@ void ShapePage::wireSignals()
         spacingValueLabel_->setText(QStringLiteral("%1 %").arg(v));
     });
     connect(borderSlider_, &QSlider::valueChanged, this, [this](int v) {
-        borderValueLabel_->setText(QStringLiteral("%1 %").arg(v));
+        borderValueLabel_->setText(QStringLiteral("%1%").arg(v));
     });
     connect(avgAngleSlider_, &QSlider::valueChanged, this, [this](int v) {
         avgAngleValueLabel_->setText(QStringLiteral("%1°").arg(v));
@@ -403,7 +410,7 @@ void ShapePage::wireSignals()
     wireAnimHooks();
 
     // 进度不再走页头条（超分同款遮罩），这里只登记按钮与列表的批量冻结。
-    setBatchTargets(nullptr, {runBtn_, saveBtn_}, files_);
+    setBatchTargets({runBtn_, saveBtn_}, files_);
 }
 
 
@@ -424,9 +431,9 @@ shapecollage::Params ShapePage::paramsFromUi() const
     p.autoParam = autoParam_;
     p.collageW = collageW_->value();
     p.collageH = collageH_->value();
-    p.collageUnit = Unit(qBound(0, collageUnit_->currentData().toInt(), 3));
+    p.collageUnit = Unit::Px;
     p.photoSize = photoSize_->value();
-    p.photoUnit = Unit(qBound(0, photoUnit_->currentData().toInt(), 3));
+    p.photoUnit = Unit::Px;
     p.countAll = countMode_->currentIndex() == 0;
     p.count = countSpin_->value();
     p.spacingPct = double(spacingSlider_->value());
@@ -515,9 +522,7 @@ void ShapePage::syncAutoStates()
 
     collageW_->setEnabled(!collageAuto);
     collageH_->setEnabled(!collageAuto);
-    collageUnit_->setEnabled(!collageAuto);
     photoSize_->setEnabled(!photoAuto);
-    photoUnit_->setEnabled(!photoAuto);
     countMode_->setEnabled(!countAuto);
     countSpin_->setEnabled(!countAuto && countMode_->currentIndex() == 1);
     spacingSlider_->setEnabled(!spacingAuto);
@@ -635,7 +640,7 @@ void ShapePage::pickCustomShape()
         return;
 
     // ⚠️ 落到 data/shape/custom_shape.png —— 算法层按「黑白图当掩膜」读这个文件。
-    const QString dir = AppConfig::moduleDataDir(QStringLiteral("shape"));
+    const QString dir = appconfig::moduleDataDir(QStringLiteral("shape"));
     QDir().mkpath(dir);
     const QString path = dir + QStringLiteral("/custom_shape.png");
     if (!shape.save(path, "PNG")) {
@@ -659,7 +664,7 @@ void ShapePage::refreshCustomPreview()
     if (!customPath.isEmpty())
         img.load(customPath);
     if (img.isNull()) {
-        const QString def = AppConfig::moduleDataDir(QStringLiteral("shape"))
+        const QString def = appconfig::moduleDataDir(QStringLiteral("shape"))
                           + QStringLiteral("/custom_shape.png");
         img.load(def);
     }
@@ -726,7 +731,7 @@ void ShapePage::syncColorSwatches()
     const QString bgPhotoPath = assets_.bgPhotoPath();
     bgPhotoDrop_->setPhoto(bgPhotoPath);
     bgPhotoDrop_->setToolTip(bgPhotoPath.isEmpty()
-                                 ? ShapePage::tr("点一下选一张照片当背景，或把图片直接拖进来")
+                                 ? ShapePage::tr("点击或拖入照片")
                                  : bgPhotoPath);
 }
 
@@ -1027,7 +1032,7 @@ QString ShapePage::outputDir() const
 {
     if (!outDir_.isEmpty())
         return outDir_;
-    return AppConfig::rootDir() + QStringLiteral("/output");
+    return appconfig::rootDir() + QStringLiteral("/output");
 }
 
 void ShapePage::setBusy(bool busy)
@@ -1097,9 +1102,7 @@ void ShapePage::applyState(const QHash<QString, QVariant> &state)
 
 void ShapePage::onResetParams()
 {
-    if (binder_.reset(this, ShapePage::tr("形状拼图"),
-                      ShapePage::tr("形状 / 尺寸与排布 / 背景和边框 / 高级四组参数"),
-                      ShapePage::tr("订制形状与背景照片路径"))) {
+    if (binder_.reset(this, ShapePage::tr("形状拼图"))) {
         anim_->stop(false);
         // 原版出厂字体就是 Arial 常规体。⚠️ 这一句与 binder_.reset() 里那次 apply(defaults_) 重复，
         // 保留是为了行为一字不改；**静默**写入（不喊 Hooks）—— 紧接着的 applyState() 自己会刷。
@@ -1121,16 +1124,14 @@ void ShapePage::onResetParams()
 
 void ShapePage::onEditToggled(bool on)
 {
-    // 图标随勾选态变色：勾上时按钮是强调底，彩色图标会花 —— 换白（同 accentButton 口径）
-    editBtn_->setIcon(Theme::icon(QStringLiteral("edit"), 15,
-                                  on ? QColor(Qt::white) : QColor()));
+    // 图标换色由 paintIconOnState 接管，这里只管编辑模式状态。
     if (on && (tileEditor_.empty() || !hasResult_ || result_.isNull())) {
         editBtn_->setChecked(false);
         return;
     }
     tileEditor_.setEditMode(on);
     if (on) {
-        canvasBar_->setInfo(ShapePage::tr("编辑：点选子图拖动移动；顶部手柄旋转、右下角手柄缩放；再点「编辑」退出"));
+        canvasBar_->setInfo(ShapePage::tr("拖动移动；手柄旋转缩放"));
     } else {
         updateDerivedHint();
         // 回放期间画布归回放机件管，别抢（等它放完自己落到成品）
@@ -1233,5 +1234,5 @@ bool ShapePage::eventFilter(QObject *watched, QEvent *event)
             break;
         }
     }
-    return WorkbenchPage::eventFilter(watched, event);
+    return SidebarPage::eventFilter(watched, event);
 }

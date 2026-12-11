@@ -177,14 +177,21 @@ void EditPage::wireSignals()
         canvas_->setDrawWidth(v);
     });
 
+    // 滤镜预览统一 150ms 防抖：全图逐像素链拖滑杆逐 tick 重算会冻住界面；数值文案即时更新不防抖。
+    // onFilterPreview 本体走线程池（EditPageActions），这里只管把连发改成一次触发。
+    filterPreviewTimer_ = new QTimer(this);
+    filterPreviewTimer_->setSingleShot(true);
+    filterPreviewTimer_->setInterval(150);
+    connect(filterPreviewTimer_, &QTimer::timeout, this, &EditPage::onFilterPreview);
     connect(filterCombo_, &QComboBox::currentIndexChanged, this, [this](int) {
         if (!ignoreFilterCombo_)
-            onFilterPreview();
+            filterPreviewTimer_->start();
     });
-    connect(autoEnhance_, &QCheckBox::toggled, this, [this](bool) { onFilterPreview(); });
+    connect(autoEnhance_, &QCheckBox::toggled, this,
+            [this](bool) { filterPreviewTimer_->start(); });
     connect(filterIntensity_, &QSlider::valueChanged, this, [this](int) {
         filterIntensityLabel_->setText(QStringLiteral("%1%").arg(filterIntensity_->value()));
-        onFilterPreview();
+        filterPreviewTimer_->start();
     });
 
     connect(textColor_, &QComboBox::currentIndexChanged, this, [this](int idx) {

@@ -1,6 +1,7 @@
 #include "features/idphoto/ui/SkinDialog.h"
 
 #include "core/io/ImageIO.h"
+#include "ui/widgets/DialogSize.h"
 
 #include <QFileDialog>
 #include <QGroupBox>
@@ -119,7 +120,9 @@ void SkinDialog::buildUi()
     for (QSpinBox *s : {cl_, ca_, cb_})
         connect(s, &QSpinBox::valueChanged, this, &SkinDialog::syncFromLab);
 
-    resize(237, 356);
+    // 237 宽是 DFM 原值，但三列「标签+数字框」的最小宽度是 372：钉成 237 会把数字裁成
+    // 半截、210 的选色板还会溢出分组框。取 expandedTo ⇒ 372x356，高度不变。
+    ui::fixDialogSize(this, 237, 356);
 }
 
 void SkinDialog::pushValues()

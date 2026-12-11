@@ -426,12 +426,12 @@ void ImageCanvas::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    p.fillRect(frame, QColor(Theme::kCanvasBg));
+    p.fillRect(frame, QColor(theme::kCanvasBg));
 
     if (image_.isNull()) {
         // 空态交给 CanvasDropZone 子控件（虚线框 + 图标 + 「点击或拖入图片」），这里只留画布边框。
         // ⚠️ 子控件显隐在 setImage/showEvent/resizeEvent 里同步，别在 paintEvent 里建（绘制中改控件树会重入）。
-        p.setPen(QColor(Theme::kBorderStrong));
+        p.setPen(QColor(theme::kBorderStrong));
         p.drawRect(frame);
         return;
     }
@@ -451,7 +451,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
         // 拖拽中叠「三分构图」网格：转没转平靠它读参照（Lightroom 拉直的同款做法）；⚠️ 线不跟图转 —— 水平参照必须是屏幕水平/垂直，转了就无意义。
         if (rotating_) {
             p.setRenderHint(QPainter::Antialiasing, false);
-            QPen gp(QColor(Theme::kOverlayGrid));
+            QPen gp(QColor(theme::kOverlayGrid));
             gp.setWidth(1);
             gp.setCosmetic(true);
             p.setPen(gp);
@@ -474,7 +474,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
         p.fillRect(tr.adjusted(-10, -4, 10, 4), QColor(32, 34, 38));
         p.setPen(Qt::white);
         p.drawText(tr, Qt::AlignCenter, badge);
-        p.setPen(QColor(Theme::kBorderStrong));
+        p.setPen(QColor(theme::kBorderStrong));
         p.drawRect(frame);
         return;
     }
@@ -484,10 +484,10 @@ void ImageCanvas::paintEvent(QPaintEvent *)
     if (image_.hasAlphaChannel()) {
         static const QPixmap checkerTile = [] {
             QPixmap pm(20, 20);
-            pm.fill(QColor(Theme::kCheckerLight));
+            pm.fill(QColor(theme::kCheckerLight));
             QPainter t(&pm);
-            t.fillRect(0, 0, 10, 10, QColor(Theme::kCheckerDark));
-            t.fillRect(10, 10, 10, 10, QColor(Theme::kCheckerDark));
+            t.fillRect(0, 0, 10, 10, QColor(theme::kCheckerDark));
+            t.fillRect(10, 10, 10, 10, QColor(theme::kCheckerDark));
             t.end();
             return pm;
         }();
@@ -497,7 +497,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
 
     p.setRenderHint(QPainter::SmoothPixmapTransform, zoom_ < 4);
     p.drawImage(ir, image_);
-    p.setPen(QColor(Theme::kBorderStrong));
+    p.setPen(QColor(theme::kBorderStrong));
     p.drawRect(ir);
 
     if (!overlay_.isEmpty()) {
@@ -526,11 +526,11 @@ void ImageCanvas::paintEvent(QPaintEvent *)
 
     auto drawHandle = [&](const QPointF &vp) {
         p.setBrush(Qt::white);
-        p.setPen(QPen(QColor(Theme::kAccent), 1.5));
+        p.setPen(QPen(QColor(theme::kAccent), 1.5));
         p.drawRect(QRectF(vp - QPointF(4, 4), QSizeF(8, 8)));
     };
     if (editMode_ == EditMode::Corners && quad_.size() == 4) {
-        p.setPen(QPen(QColor(Theme::kAccent), 1.5, Qt::DashLine));
+        p.setPen(QPen(QColor(theme::kAccent), 1.5, Qt::DashLine));
         p.setBrush(Qt::NoBrush);
         QPolygonF viewQuad;
         for (const QPointF &pt : quad_)
@@ -544,7 +544,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
         const QRectF ir = imageRectView();
         p.setRenderHint(QPainter::Antialiasing, false);
         p.setPen(Qt::NoPen);
-        p.setBrush(Theme::kCropShade);
+        p.setBrush(theme::kCropShade);
         // ⚠️ 用 ir 挖掉 cr 的单路径奇偶填充压暗：4 条 rect 拼压暗区在浮点边相接处被半透明刷涂两次
         QPainterPath shade;
         shade.setFillRule(Qt::OddEvenFill);
@@ -553,7 +553,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
         p.drawPath(shade);
         p.setBrush(Qt::NoBrush);
         p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(QPen(QColor(Theme::kAccent), 1.5));
+        p.setPen(QPen(QColor(theme::kAccent), 1.5));
         p.drawRect(cr);
         const QPointF pts[8] = {
             cr.topLeft(), QPointF(cr.center().x(), cr.top()), cr.topRight(),
@@ -603,7 +603,7 @@ void ImageCanvas::paintEvent(QPaintEvent *)
 
     // 注意：上面的橡皮筋绘制会把画刷改成白色/半透明色，这里重置画刷。
     p.setBrush(Qt::NoBrush);
-    p.setPen(QColor(Theme::kBorderStrong));
+    p.setPen(QColor(theme::kBorderStrong));
     p.drawRect(frame);
 
     // 笔刷光标：半径随图像像素半径 × 当前倍率投影成屏幕圆，深浅双描边保证亮暗底都可见。

@@ -35,6 +35,12 @@ double kernelCubic(double x)
     return 0.0;
 }
 
+double kernelLinear(double x)
+{
+    x = std::fabs(x);
+    return x < 1.0 ? 1.0 - x : 0.0;
+}
+
 double kernelLanczos(double x)
 {
     constexpr double kPi = 3.14159265358979323846;
@@ -50,19 +56,24 @@ double kernelLanczos(double x)
 struct FilterSpec {
     double (*fn)(double) = kernelCubic;
     double support = 2.0;
+    bool widen = true;   // 缩小时把核按 1/scale 展宽（抗混叠）；FastLinear 关掉这步换速度
 };
 
 FilterSpec specOf(ScaleAlgo a)
 {
     switch (a) {
     case ScaleAlgo::Area:
-        return {kernelBox, 0.5};
+        return {kernelBox, 0.5, true};
     case ScaleAlgo::Lanczos:
-        return {kernelLanczos, 3.0};
+        return {kernelLanczos, 3.0, true};
     case ScaleAlgo::Bicubic:
-        return {kernelCubic, 2.0};
+        return {kernelCubic, 2.0, true};
+    case ScaleAlgo::Linear:
+        return {kernelLinear, 1.0, true};
+    case ScaleAlgo::FastLinear:
+        return {kernelLinear, 1.0, false};
     default:
-        return {kernelCubic, 2.0};
+        return {kernelCubic, 2.0, true};
     }
 }
 
@@ -85,7 +96,7 @@ std::vector<TapRow> buildTaps(int srcLen, int dstLen, const FilterSpec &spec)
     std::vector<TapRow> taps(static_cast<size_t>(dstLen));
     const double scale = double(dstLen) / double(srcLen);
     // 缩小 → 把核按 1/scale 展宽，等效于「按源区间做面积平均」，从根上避免混叠
-    const double filterScale = scale < 1.0 ? 1.0 / scale : 1.0;
+    const double filterScale = (spec.widen && scale < 1.0) ? 1.0 / scale : 1.0;
     const double support = spec.support * filterScale;
 
     for (int i = 0; i < dstLen; ++i) {

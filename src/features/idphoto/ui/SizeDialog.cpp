@@ -1,6 +1,7 @@
 #include "features/idphoto/ui/SizeDialog.h"
 
 #include "features/idphoto/ui/SizeSearchDialog.h"
+#include "ui/widgets/DialogSize.h"
 
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
@@ -152,7 +153,7 @@ void SizeDialog::buildUi()
     searchBtn_ = new QPushButton(SizeDialog::tr("进入规格仓库搜索"));
     searchBtn_->setObjectName(QStringLiteral("Btn_SizeWH"));
     searchBtn_->setAccessibleName(SizeDialog::tr("进入规格仓库搜索"));
-    searchBtn_->setToolTip(SizeDialog::tr("挑选规格放入左侧常用列表"));
+    searchBtn_->setToolTip(SizeDialog::tr("加入左侧常用列表"));
     searchBtn_->setMinimumHeight(34);
     searchBtn_->setFixedWidth(225);
     connect(searchBtn_, &QPushButton::clicked, this, &SizeDialog::onSearchWarehouse);
@@ -290,7 +291,7 @@ void SizeDialog::buildUi()
                        "3. 对于国家和当地相关行政部门没有明确规范的证件照片，其参数设置则以美观为主要原则。"));
     root->addWidget(tips_);
 
-    resize(456, 533);
+    ui::fixDialogSize(this, 456, 533);
 }
 
 QGroupBox *SizeDialog::makeMmGroup()

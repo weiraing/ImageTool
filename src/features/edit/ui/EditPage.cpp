@@ -81,7 +81,7 @@ QWidget *EditPage::buildToolBar()
         btn->setAccessibleName(tr(def.text));
         const QString glyph = QString::fromLatin1(def.glyph);
         // 彩色图标（语义色表见 Theme autoIconColor）；选中态不换色，toolTab 的勾选高亮足够表意
-        btn->setIcon(Theme::icon(glyph, 20));
+        btn->setIcon(theme::icon(glyph, 20));
 
         toolGroup_->addButton(btn, int(def.tool));
         row->addWidget(btn);
@@ -92,21 +92,21 @@ QWidget *EditPage::buildToolBar()
     // ⚠️ barAction 必须赶在第一次 polish 之前（构造期）设好；外观走 QSS 的非 accent barAction（同套几何）。
     clearImage_ = new QPushButton(tr("清除图片"), toolBar_);
     clearImage_->setObjectName(QStringLiteral("ClearImageBtn"));
-    clearImage_->setIcon(Theme::iconDual(QStringLiteral("close"), 15,
-                                         QColor(Theme::kDanger), QColor(Theme::kTextMuted)));
+    clearImage_->setIcon(theme::iconDual(QStringLiteral("close"), 15,
+                                         QColor(theme::kDanger), QColor(theme::kTextMuted)));
     clearImage_->setCursor(Qt::PointingHandCursor);
     clearImage_->setAccessibleName(tr("清除图片"));
-    clearImage_->setToolTip(tr("清空编辑区：关闭当前图片并丢弃全部编辑"));
+    clearImage_->setToolTip(tr("关闭并丢弃全部编辑"));
     clearImage_->setProperty("barAction", true);
     connect(clearImage_, &QPushButton::clicked, this, &EditPage::onClearClicked);
     row->addWidget(clearImage_);
 
     // ⚠️ 不放进 controlStack_；setProperty("barAction") 必须赶在第一次 polish 之前（构造期）设好。
-    saveImage_ = Theme::accentButton(QStringLiteral("save"), tr("保存图片"),
-                                     tr("另存为新文件：打开当前图片所在的文件夹，由你确认位置和文件名"));
+    saveImage_ = theme::accentButton(QStringLiteral("save"), tr("保存图片"),
+                                     tr("到源图目录另存"));
     // 透明底之下 accentButton 的「白图标」看不见 ⇒ 换成强调蓝图标（iconDual 口径）。
-    saveImage_->setIcon(Theme::iconDual(QStringLiteral("save"), 15, QColor(),
-                                        QColor(Theme::kTextMuted)));
+    saveImage_->setIcon(theme::iconDual(QStringLiteral("save"), 15, QColor(),
+                                        QColor(theme::kTextMuted)));
     saveImage_->setAccessibleName(tr("保存图片"));
     saveImage_->setProperty("barAction", true);
     connect(saveImage_, &QPushButton::clicked, this, &EditPage::onSaveClicked);
@@ -143,7 +143,7 @@ QWidget *EditPage::buildCanvasArea()
         // ⚠️ 禁用态必须主动换图标：QSS 下取图标固定走 QIcon::Normal，Disabled 画不出来，
         //    ui::paintIconOnState 才真的会换图。normal 传无效色 = 语义色表自动取色。
         ui::paintIconOnState(b, QString::fromLatin1(glyph), 20,
-                             QColor(), QColor(Theme::kTextMuted),
+                             QColor(), QColor(theme::kTextMuted),
                              checkedColor);
         b->setToolTip(tip);
         b->setAccessibleName(accName);
@@ -160,7 +160,7 @@ QWidget *EditPage::buildCanvasArea()
     // ⚠️ 不能用 "move"：它的 path 与 text.svg 是同一个「T」形，渲染出来是字母 T。
     miniMove_   = addMini("moveAll", "拖动平移；按住空格或中键也可拖动",
                                     "移动",
-                                    QColor(Theme::kAccentHover));
+                                    QColor(theme::kAccentHover));
     miniRotL_   = addMini("rotateL", "逆时针旋转 90°",
                                     "左转 90°");
     miniRotR_   = addMini("rotateR", "顺时针旋转 90°",
@@ -180,7 +180,7 @@ QWidget *EditPage::buildCanvasArea()
 
     // 缩放栏（右端常驻）：适应窗口 / 1:1 / 滑杆 / 百分比。
     // ⚠️ 无障碍名（「适应窗口」/「1:1」）保持不变 —— 自动化脚本按它定位控件。
-    miniFit_      = makeMini("fitFrame", tr("把整张图缩放到刚好放进画布"), tr("适应窗口"));
+    miniFit_      = makeMini("fitFrame", tr("缩放到放进画布"), tr("适应窗口"));
     miniOneToOne_ = makeMini("actualSize", tr("按原始像素显示"), QStringLiteral("1:1"));
 
     zoomSlider_ = new QSlider(Qt::Horizontal);
@@ -333,28 +333,45 @@ bool EditPage::openImage(const QString &path)
     if (path.isEmpty())
         return false;
 
-    QImage img = algo::loadImage(path);
-    if (img.isNull()) {
-        QMessageBox::warning(this, tr("打开失败"),
-                             tr("读不出这张图片：\n%1").arg(path));
-        return false;
-    }
-    // 统一成 ARGB32：编辑链路（掩码叠加、滤镜逐像素、绘制合成）都按它写，提前转一次。
-    img = img.convertToFormat(QImage::Format_ARGB32);
-
+    // 后台解码（DocCleanPage 同口径）：全分辨率原图同步解码要 0.5~2s，点一下图就冻住不可接受；
+    // 解码期间画布先空着（空态由 EditCanvas::setImage → syncDropZone 自己摆出），完成后回主线程摆图。
+    // 返回值语义变为「已受理」（四个调用方都不消费返回值）；读取失败在落地段以弹窗报告。
+    openPending_ = path;
     curPath_ = path;
     canvas_->clearMask();
     clearFilterPreview();
-
-    session_.setBaseImage(img);
+    session_.setBaseImage(QImage());
     refreshCanvas();
-    canvas_->fitView();
-    canvas_->setCropRect(initialCropRect());
-    // 空态那块由 EditCanvas::setImage → syncDropZone 自己收起，页面不用管
 
-    refreshCropFields();
-    refreshRemoveEnabled();
-    refreshHistoryState();
-    refreshControlTitle();
+    const QPointer<EditPage> self(this);
+    QThreadPool::globalInstance()->start([self, path] {
+        QImage img = algo::loadImage(path);
+        if (!img.isNull()) {
+            // 统一成 ARGB32：编辑链路（掩码叠加、滤镜逐像素、绘制合成）都按它写，提前转一次。
+            img = img.convertToFormat(QImage::Format_ARGB32);
+        }
+        // 投递给 qApp 而不是 self：QPointer 判空之后、传参之前对象仍可能刚好析构，post 给必死的接收者是 UB（DocCleanPage 同口径）。
+        QMetaObject::invokeMethod(qApp, [self, path, img] {
+            if (!self)
+                return;
+            if (self->openPending_ == path)
+                self->openPending_.clear();
+            if (self->curPath_ != path)
+                return;   // 期间用户已经点了别的图，迟到的这份作废
+            if (img.isNull()) {
+                QMessageBox::warning(self, EditPage::tr("打开失败"),
+                                     EditPage::tr("读不出这张图片：\n%1").arg(path));
+                return;
+            }
+            self->session_.setBaseImage(img);
+            self->refreshCanvas();
+            self->canvas_->fitView();
+            self->canvas_->setCropRect(self->initialCropRect());
+            self->refreshCropFields();
+            self->refreshRemoveEnabled();
+            self->refreshHistoryState();
+            self->refreshControlTitle();
+        }, Qt::QueuedConnection);
+    });
     return true;
 }

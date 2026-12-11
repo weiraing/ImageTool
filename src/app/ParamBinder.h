@@ -52,8 +52,7 @@ public:
     void apply(const QHash<QString, QVariant> &state);
     void save();
 
-    bool reset(QWidget *parent, const QString &moduleTitle,
-               const QString &resets, const QString &keeps);
+    bool reset(QWidget *parent, const QString &moduleTitle);
 
     bool isLoading() const { return loading_ > 0; }
     const QHash<QString, QVariant> &defaults() const { return defaults_; }

@@ -41,6 +41,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -54,37 +55,46 @@ namespace editpage {
 inline constexpr int kMiniBarHeight = 37;
 
 struct RemoveModeDef { algo::RemoveMode mode; const char *tip; const char *name; };
+// 按钮表的**数组顺序即界面顺序**（两列铺开），也是「质量优先 → 均衡 → 快速」的优先级：
+// 前五档是经典算法，后七档是 AI 抹除（MAT 大洞 → big-lama 大模型 → LaMa → 动漫 → AOT
+// → 默认复刻 → MI-GAN 最快）。枚举值不跟着动（它落 ini 与历史步骤，只能末尾追加）。
 inline constexpr RemoveModeDef kRemoveModeDefs[] = {
     {algo::RemoveMode::Smooth,
-     "适合纯色/渐变背景上的水印",
+     "纯色/渐变背景",
      "平滑填充"},
     {algo::RemoveMode::Edge,
-     "边界向内扩散，边缘结构最直",
+     "边缘结构最直",
      "边缘填充"},
     {algo::RemoveMode::Texture,
-     "适合有纹理的背景，效果最稳",
+     "纹理背景效果最稳",
      "纹理修补"},
     {algo::RemoveMode::Sample,
-     "在图内搜索相似图块合成填充，确定性最稳",
+     "相似图块合成，最稳",
      "取样修补"},
     {algo::RemoveMode::Texture2,
-     "与上一档相互独立的算法，可对比选用",
+     "独立算法，可对比",
      "纹理修补(2)"},
+    {algo::RemoveMode::AiMat,
+     "大洞更自然；首次加载",
+     "AI 抹除·MAT"},
+    {algo::RemoveMode::AiBigLama,
+     "big-lama 大模型；首次加载",
+     "AI 抹除·big-lama"},
     {algo::RemoveMode::AiLama,
-     "神经网络修补，效果最好；首次使用要加载模型，稍慢",
+     "效果最好；首次加载模型",
      "AI 抹除·LaMa"},
-    {algo::RemoveMode::AiMigan,
-     "轻量神经网络修补，速度最快；首次使用要加载模型",
-     "AI 抹除·MI-GAN"},
     {algo::RemoveMode::AiAnime,
-     "动漫/线稿特化修补，漫画图片首选；首次使用要加载模型",
+     "漫画首选；首次加载模型",
      "AI 抹除·动漫"},
     {algo::RemoveMode::AiAot,
-     "轻量生成网络，速度与质量均衡；首次使用要加载模型",
+     "速度质量均衡；首次加载",
      "AI 抹除·AOT-GAN"},
-    {algo::RemoveMode::AiMat,
-     "Transformer 修补，大洞更自然；首次加载稍慢",
-     "AI 抹除·MAT"},
+    {algo::RemoveMode::PhotoRetouch,
+     "默认模型复刻（ONNX）",
+     "AI 抹除"},
+    {algo::RemoveMode::AiMigan,
+     "最快；首次加载模型",
+     "AI 抹除·MI-GAN"},
 };
 inline constexpr int kRemoveModes = int(algo::RemoveMode::Count);
 inline constexpr int kDefaultRemoveMode = int(algo::RemoveMode::Texture);
@@ -112,15 +122,17 @@ static_assert(removeModeDefsCoverAll(),
 // 别改回 3；需要外扩时用界面已有的「外扩像素」控件（removeDilate_）。
 inline constexpr int kRemoveFeather = 0;
 
-// 选区工具序号（与 EditCanvas::SelectTool 一致）。⚠️ 只能末尾追加，插中间会让既有 id 全错位。
-inline constexpr int kSelectBrush = 0, kSelectEraser = 1, kSelectRect = 2,
-                     kSelectPolygon = 3, kSelectLasso = 4, kSelectSmartPen = 5;
+// 选区工具按钮 id（与 EditCanvas::SelectTool 一致，也是 edit.ini 里 selectTool 的契约）：0 画笔 / 1 橡皮 /
+// 2 矩形 / 3 多边形 / 4 套索 / 5 智能笔。⚠️ 只能末尾追加，插中间会让既有 id 全错位。
+// 代码里按名取用的只有前三档；后三档只经按钮表下标使用。
+inline constexpr int kSelectBrush = 0, kSelectEraser = 1, kSelectRect = 2;
 
 // 「画笔大小」滑杆的取值域。⚠️ 界面值是「直径」，画布要的是半径 → 消费处除以 2（见 wireSignals）。
 inline constexpr int kBrushMin = 2, kBrushMax = 100, kBrushDefault = 50;
 
-inline constexpr int kDrawLine = 0, kDrawFreeLine = 1, kDrawRect = 2,
-                     kDrawEllipse = 3, kDrawArrow = 4;
+// 绘制形状 id（与 EditCanvas::DrawTool 一致，edit.ini 里 drawShape 的契约）：0 直线 … 4 箭头；
+// 两个名字是夹取 ini 值用的两端。
+inline constexpr int kDrawLine = 0, kDrawArrow = 4;
 
 // 裁剪比例档位（复刻参考软件 CropType，它的隐藏值写在注释里）
 struct CropRatio { const char *text; double value; };

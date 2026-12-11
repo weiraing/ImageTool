@@ -38,7 +38,7 @@ BgPhotoDropZone::BgPhotoDropZone(QWidget *parent)
     setAcceptDrops(true);
     // 原版的无障碍名就是这块的提示字（accName='把照片拉到这里'）
     setAccessibleName(tr("把照片拉到这里"));
-    setToolTip(tr("点一下选一张照片当背景，或把图片直接拖进来"));
+    setToolTip(tr("点击或拖入照片"));
 }
 
 void BgPhotoDropZone::setPhoto(const QString &path)

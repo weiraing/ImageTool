@@ -6,7 +6,7 @@
 
 // 软件运行目录下的数据目录（便携化：不写注册表、不写 AppData）：config/<模块>.ini 参数；
 // data/<模块>/ 用户数据；cache/<模块>/ 可再生缓存。「模块」= 功能模块名，各模块互不干扰。
-namespace AppConfig {
+namespace appconfig {
 
 QString rootDir();
 
@@ -37,4 +37,4 @@ inline QSettings settings(const QString &module)
 QList<int> commaInts(const QString &module, const QString &key);
 QString joinCommaInts(const QList<int> &values);
 
-} // namespace AppConfig
+} // namespace appconfig

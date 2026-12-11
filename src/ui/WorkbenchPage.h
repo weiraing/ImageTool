@@ -2,6 +2,7 @@
 
 #include "ui/UndoStack.h"
 
+#include <QHBoxLayout>
 #include <QList>
 #include <QStringList>
 #include <QWidget>
@@ -11,7 +12,6 @@
 
 class QDragEnterEvent;
 class QDropEvent;
-class QProgressBar;
 class QPushButton;
 class QShortcut;
 class QSplitter;
@@ -21,7 +21,6 @@ class QVBoxLayout;
 class ImageListPanel;
 class ImageCanvas;
 class CanvasPane;
-class ParamTabs;
 
 class WorkbenchPage : public QWidget
 {
@@ -32,6 +31,9 @@ public:
     ~WorkbenchPage() override;
 
     virtual void loadInitialFiles(const QStringList &paths);
+
+    // 切走模块时由主窗口调用：释放只在本模块内有意义的重缓存（会话特征、非当前图等）。
+    virtual void onPageDeactivated() {}
 
 signals:
     void filesDropped(const QStringList &paths);
@@ -52,6 +54,7 @@ public:
     QList<QPushButton *> actionButtons() const { return actionButtons_; }
     QList<QPushButton *> imageGatedActions() const { return imageGatedActions_; }
     bool hasImages() const { return hasImages_; }
+    bool batchRunning() const { return batchRunning_; }
     void setBatchRunningForGate(bool running) { setBatchRunning(running); }
 
     // 立即把参数写盘（不等防抖）。给「退出」这条兜底路径用 —— `MainWindow::closeEvent`
@@ -68,17 +71,16 @@ protected:
     void setShellModule(const QString &module);
 
     // 把左侧照片列表登记给基类（loadInitialFiles 默认实现与拖放接线都要用）；buildWorkArea 建好面板后调一次。
-    // ⚠️ 宽度只在这里 setFixedWidth 钉死、页面不许碰；省略 width = 统一 kFileColumnWidth，只有用户明确要求的页才传别的值。
+    // ⚠️ 宽度只在这里 setFixedWidth 钉死、页面不许碰；省略 width = 统一 kFileColumnWidth，
+    // 只有用户明确要求的页才传别的值。传 0 = 不钉宽（超分页把列表当底部横条，宽度跟随左列）。
     void setFilePanel(ImageListPanel *panel, int width = kFileColumnWidth);
 
-    // 登记「必须有图片才能点」的操作区按钮；状态由 setFilePanel() 的列表信号驱动。
+    // 登记「必须有图片才能点」的操作区按钮（追加，与 requireReadyFor 同一口径）；状态由 setFilePanel()
+    // 的列表信号驱动。
     void requireImagesFor(const QList<QPushButton *> &buttons);
     void setHasImages(bool has);
     void requireReadyFor(QPushButton *button, const std::function<bool()> &ready);
     void refreshActionState();
-
-    void addParamPage(const QString &title);
-    ParamTabs *params() const { return params_; }
 
     // ⚠️ 这条链路只负责预览；落盘另有统一口径，见 setupParamSaving()。
     void setupParamDebounce(int intervalMs);
@@ -89,28 +91,22 @@ protected:
     void setupParamSaving();
     virtual void saveSettings() {}
 
+    // 建一个动作按钮并登记进 actionButtons()（契约：样式、鼠标、跑批冻结都认这份登记），
+    // **不摆放** —— 按钮没有父对象，进哪个版式由页面自己定：SidebarPage::addAction 放进顶部操作带，
+    // improcess 页搬进自建的标题行。
     QPushButton *addAction(const QString &text, const QString &glyph,
                            const QString &tip = QString(), bool accent = false);
-    void addActionGap(int px = 8);
-    void addActionWidget(QWidget *widget);
 
-    // 把两个已有动作按钮并排成一行两列，插到列末（不新建按钮、不接管 connect）。
-    // ⚠️ 每个按钮只有 ~67 逻辑像素，文字最多 2 个汉字（3 字被裁尾）→ 缩到 2 字并用 setAccessibleName() 保住契约名。
-    void addActionRow(QPushButton *left, QPushButton *right);
-
-    // 「参数重置」：图标固定 refresh、accessibleName 固定（自动化按它定位），自动与执行类动作隔开。
+    // 「参数重置」：图标固定 refresh、accessibleName 固定（自动化按它定位）。
     // 点击进下面的虚函数，页面只管实现恢复链路；返回值与 resetAction() 同一个按钮（跑批时一起禁用）。
     QPushButton *addResetAction(const QString &tip);
     QPushButton *resetAction() const { return resetBtn_; }
 
-    QPushButton *addOpenOutDirAction(const QString &tip,
-                                     const std::function<QString()> &dir,
-                                     const QString &shortText = QString());
-
-    // 图标钮版：undoArc / redoArc 两枚图标钮挂到画布窗格标题行右端 —— 与图像编辑页
-    // 撤销/重做同一套字形（undo2 直箭头、redo 时钟面，观感不对，别用）；禁用态换灰图
-    // 文字钮版完全一致 —— 门禁按契约定位，分不出摆放差异。
-    void addUndoHeadActions(CanvasPane *pane);
+    // 图标钮版：undoArc / redoArc 两枚图标钮挂进画布窗格标题行的行容器（页面自建
+    // ActionRow，行内还有旋转三钮等同排钮）—— 与图像编辑页撤销/重做同一套字形
+    // （undo2 直箭头、redo 时钟面，观感不对，别用）；禁用态换灰图文字钮版完全一致 ——
+    // 门禁按契约定位，分不出摆放差异。2026-11-28 风格与超分标题行统一（viewBtn 30×30）。
+    void addUndoHeadActions(QHBoxLayout *row);
     void pushUndo(const QString &label);
     void clearUndo();
 
@@ -119,16 +115,14 @@ protected:
     virtual void restoreSnapshot(const ui::PageSnapshot &) {}
     virtual void onUndoStateChanged() {}
 
-    static constexpr int kActionColumnWidth = 156;
-
     // 工作区左栏（图片列表）宽度，六个功能页共用同一个值，由 setFilePanel() 钉死。
     // ⚠️ 不能再往下收 —— 左栏底部工具条最小宽度约 194px（算式见 ImageListPanel 构造函数），再窄「N 照片」被静默裁掉。
     static constexpr int kFileColumnWidth = 270;
 
-    // 跑批要冻结的东西一次登记好（进度条宿主 + 单张动作按钮 + 照片列表），setBatchRunning() 一处切换。
-    void setBatchTargets(QProgressBar *progress, const QList<QPushButton *> &oneShotButtons,
+    // 跑批要冻结的东西一次登记好（单张动作按钮 + 照片列表），setBatchRunning() 一处切换。
+    void setBatchTargets(const QList<QPushButton *> &oneShotButtons,
                          ImageListPanel *fileList = nullptr);
-    // 只负责「禁用单张动作 + 显隐进度条 + 冻结照片列表」；
+    // 只负责「禁用单张动作 + 冻结照片列表」；
     void setBatchRunning(bool running);
 
     virtual void onResetParams();
@@ -141,10 +135,12 @@ protected:
     // 泛化内容重载（内容不是 ImageCanvas：无空态交互、无缩放联动）。
     CanvasPane *makeCanvasPane(const QString &title, QWidget *content);
 
+    // orientation 默认水平（六页共用的左右分栏）；超分页左列「上预览 / 下列表」传 Qt::Vertical。
     QSplitter *makeSplitter(const QList<QWidget *> &panes,
                             const QList<int> &stretch = {},
                             const QList<int> &sizes = {},
-                            const QString &key = QString());
+                            const QString &key = QString(),
+                            Qt::Orientation orientation = Qt::Horizontal);
 
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
@@ -153,12 +149,9 @@ private:
     void doUndo();
     void doRedo();
     void refreshUndoActions();
-    // addUndoActions / addUndoHeadActions 的公共尾部（契约名 + connect + 快捷键 + 初始态）
+    // addUndoHeadActions 的公共尾部（契约名 + connect + 快捷键 + 初始态）
     void installUndoActions();
 
-    ParamTabs *params_ = nullptr;
-    QWidget *actionBar_ = nullptr;
-    QVBoxLayout *actionColumn_ = nullptr;
     QVBoxLayout *workArea_ = nullptr;
     QString shellModule_;
     ImageListPanel *filePanel_ = nullptr;
@@ -170,7 +163,6 @@ private:
     QTimer *saveTimer_ = nullptr;
     QPushButton *resetBtn_ = nullptr;
     // 跑批时冻结的对象，见 setBatchTargets()
-    QProgressBar *batchProgress_ = nullptr;
     QList<QPushButton *> batchOneShot_;
     QList<QPushButton *> actionButtons_;
     QList<QPushButton *> imageGatedActions_;
@@ -178,7 +170,6 @@ private:
     bool hasImages_ = false;
     bool batchRunning_ = false;
     ImageListPanel *batchFileList_ = nullptr;
-    QTimer *batchProgressHide_ = nullptr;
     // 撤销栈：栈语义全在 ui::UndoStack 里，这里只持有 + 两个按钮
     ui::UndoStack undoStack_;
     bool undoRestoring_ = false;

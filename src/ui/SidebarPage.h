@@ -39,6 +39,9 @@ protected:
                               const QString &splitKey = QStringLiteral("workspaceV"),
                               int bottomHeight = 240);
 
+    // 单列左区：整列交给调用方，没有「上预览 / 下列表」分栏（图像处理 = 标题条 + 列表/预览切换栈）。
+    void buildSinglePaneWorkArea(QWidget *left, ImageListPanel *files);
+
     QTabWidget *paramTabs() const { return paramTabs_; }
 
     bool eventFilter(QObject *watched, QEvent *event) override;

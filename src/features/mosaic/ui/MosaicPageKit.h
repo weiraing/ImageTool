@@ -8,14 +8,14 @@
 #include "ui/UiUtils.h"
 #include "ui/Theme.h"
 #include "ui/widgets/ParamCard.h"
-// ⚠️ ParamTabs.h **不是**死 include：`params()` 来自基类 WorkbenchPage、返回 `ParamTabs *`。
-#include "ui/widgets/ParamTabs.h"
 
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QFontMetrics>
 #include <QLineEdit>
 #include <QRegularExpression>
+// ⚠️ 不是死 include：`paramTabs()` 返回 QTabWidget*，主干 setCurrentIndex 要完整类型。
+#include <QTabWidget>
 #include <QSignalBlocker>
 #include <QVector>
 
@@ -151,13 +151,13 @@ inline QString maskButtonTip()
 inline QString reuseSpacingTip()
 {
     return ui::tipNamed(MosaicPage::tr("复用间距"),
-                        MosaicPage::tr("同一素材两次出现至少隔开几块，建议 ≥3；值太大而素材不够会出现空缺"));
+                        MosaicPage::tr("同素材至少隔开几块，建议 ≥3"));
 }
 
 inline QString reuseSpacingDisabledTip()
 {
     return ui::tipNamed(MosaicPage::tr("复用间距"),
-                        MosaicPage::tr("复用次数选了「不复用」，素材不会重复，这个间距没有意义"));
+                        MosaicPage::tr("选「不复用」时无意义"));
 }
 
 } // namespace mosaicui

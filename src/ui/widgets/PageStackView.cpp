@@ -80,7 +80,7 @@ protected:
     void paintEvent(QPaintEvent *e) override
     {
         QPainter p(this);
-        p.fillRect(e->rect(), QColor(Theme::kCanvasBg));
+        p.fillRect(e->rect(), QColor(theme::kCanvasBg));
         if (pages_.isEmpty())
             return;
 
@@ -94,7 +94,7 @@ protected:
             if (y + block >= e->rect().top() && y <= e->rect().bottom()) {
                 if (multi) {
                     // 页码小字（多页预览的页序信息）
-                    p.setPen(QColor(Theme::kTextMuted));
+                    p.setPen(QColor(theme::kTextMuted));
                     p.drawText(QRect(kSideMargin, y, w, kPageLabelH),
                                Qt::AlignLeft | Qt::AlignVCenter,
                                QObject::tr("第 %1 / %2 页").arg(i + 1).arg(pages_.size()));
@@ -104,17 +104,17 @@ protected:
                 if (pages_.at(i).hasAlphaChannel()) {
                     static const QPixmap checkerTile = [] {
                         QPixmap pm(20, 20);
-                        pm.fill(QColor(Theme::kCheckerLight));
+                        pm.fill(QColor(theme::kCheckerLight));
                         QPainter t(&pm);
-                        t.fillRect(0, 0, 10, 10, QColor(Theme::kCheckerDark));
-                        t.fillRect(10, 10, 10, 10, QColor(Theme::kCheckerDark));
+                        t.fillRect(0, 0, 10, 10, QColor(theme::kCheckerDark));
+                        t.fillRect(10, 10, 10, 10, QColor(theme::kCheckerDark));
                         t.end();
                         return pm;
                     }();
                     p.fillRect(ir, QBrush(checkerTile));
                 }
                 p.drawPixmap(ir, scaled(i, w));
-                p.setPen(QColor(Theme::kBorderStrong));
+                p.setPen(QColor(theme::kBorderStrong));
                 p.drawRect(ir);
             }
             y += block;

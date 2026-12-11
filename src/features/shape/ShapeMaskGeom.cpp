@@ -317,60 +317,39 @@ void shapeGate(double &px, double &py, double hx, double hy, double A, double B,
         int dc = ly - 1;
         int e4 = ly + 1;
         int cc = 1;
+        // 环上四条边（上下两行、左右两列）探的是同一件事，只有「垂直距离取哪一轴」不同
+        const auto probe = [&](int x, int y, int perp) {
+            if (!m.bits[size_t(y) * size_t(mw) + size_t(x)])
+                return;
+            const qint64 d2 = qint64(perp) * qint64(perp) + qint64(cc) * qint64(cc);
+            if (d2 < bestd2) {
+                bestd2 = d2;
+                bestX = x;
+                bestY = y;
+            }
+        };
         while (cc < maxR) {
             const int d0 = lx - cc;
             const int e0 = lx + cc;
             const int xa = qMax(ec, d0);
             const int xb = qMin(f0, e0);
             if (dc >= fc && dc <= g0) {
-                for (int x = xa; x <= xb; ++x) {
-                    if (!m.bits[size_t(dc) * size_t(mw) + size_t(x)])
-                        continue;
-                    const qint64 d2 = qint64(lx - x) * qint64(lx - x) + qint64(cc) * qint64(cc);
-                    if (d2 < bestd2) {
-                        bestd2 = d2;
-                        bestX = x;
-                        bestY = dc;
-                    }
-                }
+                for (int x = xa; x <= xb; ++x)
+                    probe(x, dc, lx - x);
             }
             if (e4 >= fc && e4 <= g0) {
-                for (int x = xa; x <= xb; ++x) {
-                    if (!m.bits[size_t(e4) * size_t(mw) + size_t(x)])
-                        continue;
-                    const qint64 d2 = qint64(lx - x) * qint64(lx - x) + qint64(cc) * qint64(cc);
-                    if (d2 < bestd2) {
-                        bestd2 = d2;
-                        bestX = x;
-                        bestY = e4;
-                    }
-                }
+                for (int x = xa; x <= xb; ++x)
+                    probe(x, e4, lx - x);
             }
             const int ya = qMax(fc, dc);
             const int yb = qMin(g0, e4);
             if (d0 >= ec && d0 <= f0) {
-                for (int y = ya; y <= yb; ++y) {
-                    if (!m.bits[size_t(y) * size_t(mw) + size_t(d0)])
-                        continue;
-                    const qint64 d2 = qint64(ly - y) * qint64(ly - y) + qint64(cc) * qint64(cc);
-                    if (d2 < bestd2) {
-                        bestd2 = d2;
-                        bestX = d0;
-                        bestY = y;
-                    }
-                }
+                for (int y = ya; y <= yb; ++y)
+                    probe(d0, y, ly - y);
             }
             if (e0 >= ec && e0 <= f0) {
-                for (int y = ya; y <= yb; ++y) {
-                    if (!m.bits[size_t(y) * size_t(mw) + size_t(e0)])
-                        continue;
-                    const qint64 d2 = qint64(ly - y) * qint64(ly - y) + qint64(cc) * qint64(cc);
-                    if (d2 < bestd2) {
-                        bestd2 = d2;
-                        bestX = e0;
-                        bestY = y;
-                    }
-                }
+                for (int y = ya; y <= yb; ++y)
+                    probe(e0, y, ly - y);
             }
             if (bestd2 <= qint64(cc) * qint64(cc))
                 break;

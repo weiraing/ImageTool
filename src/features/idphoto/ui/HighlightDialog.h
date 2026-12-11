@@ -27,6 +27,7 @@ private:
     void render();
 
     QImage src_;
+    quint64 renderSeq_ = 0;      // 后台渲染序号：过期结果丢弃（滑杆连改只认最新）
     int strength_ = 0;
     bool dirty_ = false;
     QTimer *renderTimer_ = nullptr;   // 滑杆防抖：连续拖动不逐 tick 全图重算

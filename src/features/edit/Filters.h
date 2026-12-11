@@ -14,8 +14,6 @@ struct FilterInfo {
 
 const QVector<FilterInfo> &filters();
 
-QString filterName(const QString &id);
-
 QImage applyFilter(const QImage &src, const QString &id, int intensity = 100);
 
 QImage autoEnhance(const QImage &src);

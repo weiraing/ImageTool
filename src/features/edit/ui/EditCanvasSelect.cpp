@@ -144,6 +144,10 @@ bool EditCanvas::pressSelectTool(QMouseEvent *event)
     if (cropping_ || textBoxMode_ || drawTool_ != DrawTool::None)
         return false;
 
+    // 图片外的灰色工作区不产生选区：不起框、不落笔、不记提示点（点在图外却夹到图边起框）。
+    if (!hitImage(event->position()))
+        return true;
+
     // 智能笔：左键 = 正点、右键/Ctrl+左键 = 负点。⚠️ 必须在「非左键就 return」之前处理
     //（负点走右键），所以智能笔要先于其余工具的左键判定。
     if (selectTool_ == SelectTool::SmartPen) {
@@ -230,17 +234,25 @@ bool EditCanvas::pressSelectTool(QMouseEvent *event)
 bool EditCanvas::moveSelectTool(QMouseEvent *event, const QPointF &ip, const QPoint &pt)
 {
     if (painting_) {
-        if (selectTool_ == SelectTool::Brush)
-            algo::maskDrawLine(mask_, lastImgPt_, pt, brushRadius_);
-        else
-            algo::maskEraseLine(mask_, lastImgPt_, pt, brushRadius_);
+        // 落笔坐标不夹取：拖出图片再拖回来只画真实轨迹，不会沿图边刷出一条。
+        const QPoint raw(int(std::lround(ip.x())), int(std::lround(ip.y())));
+        const QPoint from = lastImgPt_;
+        lastImgPt_ = raw;
         // 笔画线段的包围盒（含半径）—— 增量重铺这一块的叠加缓存
-        const QRect strokeImg = QRect(lastImgPt_, pt).normalized().adjusted(
+        const QRect strokeImg = QRect(from, raw).normalized().adjusted(
             -brushRadius_, -brushRadius_, brushRadius_, brushRadius_);
-        patchMaskOverlay(strokeImg);
-        lastImgPt_ = pt;
         brushHoverSeen_ = true;
         brushHoverPt_ = ip;   // 圆环光标跟着笔走（未夹取：出图仍跟随）
+        if (!strokeImg.intersects(QRect(QPoint(0, 0), mask_.size()))) {
+            // 整段在图外：不落笔也不发信号（否则会沿图边刷出一条）
+            updateCursorRect(brushRingRect(ip));
+            return true;
+        }
+        if (selectTool_ == SelectTool::Brush)
+            algo::maskDrawLine(mask_, from, raw, brushRadius_);
+        else
+            algo::maskEraseLine(mask_, from, raw, brushRadius_);
+        patchMaskOverlay(strokeImg);
         emit maskChanged();
         // 局部重铺：笔画区 ∪ 圆环区（旧区由 updateCursorRect 自动并入）
         updateCursorRect(brushRingRect(ip).united(
@@ -564,7 +576,7 @@ void EditCanvas::paintBrushCursor(QPainter &p)
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(QColor(0, 0, 0, 150), 2.6));
     p.drawEllipse(c, r + 0.5, r + 0.5);
-    p.setPen(QPen(QColor(255, 60, 60, 235), 1.4));   // 与选区叠加同色
+    p.setPen(QPen(QColor(maskTint_.red(), maskTint_.green(), maskTint_.blue(), 235), 1.4));   // 与选区叠加同色
     p.drawEllipse(c, r + 0.5, r + 0.5);
     // 中心记号：画笔 = 加号，橡皮 = 减号（「去掉」的语义）
     const bool plus = selectTool_ != SelectTool::Eraser;
@@ -572,7 +584,7 @@ void EditCanvas::paintBrushCursor(QPainter &p)
     p.drawLine(c + QPointF(-4.0, 0), c + QPointF(4.0, 0));
     if (plus)
         p.drawLine(c + QPointF(0, -4.0), c + QPointF(0, 4.0));
-    p.setPen(QPen(QColor(255, 60, 60, 235), 1.1));
+    p.setPen(QPen(QColor(maskTint_.red(), maskTint_.green(), maskTint_.blue(), 235), 1.1));
     p.drawLine(c + QPointF(-4.0, 0), c + QPointF(4.0, 0));
     if (plus)
         p.drawLine(c + QPointF(0, -4.0), c + QPointF(0, 4.0));

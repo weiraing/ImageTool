@@ -3,7 +3,9 @@
 #include "features/idphoto/IdSkin.h"   // algo::isSkinLike（与智能裁剪/肤色优化同一条判据）
 
 #include <QColor>
+#include <QVector>
 
+#include <algorithm>
 #include <cmath>
 
 namespace algo {
@@ -17,6 +19,7 @@ inline int clampI(int v, int lo, int hi)
 
 // 按 y 的线性插值采样（列号取整，原码 0x5D6E90）：Floor/Ceil 两行按小数部分加权，整数行直接取。
 // ⚠️ 越界行夹取（原码靠「牌子总在图内」的前提，越界读会崩）。
+// 调用方逐输出像素进来（重映射区域 O(w·h) 次），行指针直读免去 pixel() 的边界检查开销；img 恒为 ARGB32。
 QRgb sampleColumn(const QImage &img, int x, double y)
 {
     const int w = img.width();
@@ -27,10 +30,10 @@ QRgb sampleColumn(const QImage &img, int x, double y)
     const int lo = int(std::floor(y));
     const int hi = int(std::ceil(y));
     if (lo == hi)
-        return img.pixel(x, clampI(lo, 0, h - 1));
+        return reinterpret_cast<const QRgb *>(img.constScanLine(clampI(lo, 0, h - 1)))[x];
     const double f = y - double(lo);
-    const QRgb a = img.pixel(x, clampI(lo, 0, h - 1));
-    const QRgb b = img.pixel(x, clampI(hi, 0, h - 1));
+    const QRgb a = reinterpret_cast<const QRgb *>(img.constScanLine(clampI(lo, 0, h - 1)))[x];
+    const QRgb b = reinterpret_cast<const QRgb *>(img.constScanLine(clampI(hi, 0, h - 1)))[x];
     const auto mix = [&](int shift) {
         return clampI(qRound(double((a >> shift) & 0xFF) * (1.0 - f)
                              + double((b >> shift) & 0xFF) * f),
@@ -198,30 +201,58 @@ QPair<int, int> estimateShoulderRows(const QImage &src)
     if (w < 4 || h < 4)
         return {-1, -1};
 
-    const auto skinBox = [&](int x0, int x1) {
+    // 逐行统计左右两半的肤色像素数：脖子窄、肩膀宽，靠这个宽度剖面找肩线。
+    QVector<int> cntL(h, 0);
+    QVector<int> cntR(h, 0);
+    for (int y = 0; y < h; ++y) {
+        const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < w; ++x) {
+            if (isSkinLike(row[x]))
+                ++(x < w / 2 ? cntL[y] : cntR[y]);
+        }
+    }
+
+    const auto estRow = [&](const QVector<int> &c) {
         int top = -1;
         int bottom = -1;
         for (int y = 0; y < h; ++y) {
-            const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
-            for (int x = x0; x < x1; ++x) {
-                if (isSkinLike(row[x])) {
-                    if (top < 0)
-                        top = y;
-                    bottom = y;
-                    break;
+            if (c[y] <= 0)
+                continue;
+            if (top < 0)
+                top = y;
+            bottom = y;
+        }
+        if (top < 0 || bottom <= top)
+            return -1;
+
+        // ① 先找脖子：肤色区**下段**最窄的一行（脸和肩都比它宽）→ 再取其上方最宽行当「脸」→
+        // 脖子下方肤色重新变宽的那一行就是肩线。搜索从肤色区下段起，否则图顶那几行
+        // 计数为 0 会把「最小值」钉死在起点（真实照片上就会退回 ②，估到 H−1）。
+        const int from = top + (bottom - top) * 2 / 5;
+        int valleyY = -1;
+        int valley = 0;
+        for (int y = from; y <= bottom; ++y) {
+            if (valleyY < 0 || c[y] < valley) {
+                valley = c[y];
+                valleyY = y;
+            }
+        }
+        if (valleyY >= 0 && valleyY < h - h / 10) {
+            int peak = 0;
+            for (int y = 0; y < valleyY; ++y)
+                peak = std::max(peak, c[y]);
+            const int need = std::max(valley * 3 / 2, peak / 2);
+            if (peak >= std::max(2, w / 8) && need > valley) {
+                for (int y = valleyY; y < h - h / 20; ++y) {
+                    if (c[y] >= need)
+                        return y;
                 }
             }
         }
-        return QPair<int, int>(top, bottom);
+        // ② 回退：找不到肩线（纯肤色块 / 深色衣服把肩膀挡住）就沿用旧公式，至少给个可用位置
+        return clampI(bottom + qRound(double(bottom - top) * 0.55), 0, h - 1);
     };
-    const auto estRow = [&](const QPair<int, int> &box) {
-        if (box.first < 0 || box.second <= box.first)
-            return -1;
-        return clampI(box.second + qRound(double(box.second - box.first) * 0.55), 0, h - 1);
-    };
-    const int estR = estRow(skinBox(0, w / 2));
-    const int estL = estRow(skinBox(w / 2, w));
-    return {estR, estL};
+    return {estRow(cntL), estRow(cntR)};
 }
 
 } // namespace algo

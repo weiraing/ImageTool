@@ -53,7 +53,7 @@ struct PresetDef { const char *file; QString name; };
 // 原版真实 mask 的目录（随软件分发的只读素材：<exe>/data/shape/shapes/）。
 QString shapesDir()
 {
-    return AppConfig::moduleDataDir(QStringLiteral("shape")) + QStringLiteral("/shapes");
+    return appconfig::moduleDataDir(QStringLiteral("shape")) + QStringLiteral("/shapes");
 }
 
 
@@ -390,14 +390,14 @@ void ShapeEditorDialog::buildUi()
     brushBtn_->setMinimumWidth(96);
     brushBtn_->setMinimumHeight(30);
     brushBtn_->setAccessibleName(tr("笔刷"));
-    brushBtn_->setToolTip(tr("用黑色画形状：黑色部分 = 形状内部"));
+    brushBtn_->setToolTip(tr("黑色 = 形状内部"));
 
     eraserBtn_ = new QPushButton(tr("橡皮擦"));
     eraserBtn_->setCheckable(true);
     eraserBtn_->setMinimumWidth(96);
     eraserBtn_->setMinimumHeight(30);
     eraserBtn_->setAccessibleName(tr("橡皮擦"));
-    eraserBtn_->setToolTip(tr("擦掉画过的部分（等于用白色画）"));
+    eraserBtn_->setToolTip(tr("等于用白色画"));
 
     toolGroup_ = new QButtonGroup(this);
     toolGroup_->addButton(brushBtn_, 0);
@@ -408,7 +408,7 @@ void ShapeEditorDialog::buildUi()
     sizeSlider_->setRange(1, 100);
     sizeSlider_->setValue(50);
     sizeSlider_->setAccessibleName(tr("笔刷大小"));
-    sizeSlider_->setToolTip(tr("笔刷直径，1..100 像素"));
+    sizeSlider_->setToolTip(tr("直径（像素）"));
     sizeSpin_ = new QSpinBox;
     sizeSpin_->setRange(1, 100);
     sizeSpin_->setValue(50);
@@ -459,10 +459,9 @@ void ShapeEditorDialog::buildUi()
 
     auto *loadBtn = new QPushButton(tr("装载"));
     loadBtn->setAccessibleName(tr("装载形状"));
-    loadBtn->setToolTip(tr("载入图片当形状，暗色为形状内部"));
+    loadBtn->setToolTip(tr("暗色 = 形状内部"));
     auto *saveBtn = new QPushButton(tr("储存"));
     saveBtn->setAccessibleName(tr("储存形状"));
-    saveBtn->setToolTip(tr("把当前形状存成 PNG"));
 
     auto *fileBox = new QGroupBox(tr("文件"));
     {
@@ -473,7 +472,6 @@ void ShapeEditorDialog::buildUi()
 
     auto *resetBtn = new QPushButton(tr("重置"));
     resetBtn->setAccessibleName(tr("重置"));
-    resetBtn->setToolTip(tr("清空绘图区"));
 
     auto *right = new QVBoxLayout;
     right->setSpacing(8);

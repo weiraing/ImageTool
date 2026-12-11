@@ -3,7 +3,7 @@
 #include "app/ParamBinder.h"
 #include "features/mosaic/Mosaic.h"
 #include "ui/BackgroundJob.h"
-#include "ui/WorkbenchPage.h"
+#include "ui/SidebarPage.h"
 
 #include <QColor>
 #include <QElapsedTimer>
@@ -29,15 +29,16 @@ class QPushButton;
 class QSlider;
 class QSpinBox;
 class QTimer;
+class QToolButton;
 class QWidget;
 
 class RunOverlay;
 
 namespace ui { class OutputCard; }   // 五页共用的「输出卡」深模块（src/ui/widgets/OutputCard.h）
 
-// 马赛克拼图页（复刻 AndreaMosaic）：左「照片列表」选源图，右侧 4 个参数 Tab + 预览画布 + 信息条。
+// 马赛克拼图页（复刻 AndreaMosaic）：SidebarPage 通用版式 —— 左列「上预览 / 下图片列表」+ 右参数区（3 个页签 + 卡片列）。
 // 参数模型 1:1 对齐原版 AndreaMosaicSettings12x9.txt 的全部键。
-class MosaicPage : public WorkbenchPage
+class MosaicPage : public SidebarPage
 {
     Q_OBJECT
 
@@ -219,10 +220,10 @@ private:
     QPushButton *saveBtn_ = nullptr;
     // 处理进度走超分页同款的预览遮罩（RunOverlay），页头不再摆进度条。
     RunOverlay *runOverlay_ = nullptr;
-    QPushButton *gridToggle_ = nullptr;
+    QToolButton *gridToggle_ = nullptr;
     bool showGrid_ = true;
-    // 「实时预览」开关住在操作区（替代原「打开输出目录」按钮）；livePreview_ 是它的落盘值。
-    QCheckBox *liveToggle_ = nullptr;
+    // 「实时预览」开关钮住在预览区标题行（2026-11-29 滑键改图标开关钮）；livePreview_ 是它的落盘值。
+    QToolButton *liveToggle_ = nullptr;
     bool livePreview_ = false;
 
     // 所有参数登记在 ParamBinder（buildXxxCard 里逐项 bind），键名与 config/mosaic.ini、预设文件一一对应。
@@ -241,7 +242,6 @@ private:
     QVector<algo::MosaicPlacement> placements_;
     // 最近一次落盘路径 —— saveXxx(dir) 的签名里只有目录，附加产物要靠它拼文件名
     QString lastSavedPath_;
-    int outMode() const;
 
     QSize libTileSize_;
 
