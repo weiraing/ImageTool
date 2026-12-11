@@ -15,6 +15,11 @@ on:
         required: false
         default: false
         type: boolean
+      bundle_models:
+        description: '发布时把模型分卷包一并作为附件（约 4.3 GiB）'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -27,8 +32,6 @@ env:
   QT_VERSION: '6.10.2'
   QT_ARCH: 'win64_mingw'
   MINGW_TOOLS: 'tools_mingw1310,qt.tools.win64_mingw1310'
-  HF_REPO: 'weiraing/imagetool'
-  MODEL_ENDPOINTS: 'https://hf-mirror.com,https://huggingface.co'
 
 jobs:
   build:
@@ -129,16 +132,9 @@ jobs:
                     .github/release/download-models.bat, `
                     .github/release/README.txt $stage
 
-          foreach ($base in @('${{ env.MODEL_ENDPOINTS }}' -split ',')) {
-            $base = $base.Trim().TrimEnd('/')
-            if (-not $base) { continue }
-            curl.exe -fsSL --retry 3 --max-time 60 `
-              -o "$stage/checksums.sha256" `
-              "$base/${{ env.HF_REPO }}/resolve/main/checksums.sha256"
-            if ($LASTEXITCODE -eq 0) { break }
-          }
+          Copy-Item .github/release/checksums.sha256 "$stage/checksums.sha256"
           if (-not (Test-Path "$stage/checksums.sha256")) {
-            throw 'checksums.sha256 下载失败'
+            throw 'checksums.sha256 缺失'
           }
 
           $required = @(
@@ -162,6 +158,66 @@ jobs:
           Get-Item $zip | Select-Object Name, Length
           "ZIP=$zip" >> $env:GITHUB_ENV
 
+      - name: Download models for bundled packs
+        if: steps.ver.outputs.release == 'true' && (github.event_name != 'workflow_dispatch' || inputs.bundle_models)
+        shell: pwsh
+        run: |
+          & .github/release/download-models.ps1 `
+            -ModelDir "$env:STAGE/models" `
+            -HashSet "$env:STAGE/checksums.sha256" `
+            -Endpoint 'https://huggingface.co,https://hf-mirror.com'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $count = @(Get-ChildItem "$env:STAGE/models" -Recurse -Filter '*.onnx' -File).Count
+          if ($count -lt 30) { throw "模型数量异常: $count" }
+          Write-Host "models ready: $count onnx"
+
+      - name: Zip model packs
+        if: steps.ver.outputs.release == 'true' && (github.event_name != 'workflow_dispatch' || inputs.bundle_models)
+        shell: pwsh
+        run: |
+          $limit = 1610612736
+          $modelRoot = Join-Path $env:STAGE 'models'
+          $groups = @{}
+          foreach ($line in (Get-Content "$env:STAGE/checksums.sha256")) {
+            $m = [regex]::Match($line, '^\s*[0-9a-fA-F]{64}\s+\*?(\S+)\s*$')
+            if (-not $m.Success) { continue }
+            $rel = $m.Groups[1].Value -replace '^\./', ''
+            if (-not $rel.EndsWith('.onnx')) { continue }
+            $cat = ($rel -split '/')[0]
+            $path = Join-Path $modelRoot ($rel -replace '/', [IO.Path]::DirectorySeparatorChar)
+            if (-not (Test-Path -LiteralPath $path)) { throw "模型缺失: $rel" }
+            $size = (Get-Item -LiteralPath $path).Length
+            if ($size -gt $limit) { throw "单文件超过分卷上限: $rel" }
+            if (-not $groups.ContainsKey($cat)) { $groups[$cat] = @() }
+            $groups[$cat] += [pscustomobject]@{ Rel = $rel; Size = $size }
+          }
+          foreach ($cat in $groups.Keys) {
+            $items = @($groups[$cat] | Sort-Object Size -Descending)
+            $parts = @()
+            $current = @()
+            $currentSize = 0
+            foreach ($item in $items) {
+              if ($current.Count -gt 0 -and $currentSize + $item.Size -gt $limit) {
+                $parts += ,@($current)
+                $current = @()
+                $currentSize = 0
+              }
+              $current += $item
+              $currentSize += $item.Size
+            }
+            if ($current.Count -gt 0) { $parts += ,@($current) }
+            for ($i = 0; $i -lt $parts.Count; $i++) {
+              $suffix = if ($parts.Count -gt 1) { "-part$($i + 1)" } else { '' }
+              $zip = "dist/models-$cat$suffix-${{ steps.ver.outputs.tag }}.zip"
+              $relPaths = @($parts[$i] | ForEach-Object { "models/$($_.Rel -replace '\\', '/')" })
+              & tar.exe -a -cf $zip -C $env:STAGE $relPaths
+              if ($LASTEXITCODE -ne 0) { throw "模型分卷打包失败: $cat" }
+              $zipSize = (Get-Item -LiteralPath $zip).Length
+              if ($zipSize -gt 2GB) { throw "分卷超过 GitHub 2GiB 限制: $zip" }
+              Get-Item $zip | Select-Object Name, @{n = 'MiB'; e = { [math]::Round($_.Length / 1MB, 1) } }
+            }
+          }
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -177,17 +233,25 @@ jobs:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ImageTool ${{ steps.ver.outputs.tag }}
           prerelease: ${{ inputs.prerelease == true }}
+          fail_on_unmatched_files: false
           body: |
             Windows 64 位便携版，解压即用（Qt 运行库与插件、ONNX Runtime / DirectML 已随包附带）。
 
-            **模型不放在压缩包里**：运行 `download-models.bat`，从
-            https://huggingface.co/weiraing/imagetool 下载约 4.6 GB 的 ONNX 模型，
-            脚本会逐个校验 SHA-256；断点续传，重复运行只补缺。
+            **模型二选一**：
+            1. 运行 `download-models.bat`，从 https://huggingface.co/weiraing/imagetool
+               下载约 4.6 GB ONNX 模型，逐个校验 SHA-256，支持断点续传，重复运行只补缺。
+            2. 若本 Release 附有 `models-*.zip`，按需下载分卷，把其中 `models/` 目录
+               解压到 ImageTool 便携包根目录（与 `ImageTool.exe` 同级），即可离线使用。
+
             然后双击 `ImageTool.exe`。
 
             只下载某类模型：`powershell -ExecutionPolicy Bypass -File .\download-models.ps1 -Only upscale`
             国内镜像不可用时可加 `-Endpoint https://huggingface.co`。
+
+            > 单个 Release 附件上限 2 GiB，因此模型按类别拆成多个 zip；
+            > 每个 zip 解压后都保持 `models/<类别>/` 目录结构，可部分解压。
           files: |
             ${{ env.ZIP }}
+            dist/models-*.zip
             .github/release/download-models.ps1
             .github/release/README.txt

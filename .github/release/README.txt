@@ -2,9 +2,13 @@ ImageTool 便携版（Windows 64 位）
 ================================
 
 【第一次使用】
-1. 双击 download-models.bat，等待约 4.6 GB 模型下载完成。
-   脚本会逐个校验 SHA-256，支持断点续传；重复运行只补缺失/损坏的文件。
-   国内默认走 hf-mirror.com，不通时会自动切到 huggingface.co。
+1. 准备模型，二选一：
+   a. 双击 download-models.bat，等待约 4.6 GB 模型下载完成。
+      脚本会逐个校验 SHA-256，支持断点续传；重复运行只补缺失/损坏的文件。
+      国内默认走 hf-mirror.com，不通时会自动切到 huggingface.co。
+   b. 若 Release 页面提供了 models-*.zip，按需下载其中一个或几个分卷，
+      把 zip 内的 models/ 目录解压到本压缩包根目录（与 ImageTool.exe 同级）。
+      每个分卷都是独立可用的模型类别，可以只解压需要的部分。
 2. 双击 ImageTool.exe 启动。
 
 【只想下载部分模型】
